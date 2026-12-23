@@ -101,7 +101,7 @@ func _ready() -> void:
 	await wait(0.3)
 	key(KEY_ESCAPE, false)
 	check("pause resumes", r.pos != held and game._hud.card == "")
-	check("picture is 720 lines, HUD 240", game._world.size.y == 720 and game._hud_view.size.y == 240, game._world.size)
+	check("picture is 520 lines, HUD 240", game._world.size.y == 520 and game._hud_view.size.y == 240, game._world.size)
 	key(KEY_F2, true)
 	await wait(0.1)
 	key(KEY_F2, false)

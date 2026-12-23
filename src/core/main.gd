@@ -14,7 +14,7 @@ var _phase := Phase.READY
 var _phase_time := 0.0
 var _clock := 0.0
 var _run_time := 0.0
-var _low_res := false     ## True for the 320 x 240 picture, otherwise 720 lines.
+var _low_res := false     ## True for the 320 x 240 picture, otherwise 520 lines.
 var _paused := false
 
 var _world := SubViewport.new()
@@ -108,7 +108,7 @@ func _ready() -> void:
 	_restart()
 
 
-## The world is drawn at 720 lines and scaled to the window. The low-resolution
+## The world is drawn at 520 lines and scaled to the window. The low-resolution
 ## option is a true 320 x 240. The HUD is always 240 lines.
 func _layout() -> void:
 	var win := Vector2(get_window().size)
@@ -116,7 +116,7 @@ func _layout() -> void:
 	var tall := minf(win.y, win.x / aspect)
 	var area := Rect2(Vector2.ZERO, Vector2(tall * aspect, tall).round())
 	area.position = ((win - area.size) * 0.5).floor()
-	var lines := 240 if _low_res else 720
+	var lines := 240 if _low_res else 520
 	_world.size = Vector2i(roundi(lines * aspect), lines)
 	_screen_mat.set_shader_parameter("dither", 1.0 if _low_res else 0.0)
 	_screen_mat.set_shader_parameter("soft", 0.55 if _low_res else 1.0)

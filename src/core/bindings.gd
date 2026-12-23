@@ -8,7 +8,7 @@ const PATH := "user://settings.cfg"
 const LABELS := {
 	steer_left = "Steer left", steer_right = "Steer right", lean_forward = "Nose down (air)",
 	lean_back = "Nose up (air)", dig = "Dig edge / spin (air)", tuck = "Tuck", brake = "Brake",
-	jump = "Crouch / jump", restart = "Restart", pause = "Pause", picture = "Picture: 720 or 240 lines",
+	jump = "Crouch / jump", restart = "Restart", pause = "Pause", picture = "Picture: 520 or 240 lines",
 	fullscreen = "Fullscreen", telemetry = "Telemetry",
 }
 

@@ -74,7 +74,7 @@ tools/       build and capture scripts
 
 ## Visual rules
 
-A 64-bit or early 128-bit console game shown at 720 lines. The picture is sharp; what is in it is not.
+A 64-bit or early 128-bit console game shown at 520 lines. The picture is sharp; what is in it is not.
 
 - Palette is overcast and muted: bright snow, near-black forest, brown stone, grey cloud. Colour belongs to riders and signs.
 - Every surface has a painted texture of 16 to 64 pixels a side (signs and tree stands 128 wide, mountains 512 x 96,
