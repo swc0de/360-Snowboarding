@@ -55,6 +55,11 @@ func _ready() -> void:
 		_main._hud.hint_age = 99.0
 		_main._hud.title_age = 99.0
 		_main._splits.assign(_main.field.course.splits)  # none left to announce
+		_main.race.running = true
+		for i in range(1, _main.race.entries.size()):   # rivals close by
+			var o: RiderPhysics = _main.race.entries[i].rider
+			o.locked = false
+			o.place(_from[0].to_float() + [7.0, 13.0, 3.5][(i - 1) % 3], (_from[2].to_float() if _from.size() > 2 else 0.0) + [-2.2, 1.5, 2.6][(i - 1) % 3], _from[1].to_float() / 3.6)
 		_main.rider.locked = false
 		_main.rider.place(_from[0].to_float(), _from[2].to_float() if _from.size() > 2 else 0.0, _from[1].to_float() / 3.6)
 		_main._store()

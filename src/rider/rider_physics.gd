@@ -622,6 +622,19 @@ func _hit_wall(away: Vector3) -> void:
 		bumped.emit(into)
 
 
+## Contact with another rider. `leaning` is true for whoever went into it harder.
+func knock(closing: float, leaning: bool) -> void:
+	if closing < 0.6:
+		return
+	bumped.emit(closing)
+	damage = minf(damage + closing * 0.010, 1.0)
+	var limit := (11.0 if leaning else 6.0) * tune.stat_balance
+	if closing > limit and safe_time <= 0.0:
+		_crash(closing)
+	else:
+		wobble = maxf(wobble, clampf(closing * (0.06 if leaning else 0.14), 0.15, 0.9))
+
+
 # --- Helpers ----------------------------------------------------------------
 
 func _update_progress() -> void:

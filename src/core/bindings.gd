@@ -10,7 +10,7 @@ const LABELS := {
 	lean_back = "Nose up (air)", dig = "Dig edge / spin (air)",
 	grab_rear = "Grab, back hand", grab_front = "Grab, front hand", tuck = "Tuck", brake = "Brake",
 	jump = "Crouch / jump", restart = "Restart", pause = "Pause", picture = "Picture: 520 or 240 lines",
-	course = "Next course", fullscreen = "Fullscreen", telemetry = "Telemetry",
+	course = "Next course", rivals = "Rivals on or off", fullscreen = "Fullscreen", telemetry = "Telemetry",
 }
 
 ## "k:" key name, "b:" joypad button index, "a:" joypad axis and sign.
@@ -29,6 +29,7 @@ const DEFAULTS := {
 	pause = ["k:Escape", "b:6"],
 	picture = ["k:F2"],
 	course = ["k:F3"],
+	rivals = ["k:F4"],
 	fullscreen = ["k:F11"],
 	telemetry = ["k:F1", "b:8"],
 }

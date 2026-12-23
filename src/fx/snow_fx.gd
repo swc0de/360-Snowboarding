@@ -3,10 +3,10 @@ extends Node3D
 ## Everything snow does around one rider: spray, landing bursts, the carved
 ## trail and where the shadow falls. Pools are fixed in size and never reallocate.
 
-const PUFFS := 720
-const TRAIL := 700
 const TRAIL_STEP := 0.45
 
+var puffs := 720     ## Set both before setup().
+var trail := 700
 var field: TerrainField
 
 var _spray := MultiMesh.new()
@@ -28,7 +28,7 @@ func setup(terrain: TerrainField) -> void:
 	_spray.transform_format = MultiMesh.TRANSFORM_3D
 	_spray.use_custom_data = true
 	_spray.mesh = quad
-	_spray.instance_count = PUFFS
+	_spray.instance_count = puffs
 	var mat := Materials.shader("spray")
 	mat.set_shader_parameter("puff", Textures.get_tex("puff"))
 	_add(_spray, mat, 3)
@@ -38,7 +38,7 @@ func setup(terrain: TerrainField) -> void:
 	_trail.transform_format = MultiMesh.TRANSFORM_3D
 	_trail.use_custom_data = true
 	_trail.mesh = strip.build()
-	_trail.instance_count = TRAIL
+	_trail.instance_count = trail
 	_add(_trail, Materials.shader("trail"), 1)
 	clear()
 
@@ -54,9 +54,9 @@ func _add(mm: MultiMesh, mat: ShaderMaterial, order: int) -> void:
 
 func clear() -> void:
 	var gone := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
-	for i in TRAIL:
+	for i in trail:
 		_trail.set_instance_transform(i, gone)
-	for i in PUFFS:
+	for i in puffs:
 		_spray.set_instance_transform(i, gone)
 		_spray.set_instance_custom_data(i, Color(-100, 1, 0, 0))
 	_last = Vector3.INF
@@ -65,7 +65,7 @@ func clear() -> void:
 func _puff(at: Vector3, v: Vector3, size: float, life: float, now: float, opacity: float, gravity := 9.0, drag := 1.6) -> void:
 	_spray.set_instance_transform(_next, Transform3D(Basis(v, Vector3(size, gravity, drag), Vector3.ZERO), at))
 	_spray.set_instance_custom_data(_next, Color(now, life, randf(), opacity))
-	_next = (_next + 1) % PUFFS
+	_next = (_next + 1) % puffs
 
 
 func burst(p: RiderPhysics, at: Vector3, strength: float, now: float) -> void:
@@ -134,5 +134,5 @@ func _lay_trail(p: RiderPhysics, at: Vector3, right: Vector3) -> void:
 		_trail.set_instance_transform(_trail_next, Transform3D(Basis(across * _wide, p.up, -seg), mid))
 		var deep := (0.40 + 0.5 * e + 0.35 * p.ground.powder) * (1.0 - 0.55 * p.ground.ice)
 		_trail.set_instance_custom_data(_trail_next, Color(clampf(deep, 0.0, 1.0), 0, 0, 0))
-		_trail_next = (_trail_next + 1) % TRAIL
+		_trail_next = (_trail_next + 1) % trail
 	_last = here

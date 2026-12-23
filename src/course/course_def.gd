@@ -7,6 +7,7 @@ const STEP := 2.0
 
 var title := "UNTITLED"
 var subtitle := ""
+var practice := false            ## No rivals here.
 var seed_value := 1
 var band := 92.0             ## Half-width of generated mountain around the line.
 var control: PackedVector2Array  ## Centreline control points, world XZ.

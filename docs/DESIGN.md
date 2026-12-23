@@ -32,8 +32,8 @@ Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**
 ## Content plan
 
 **Riders** (original): four, with stats for speed, turning, jump and balance.
-- *Juno Varga*: all-rounder, tangerine and teal. (Built in stage 2.)
-- *Tobias "Brick" Okafor*: heavy, fast, slow to turn. Cobalt and yellow.
+- *Juno Varga*: all-rounder, cobalt, bone and burnt orange. The player until rider select arrives.
+- *Tobias "Brick" Okafor*: heavy, fast, slow to turn. Yellow, black and pine green.
 - *Mika Sorrel*: light, turns and jumps well, loses speed. Magenta and lime.
 - *Ines Halloran*: high balance, hard to knock over. Red and white.
 
@@ -57,7 +57,8 @@ src/
   core/      main scene, settings, input bindings
   course/    height field, terrain meshes, ramps, trees and props
     courses/ one script per course: path, slopes, snow, features, palette
-  rider/     physics (no nodes, so tests and AI use the same code), tuning, model
+  rider/     physics (no nodes, so tests and AI use the same code), tuning, model, roster, rival AI
+  race/      grid, contact between riders, order, finishing (no nodes either)
   camera/    chase camera
   fx/        snow spray, carved trail, falling snow, shadow, sky
   audio/     synthesised sound
@@ -94,7 +95,7 @@ A 64-bit or early 128-bit console game shown at 520 lines. The picture is sharp;
 | 1 | Plan and structure | done |
 | 2 | One rider, one test slope, physics tuned | done |
 | 3 | Tricks, landings, crashes | done |
-| 4 | One finished course, final visuals, HUD | done, awaiting play-test notes |
-| 5 | AI racers, race flow | |
+| 4 | One finished course, final visuals, HUD | done |
+| 5 | AI racers, race flow | done, awaiting play-test notes |
 | 6 | Remaining courses, riders, boards, modes | |
 | 7 | Menus, music, records, final Windows build | |

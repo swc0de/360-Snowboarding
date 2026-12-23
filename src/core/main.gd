@@ -1,19 +1,21 @@
 extends Node
-## Runs one rider on the test slope: loop, picture modes and restart flow.
+## Runs a race or a solo run: loop, picture modes, HUD calls and restart flow.
 
 enum Phase { READY, RIDE, FINISH }
 
 const SETTINGS := "user://settings.cfg"
 
 var field: TerrainField
-var rider: RiderPhysics
+var race: Race
+var rider: RiderPhysics     ## The player.
 var input := PlayerInput.new()
 var pilot: Pilot          ## Set by --demo, so the game can be watched or captured.
 
 var _phase := Phase.READY
 var _phase_time := 0.0
 var _clock := 0.0
-var _run_time := 0.0
+var _rivals := true       ## Race, or ride alone.
+var _races := 0           ## Seeds the next race.
 var _low_res := false     ## True for the 320 x 240 picture, otherwise 520 lines.
 var _paused := false
 
@@ -24,8 +26,8 @@ var _hud := Hud.new()
 var _hud_view := SubViewport.new()
 var _hud_screen := TextureRect.new()
 var _camera := ChaseCamera.new()
-var _model := RiderModel.new()
-var _fx := SnowFx.new()
+var _views: Array[RiderView] = []   ## Entry order; the player first.
+var _model: RiderModel    ## The player's own.
 var _snow := Snowfall.new()
 var _glare := SunGlare.new()
 var _splits: Array[float] = []       ## This run, then the best run, at each split.
@@ -33,9 +35,6 @@ var _best_splits: Array[float] = []
 var _audio := RiderAudio.new()
 var _score: TrickScore
 var _held := false        # A grab is on, so its sound has played.
-var _prev_pos := Vector3.ZERO
-var _prev_basis := Basis.IDENTITY
-var _prev_vel := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -47,7 +46,15 @@ func _ready() -> void:
 	var course := Courses.make(Courses.current)
 	field = TerrainField.new()
 	field.build(course)
-	rider = RiderPhysics.new(field)
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	var args := OS.get_cmdline_user_args()
+	_rivals = cfg.get_value("game", "rivals", true) and not "--solo" in args
+	var against: Array[Dictionary] = []
+	if _rivals and not course.practice:
+		against = Roster.LIST.slice(1)
+	race = Race.new(field, Roster.LIST[0], against)
+	rider = race.entries[0].rider
 
 	_world.own_world_3d = true
 	_world.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -61,10 +68,11 @@ func _ready() -> void:
 	var view := CourseView.new()
 	_world.add_child(view)
 	view.setup(field)
-	_world.add_child(_model)
-	_world.add_child(_fx)
-	_fx.setup(field)
-	_fx.shadow_mat = _model.shadow_mat
+	for e in race.entries:
+		var v := RiderView.new(e.rider, e.who, e == race.entries[0])
+		_world.add_child(v)
+		_views.append(v)
+	_model = _views[0].model
 	_world.add_child(_snow)
 	_snow.multimesh.visible_instance_count = int(_snow.multimesh.instance_count * course.look.get("flakes", 1.0))
 	_glare.camera = _camera
@@ -92,6 +100,9 @@ func _ready() -> void:
 	_hud_screen.stretch_mode = TextureRect.STRETCH_SCALE
 	add_child(_hud_screen)
 	_hud.rider = rider
+	_hud.race = race
+	_hud.views = _views
+	_hud.camera = _camera
 	_hud.controls = input.controls
 	_score = TrickScore.new(rider)   # listens before _on_landed, so tricks are named first
 	_score.scored.connect(_on_scored)
@@ -105,10 +116,13 @@ func _ready() -> void:
 		_audio.play("bump", clampf(hit / 8.0, 0.2, 1.0))
 		_camera.kick(hit))
 
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS)
+	race.passed.connect(_on_passed)
+	race.split_taken.connect(_on_split)
+	race.finished.connect(func(e: Race.Entry) -> void:
+		if e == race.entries[0]:
+			_finish())
+
 	_low_res = cfg.get_value("video", "low_res", false)
-	var args := OS.get_cmdline_user_args()
 	if "--demo" in args:
 		pilot = Pilot.new()
 	if "--240" in args:
@@ -142,14 +156,10 @@ func _layout() -> void:
 func _restart() -> void:
 	_phase = Phase.READY
 	_phase_time = 0.0
-	_run_time = 0.0
-	rider.place(field.course.start_s, 0.0)
-	rider.locked = true
-	rider.damage = 0.0
-	_fx.clear()
-	_store()
-	_model.transform = Transform3D(_prev_basis, rider.pos)
-	_model.stand()
+	_races += 1
+	race.line_up(_races * 31 + int(Time.get_unix_time_from_system()) % 100000 if not pilot else _races)
+	for v in _views:
+		v.reset()
 	_score.reset()
 	_camera.snap(rider, rider.pos)
 	_splits.clear()
@@ -160,14 +170,8 @@ func _restart() -> void:
 
 
 func _store() -> void:
-	_prev_pos = rider.pos
-	_prev_basis = _board_basis()
-	_prev_vel = rider.vel
-
-
-func _board_basis() -> Basis:
-	var f := rider.fwd * rider.stance
-	return Basis(f.cross(rider.up), rider.up, -f).orthonormalized()
+	for v in _views:
+		v.store()
 
 
 func _input(e: InputEvent) -> void:
@@ -193,6 +197,12 @@ func _input(e: InputEvent) -> void:
 		# Until the course menu arrives in stage 7.
 		Courses.current = Courses.next(Courses.current)
 		get_tree().change_scene_to_file("res://src/core/boot.tscn")
+	elif e.is_action_pressed("rivals"):
+		if field.course.practice:
+			_hud.shout("PRACTICE", Hud.ICE, "NO RIVALS ON THIS SLOPE")
+			return
+		_save("game", "rivals", not _rivals)
+		get_tree().change_scene_to_file("res://src/core/boot.tscn")
 	elif e.is_action_pressed("fullscreen"):
 		var full := get_window().mode == Window.MODE_FULLSCREEN
 		get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
@@ -217,12 +227,16 @@ func _set_paused(on: bool) -> void:
 		_audio.silence()
 
 
-func _save_video() -> void:
+func _save(section: String, key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
-	cfg.set_value("video", "low_res", _low_res)
-	cfg.set_value("video", "fullscreen", get_window().mode == Window.MODE_FULLSCREEN)
+	cfg.set_value(section, key, value)
 	cfg.save(SETTINGS)
+
+
+func _save_video() -> void:
+	_save("video", "low_res", _low_res)
+	_save("video", "fullscreen", get_window().mode == Window.MODE_FULLSCREEN)
 
 
 func _physics_process(dt: float) -> void:
@@ -245,18 +259,11 @@ func _physics_process(dt: float) -> void:
 				_hud.countdown = 0
 				_audio.play("go", 0.6)
 				_hud.shout("DROP IN!", Hud.SUN)
-				rider.locked = false
-				rider.vel = rider.fwd * 4.0
+				race.go()
 		Phase.RIDE:
 			if pilot:
 				pilot.drive(rider, c)
-			_run_time += dt
-			var n := _splits.size()
-			if n < field.course.splits.size() and rider.progress.x >= field.course.splits[n]:
-				_split(n)
-			if rider.progress.x >= field.course.finish_s:
-				_finish()
-			elif absf(rider.progress.y) > field.course.band - 16.0 or rider.stalled > 6.0:
+			if race.lost(rider):
 				_rescue()
 		Phase.FINISH:
 			c.clear()
@@ -264,35 +271,49 @@ func _physics_process(dt: float) -> void:
 			if absf(rider.progress.y) > field.course.band - 16.0 or rider.progress.x > field.course.length - 16.0:
 				rider.vel = Vector3.ZERO
 	_store()
-	rider.step(c, dt)
+	race.step(c, dt)
 
 
-## Compares the clock with the best run so far.
-func _split(n: int) -> void:
-	_splits.append(_run_time)
-	if _best_splits.size() > n:
-		var gap := _run_time - _best_splits[n]
+## At each pair of flags: the gap to the leader, or to the best run when alone.
+func _on_split(e: Race.Entry, n: int) -> void:
+	if e != race.entries[0]:
+		return
+	_splits.append(race.clock)
+	var first := INF
+	for o in race.entries:
+		if o != e and o.splits.size() > n:
+			first = minf(first, o.splits[n])
+	if first < INF:
+		_hud.split("+%.2f" % (race.clock - first), false)
+	elif race.entries.size() == 1 and _best_splits.size() > n:
+		var gap := race.clock - _best_splits[n]
 		_hud.split("%s%.2f" % ["+" if gap >= 0.0 else "-", absf(gap)], gap < 0.0)
 	else:
-		_hud.split(Hud.clock(_run_time), true)
+		_hud.split(Hud.clock(race.clock), true)
 	_audio.play("beep", 0.35, 1.5)
+
+
+func _on_passed(who: Race.Entry, ahead: bool) -> void:
+	_hud.split(("PAST %s" if ahead else "%s GOES BY") % who.who.name, ahead)
+	_audio.play("beep", 0.4, 2.0 if ahead else 0.75)
 
 
 func _finish() -> void:
 	_phase = Phase.FINISH
 	_phase_time = 0.0
-	_hud.new_best = _hud.best == 0.0 or _run_time < _hud.best
+	var mine := race.entries[0].time
+	_hud.new_best = _hud.best == 0.0 or mine < _hud.best
 	if _hud.new_best:
-		_hud.best = _run_time
+		_hud.best = mine
 		_best_splits = _splits.duplicate()
 	_hud.set_card("finish")
-	_audio.play("go", 0.6, 1.5)
+	_audio.play("go", 0.6, 1.5 if race.place_of(race.entries[0]) == 1 else 1.0)
 
 
 ## Off the mountain, or going nowhere: back to the middle of the piste, rolling.
 func _rescue() -> void:
-	rider.place(rider.progress.x, 0.0, 8.0)
-	_store()
+	race.put_back(race.entries[0])
+	_views[0].reset()
 	_camera.snap(rider, rider.pos)
 	_hud.shout("BACK ON COURSE", Hud.ICE)
 
@@ -303,27 +324,32 @@ func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("fx_time", _clock)
 	# Draw between the last two physics steps, so motion is smooth at any rate.
 	var t := Engine.get_physics_interpolation_fraction()
-	var at := _prev_pos.lerp(rider.pos, t)
-	var turn := Quaternion(_prev_basis).slerp(Quaternion(_board_basis()), t)
-	_model.transform = Transform3D(Basis(turn), at)
-	_model.pose(rider, input.controls.lean if rider.state == RiderPhysics.State.AIR else 0.0, dt)
-	_camera.follow(rider, at, dt)
-	_fx.update(rider, at, dt, _clock)
+	var eye := _camera.global_position
+	for i in _views.size():
+		var lean := input.controls.lean if i == 0 else race.entries[i].controls.lean
+		_views[i].draw(t, dt, _clock, lean, eye)
+	_camera.follow(rider, _views[0].at, dt)
+	var near := INF
+	var who: RiderPhysics = null
+	for i in range(1, _views.size()):
+		var d := _views[i].at.distance_to(_views[0].at)
+		if d < near:
+			near = d
+			who = race.entries[i].rider
+	_audio.update_rival(who, near, dt)
 	_snow.set_view_velocity(rider.vel)
 	_glare.update(dt)
 	_audio.update(rider, dt)
 	if rider.grab_reach >= 1.0 and not _held:
 		_audio.play("grab", 0.6)
 	_held = rider.grab_reach >= 1.0
-	_hud.time = _run_time
+	_hud.time = race.entries[0].time if race.entries[0].time > 0.0 else race.clock
 
 
 func _on_landed(q: RiderPhysics.Landing, impact: float) -> void:
-	_model.absorb(clampf(impact / 12.0, 0.0, 1.0))
 	if impact > 2.5:
 		_audio.play("land", clampf(impact / 13.0, 0.15, 1.0), 1.15 - impact * 0.02)
 		_camera.kick(impact)
-		_fx.burst(rider, rider.pos, clampf(impact / 14.0, 0.1, 1.0), _clock)
 	if TrickScore.name_of(rider) != "":
 		pass   # _on_scored calls it out
 	elif q == RiderPhysics.Landing.CLEAN and rider.airtime_last > 0.55:
@@ -341,10 +367,8 @@ func _on_scored(name: String, points: int, note: String) -> void:
 
 
 func _on_crashed(impact: float) -> void:
-	_model.start_tumble(rider)
 	_audio.play("crash", 1.0)
 	_camera.kick(maxf(impact, 9.0))
-	_fx.burst(rider, rider.pos, 1.0, _clock)
 	var call: String = {
 		RiderPhysics.Fall.WALL: "WIPEOUT", RiderPhysics.Fall.EDGE: "CAUGHT AN EDGE",
 		RiderPhysics.Fall.NOSE: "OVER THE NOSE", RiderPhysics.Fall.TAIL: "SLAMMED"}[rider.fall]

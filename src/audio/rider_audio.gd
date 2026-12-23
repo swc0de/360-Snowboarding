@@ -12,6 +12,7 @@ func _ready() -> void:
 	_loop("ice", Synth.ice_loop())
 	_loop("glide", Synth.noise_loop(1.1, 0.05, 0.34, 0.25, 0.004, 3))
 	_loop("wind", Synth.noise_loop(2.6, 0.012, 0.075, 0.55, 0.0006, 4))
+	_loop("rival", Synth.noise_loop(1.5, 0.12, 0.50, 0.6, 0.008, 5))
 	_shot("land", Synth.thud(0.45, 120.0, 16.0, 0.9, 0.25))
 	_shot("jump", Synth.thud(0.22, 210.0, 22.0, 1.1, 0.5))
 	_shot("crash", Synth.thud(0.9, 95.0, 7.0, 1.8, 0.16))
@@ -69,6 +70,17 @@ func update(r: RiderPhysics, dt: float) -> void:
 	var whirl := clampf(absf(r.spin_rate) / 9.0, 0.0, 1.0) if air > 0.0 else 0.0
 	var chop := whirl * absf(sin(r.spin_total))
 	_mix("wind", 0.03 + 0.62 * pace * pace + air + 0.45 * chop, 0.6 + 0.75 * pace + 0.5 * chop, dt)
+
+
+## The nearest rival's board, so one coming up behind is heard before it is seen.
+func update_rival(r: RiderPhysics, distance: float, dt: float) -> void:
+	var near := 0.0
+	var pitch := 0.8
+	if r:
+		var on := 0.0 if r.state == RiderPhysics.State.AIR else minf(r.speed / 8.0, 1.0)
+		near = on * (0.14 + 0.5 * r.spray) * clampf(1.0 - distance / 16.0, 0.0, 1.0)
+		pitch = 0.75 + r.speed / 60.0 + 0.2 * r.spray
+	_mix("rival", near, pitch, dt)
 
 
 func silence() -> void:

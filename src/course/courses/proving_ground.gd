@@ -7,6 +7,7 @@ extends CourseDef
 func _init() -> void:
 	title = "PROVING GROUND"
 	subtitle = "PRACTICE"
+	practice = true
 	seed_value = 41
 	control = PackedVector2Array([
 		Vector2(0, 30), Vector2(0, -40), Vector2(0, -140), Vector2(28, -250),

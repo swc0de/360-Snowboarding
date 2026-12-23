@@ -19,6 +19,7 @@ const DEFAULT_LOOK := {
 }
 
 var triangle_count := 0
+var build := Vector3.ONE    ## Overall proportions, across the board, up and along it.
 
 var _rig := Node3D.new()
 var _parts := {}
@@ -95,6 +96,7 @@ func pose(p: RiderPhysics, lean: float, dt: float) -> void:
 	_rig.transform = Transform3D(Basis(Vector3.UP, skid) * Basis(Vector3.BACK, roll), Vector3(0, absf(sin(roll)) * 0.13 + 0.03, 0))
 	if _down > 0.0:
 		_rig.transform = _tumble_xf(p, dt) * _rig.transform
+	_rig.transform = _rig.transform * Transform3D(Basis.from_scale(build), Vector3.ZERO)
 
 	# Joints are worked out for a regular stance facing +X, then `side` picks
 	# which end of the board counts as the front.

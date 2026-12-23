@@ -41,6 +41,10 @@ func wait(t: float) -> void:
 func _ready() -> void:
 	var mine := FileAccess.get_file_as_bytes(Bindings.PATH)  # put back at the end
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Bindings.PATH))
+	await race_checks()
+	var solo := ConfigFile.new()       # the rest needs an empty hill
+	solo.set_value("game", "rivals", false)
+	solo.save(Bindings.PATH)
 	await start_game()
 	var r: RiderPhysics = game.rider
 	check("held at the start", r.locked and r.speed == 0.0)
@@ -206,6 +210,7 @@ func _ready() -> void:
 	await wait(0.2)
 	var cfg := ConfigFile.new()
 	cfg.load(Bindings.PATH)
+	check("rival choice was kept", cfg.get_value("game", "rivals", true) == false)
 	cfg.set_value("bindings", "jump", ["k:N", "b:0"])
 	cfg.save(Bindings.PATH)
 	await start_game()
@@ -220,6 +225,46 @@ func _ready() -> void:
 		FileAccess.open(Bindings.PATH, FileAccess.WRITE).store_buffer(mine)
 	print("RESULT: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	get_tree().quit(1 if fails else 0)
+
+
+## A real race: rivals start, positions follow the riders, a shoulder moves a
+## rival over, and the standings fill in.
+func race_checks() -> void:
+	print("Race")
+	await start_game()
+	var race: Race = game.race
+	var me := race.entries[0]
+	var foe := race.entries[1]
+	check("four on the grid", race.entries.size() == 4 and race.entries.all(func(e: Race.Entry) -> bool: return e.rider.locked))
+	await wait(5.0)
+	check("rivals set off", race.entries.all(func(e: Race.Entry) -> bool: return e.rider.progress.x > 30.0))
+	me.rider.place(400, 0, 20)
+	await wait(0.4)
+	check("in front is first", race.place_of(me) == 1)
+	me.rider.place(race.order[-1].rider.progress.x - 25.0, 0, 8)
+	await wait(0.4)
+	check("behind is last", race.place_of(me) == 4)
+	me.rider.place(200, 0, 18)
+	foe.rider.place(200, 1.3, 18)
+	var hits := [0]
+	me.rider.bumped.connect(func(_i: float) -> void: hits[0] += 1)
+	key(KEY_D, true)
+	await wait(0.7)
+	key(KEY_D, false)
+	check("leaning on a rival makes contact", hits[0] > 0 and foe.rider.progress.y > 1.3, [hits[0], foe.rider.progress.y])
+	for i in 4:
+		race.entries[i].rider.place(race.field.course.finish_s - 40.0 - i * 30.0, i * 2.0 - 3.0, 22)
+	await wait(3.0)
+	check("results show while others ride", game._hud.card == "finish" and me.time > 0.0)
+	await wait(12.0)
+	check("everyone has a time", race.entries.all(func(e: Race.Entry) -> bool: return e.time > 0.0))
+	check("everyone pulls up", race.entries.all(func(e: Race.Entry) -> bool: return e.rider.speed < 3.0), race.entries.map(func(e: Race.Entry) -> int: return roundi(e.rider.speed)))
+	key(KEY_SPACE, true)
+	await wait(0.1)
+	key(KEY_SPACE, false)
+	check("space races again", me.rider.locked and me.time == 0.0 and race.clock == 0.0 and foe.rider.locked)
+	game.queue_free()
+	await wait(0.2)
 
 
 func start_game() -> void:
