@@ -4,37 +4,43 @@ extends Node
 
 var _loops := {}
 var _shots := {}
+var share := 1.0            ## Quieter when two riders are heard at once.
+static var _made := {}      ## Streams are generated once per launch.
 
 
 func _ready() -> void:
-	_loop("carve", Synth.noise_loop(1.3, 0.16, 0.62, 0.75, 0.010, 1))
-	_loop("powder", Synth.noise_loop(1.7, 0.03, 0.20, 0.35, 0.002, 2))
-	_loop("ice", Synth.ice_loop())
-	_loop("glide", Synth.noise_loop(1.1, 0.05, 0.34, 0.25, 0.004, 3))
-	_loop("wind", Synth.noise_loop(2.6, 0.012, 0.075, 0.55, 0.0006, 4))
-	_loop("rival", Synth.noise_loop(1.5, 0.12, 0.50, 0.6, 0.008, 5))
-	_shot("land", Synth.thud(0.45, 120.0, 16.0, 0.9, 0.25))
-	_shot("jump", Synth.thud(0.22, 210.0, 22.0, 1.1, 0.5))
-	_shot("crash", Synth.thud(0.9, 95.0, 7.0, 1.8, 0.16))
-	_shot("bump", Synth.thud(0.25, 260.0, 30.0, 0.7, 0.6))
-	_shot("grab", Synth.thud(0.13, 420.0, 40.0, 1.6, 0.35))
-	_shot("score", Synth.blip(1175.0, 0.28))
-	_shot("beep", Synth.blip(440.0, 0.22))
-	_shot("go", Synth.blip(880.0, 0.55))
+	_loop("carve", func() -> AudioStream: return Synth.noise_loop(1.3, 0.16, 0.62, 0.75, 0.010, 1))
+	_loop("powder", func() -> AudioStream: return Synth.noise_loop(1.7, 0.03, 0.20, 0.35, 0.002, 2))
+	_loop("ice", func() -> AudioStream: return Synth.ice_loop())
+	_loop("glide", func() -> AudioStream: return Synth.noise_loop(1.1, 0.05, 0.34, 0.25, 0.004, 3))
+	_loop("wind", func() -> AudioStream: return Synth.noise_loop(2.6, 0.012, 0.075, 0.55, 0.0006, 4))
+	_loop("rival", func() -> AudioStream: return Synth.noise_loop(1.5, 0.12, 0.50, 0.6, 0.008, 5))
+	_shot("land", func() -> AudioStream: return Synth.thud(0.45, 120.0, 16.0, 0.9, 0.25))
+	_shot("jump", func() -> AudioStream: return Synth.thud(0.22, 210.0, 22.0, 1.1, 0.5))
+	_shot("crash", func() -> AudioStream: return Synth.thud(0.9, 95.0, 7.0, 1.8, 0.16))
+	_shot("bump", func() -> AudioStream: return Synth.thud(0.25, 260.0, 30.0, 0.7, 0.6))
+	_shot("grab", func() -> AudioStream: return Synth.thud(0.13, 420.0, 40.0, 1.6, 0.35))
+	_shot("score", func() -> AudioStream: return Synth.blip(1175.0, 0.28))
+	_shot("beep", func() -> AudioStream: return Synth.blip(440.0, 0.22))
+	_shot("go", func() -> AudioStream: return Synth.blip(880.0, 0.55))
 
 
-func _loop(key: String, stream: AudioStream) -> void:
+func _loop(key: String, make: Callable) -> void:
 	var p := AudioStreamPlayer.new()
-	p.stream = stream
+	if not _made.has(key):
+		_made[key] = make.call()
+	p.stream = _made[key]
 	p.volume_db = -80.0
 	add_child(p)
 	p.play()
 	_loops[key] = p
 
 
-func _shot(key: String, stream: AudioStream) -> void:
+func _shot(key: String, make: Callable) -> void:
 	var p := AudioStreamPlayer.new()
-	p.stream = stream
+	if not _made.has(key):
+		_made[key] = make.call()
+	p.stream = _made[key]
 	p.max_polyphony = 3
 	add_child(p)
 	_shots[key] = p
@@ -42,7 +48,7 @@ func _shot(key: String, stream: AudioStream) -> void:
 
 func play(key: String, volume := 1.0, pitch := 1.0) -> void:
 	var p: AudioStreamPlayer = _shots[key]
-	p.volume_db = linear_to_db(clampf(volume, 0.001, 1.0)) - 4.0
+	p.volume_db = linear_to_db(clampf(volume * share, 0.001, 1.0)) - 4.0
 	p.pitch_scale = pitch * randf_range(0.95, 1.05)
 	p.play()
 
@@ -50,7 +56,7 @@ func play(key: String, volume := 1.0, pitch := 1.0) -> void:
 func _mix(key: String, level: float, pitch: float, dt: float) -> void:
 	var p: AudioStreamPlayer = _loops[key]
 	var now := db_to_linear(p.volume_db)
-	p.volume_db = linear_to_db(maxf(lerpf(now, level, 1.0 - exp(-16.0 * dt)), 0.0001))
+	p.volume_db = linear_to_db(maxf(lerpf(now, level * share, 1.0 - exp(-16.0 * dt)), 0.0001))
 	p.pitch_scale = clampf(pitch, 0.4, 2.5)
 
 

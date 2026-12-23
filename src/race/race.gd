@@ -1,9 +1,9 @@
 class_name Race
 extends RefCounted
 ## Everyone on the hill: grid, contact, order and finishing. No drawing in here,
-## so tests can run whole races quickly. Entry 0 is always the player.
+## so tests can run whole races quickly. Human players come first in `entries`.
 
-signal passed(entry: Entry, ahead: bool)       ## Someone went by the player, or was gone by.
+signal passed(human: Entry, other: Entry, ahead: bool)   ## A player went by someone, or was gone by.
 signal split_taken(entry: Entry, index: int)
 signal finished(entry: Entry)
 
@@ -14,7 +14,8 @@ const THINK_EVERY := 4
 class Entry extends RefCounted:
 	var who: Dictionary
 	var rider: RiderPhysics
-	var rival: Rival           ## Null for the player.
+	var rival: Rival           ## Null for a player.
+	var label := ""            ## Name on screen.
 	var controls := RiderControls.new()
 	var wait := 0.0            ## Reaction time left at the start.
 	var time := 0.0            ## Finish time, 0 while still riding.
@@ -25,16 +26,19 @@ class Entry extends RefCounted:
 var field: TerrainField
 var entries: Array[Entry] = []
 var order: Array[Entry] = []
+var humans := 1
 var clock := 0.0
 var running := false
 var _tick := 0
 
 
-func _init(terrain: TerrainField, player: Dictionary, against: Array[Dictionary]) -> void:
+func _init(terrain: TerrainField, players: Array[Dictionary], against: Array[Dictionary] = []) -> void:
 	field = terrain
-	for who: Dictionary in [player] + against:
+	humans = players.size()
+	for who: Dictionary in players + against:
 		var e := Entry.new()
 		e.who = who
+		e.label = who.name if humans == 1 or entries.size() >= humans else "P%d" % (entries.size() + 1)
 		e.rider = RiderPhysics.new(field, Roster.tuning(who))
 		entries.append(e)
 	order = entries.duplicate()
@@ -55,9 +59,9 @@ func line_up(seed_value: int) -> void:
 		e.touch = 0.0
 		e.splits.clear()
 		e.controls.clear()
-		if i > 0:
+		if i >= humans:
 			e.rival = Rival.new(e.who, hash([seed_value, i]))
-			e.rival.chase = entries[0].rider
+			e.rival.chase = entries[i % humans].rider
 			for o in entries:
 				if o != e:
 					e.rival.others.append(o.rider)
@@ -67,7 +71,8 @@ func line_up(seed_value: int) -> void:
 
 func go() -> void:
 	running = true
-	_release(entries[0])
+	for i in humans:
+		_release(entries[i])
 
 
 func _release(e: Entry) -> void:
@@ -80,15 +85,15 @@ func place_of(e: Entry) -> int:
 	return order.find(e) + 1
 
 
-func step(player: RiderControls, dt: float) -> void:
+func step(players: Array[RiderControls], dt: float) -> void:
 	_tick += 1
 	if running:
 		clock += dt
 	for i in entries.size():
 		var e := entries[i]
-		if i > 0:
+		if i >= humans:
 			_drive_rival(e, i, dt)
-		e.rider.step(player if i == 0 else e.controls, dt)
+		e.rider.step(players[i] if i < humans else e.controls, dt)
 		e.touch = maxf(e.touch - dt, 0.0)
 	if not running:
 		return
@@ -125,7 +130,14 @@ func _drive_rival(e: Entry, i: int, dt: float) -> void:
 
 ## Off the mountain, or getting nowhere.
 func lost(r: RiderPhysics) -> bool:
-	return absf(r.progress.y) > field.course.band - 16.0 or r.stalled > 6.0
+	return absf(r.progress.y) > field.course.band - 16.0 or r.stalled > 6.0 or r.wedged > 2.5
+
+
+## Up to the start again without stopping the clock, for modes that go round.
+func send_up(e: Entry) -> void:
+	e.time = 0.0
+	e.splits.clear()
+	e.rider.place(field.course.start_s, 0.0, 6.0)
 
 
 ## Back to the piste, rolling, in the clearest of three lanes.
@@ -204,8 +216,8 @@ func _sort() -> void:
 		if swap:
 			order[i - 1] = back
 			order[i] = front
-			if clock > 2.0 and entries[0].time == 0.0:
-				if front == entries[0]:
-					passed.emit(back, false)
-				elif back == entries[0]:
-					passed.emit(front, true)
+			if clock > 2.0:
+				if entries.find(front) < humans and front.time == 0.0:
+					passed.emit(front, back, false)
+				if entries.find(back) < humans and back.time == 0.0:
+					passed.emit(back, front, true)

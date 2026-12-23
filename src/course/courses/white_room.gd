@@ -57,6 +57,8 @@ func _init() -> void:
 		ridge_near = Color(0.66, 0.70, 0.76),
 		ridge_light = Color(0.82, 0.85, 0.89),
 		glow_light = Color(1.15, 0.86, 0.55),
+		rock = "strata",
+		rock_scale = Vector2(0.06, 0.10),
 		overcast = 0.0,
 		whiteout = true,
 		flake_size = 1.9,
@@ -64,7 +66,7 @@ func _init() -> void:
 		flakes = 3.6,
 		wind = Vector3(9.0, -3.2, 3.0),
 		fog_near = 22.0,
-		fog_far = 215.0,
+		fog_far = 180.0,
 	}
 
 

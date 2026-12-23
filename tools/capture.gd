@@ -28,12 +28,12 @@ func _ready() -> void:
 			_view = a.substr(5).split(",")
 		elif a == "clean":
 			_clean = true
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("course="):
-			Courses.current = a.substr(7)
+	Session.mode = Session.Mode.RACE
+	Session.read_args()
 	_main = (load("res://src/core/main.tscn") as PackedScene).instantiate()
 	add_child(_main)
-	_main._hud_screen.visible = not _clean
+	for s: Seat in _main.seats:
+		s.hud_screen.visible = not _clean
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("steer=") or a.begins_with("keys=") or a == "crash" or a.begins_with("grab=") or a == "spin":
 			if not _main.pilot is Held:
@@ -52,9 +52,11 @@ func _ready() -> void:
 			_main.pilot.trick_grab = a.get_slice(":", 1)
 	if not _from.is_empty():
 		_main._phase = 1
-		_main._hud.hint_age = 99.0
-		_main._hud.title_age = 99.0
-		_main._splits.assign(_main.field.course.splits)  # none left to announce
+		for s: Seat in _main.seats:
+			s.hud.hint_age = 99.0
+			s.hud.title_age = 99.0
+			for at: float in _main.field.course.splits:   # none left to announce
+				s.entry.splits.append(0.0)
 		_main.race.running = true
 		for i in range(1, _main.race.entries.size()):   # rivals close by
 			var o: RiderPhysics = _main.race.entries[i].rider
@@ -63,7 +65,8 @@ func _ready() -> void:
 		_main.rider.locked = false
 		_main.rider.place(_from[0].to_float(), _from[2].to_float() if _from.size() > 2 else 0.0, _from[1].to_float() / 3.6)
 		_main._store()
-		_main._camera.snap(_main.rider, _main.rider.pos)
+		for s: Seat in _main.seats:
+			s.snap()
 	if "air" in OS.get_cmdline_user_args():
 		_main.rider.pos.y += 5.0
 		_main.rider._take_off()
@@ -106,8 +109,8 @@ func _process(dt: float) -> void:
 	if _t >= _times[0]:
 		var at: float = _times.pop_front()
 		if not _view.is_empty():
-			var m: Node3D = _main._model
-			var cam: Camera3D = _main._camera
+			var m: Node3D = _main.seats[0].view.model
+			var cam: Camera3D = _main.seats[0].camera
 			var up := m.global_position + Vector3.UP * 0.85
 			cam.fov = _view[3].to_float()
 			cam.look_at_from_position(m.to_global(Vector3(_view[0].to_float(), _view[1].to_float(), _view[2].to_float())), up)

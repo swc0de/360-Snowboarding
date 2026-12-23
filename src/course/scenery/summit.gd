@@ -12,7 +12,7 @@ static func dome(view: CourseView, s: float, u: float) -> void:
 	var shell := MeshKit.new()
 	var inside := MeshKit.new()
 	var ribs := MeshKit.new()
-	var tone := Color(0.92, 0.95, 1.02)
+	var tone := Color(1.45, 1.50, 1.62)
 	const N := 20
 	const ROWS := 7
 	for i in N:
@@ -35,7 +35,7 @@ static func dome(view: CourseView, s: float, u: float) -> void:
 			var e := PI * 0.5 * k / 9.0
 			var at := Vector3(cos(a) * cos(e), sin(e), sin(a) * cos(e)) * (R + 0.2) + Vector3.UP * 0.5
 			ribs.box(at, Vector3(0.7, 2.8, 0.7), Color(0.62, 0.34, 0.26), Basis(Vector3.UP, -a) * Basis(Vector3.BACK, e))
-	view.place(shell, Materials.textured(Textures.get_tex("plate"), 0.45), xf)
+	view.place(shell, Materials.textured(Textures.get_tex("concrete"), 0.75), xf)
 	view.place(inside, Materials.prop(1.0), xf)
 	view.place(ribs, Materials.textured(Textures.get_tex("plate"), 0.2), xf)
 	# The telescope, pointing at nothing.
@@ -93,4 +93,4 @@ static func crag(view: CourseView, s: float, u: float) -> void:
 		], 6, true, false, rng.randf())
 		var q := xf * at
 		view.field.add_obstacle(q.x, q.z, 3.0)
-	view.place(kit, Materials.textured(Textures.get_tex("cliff")), xf)
+	view.place(kit, Materials.textured(Textures.get_tex("strata")), xf)

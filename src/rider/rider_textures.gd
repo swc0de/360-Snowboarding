@@ -167,14 +167,29 @@ static func _head(c: Dictionary) -> ImageTexture:
 	p.rect(-3, 31, 6, 1, deep, 0.45)
 	p.grime(0, 0, 64, 38, Vector2(2.4, 2.4), 0.10)
 	p.rect(0, 0, 64, 11, Color(0.05, 0.04, 0.05), 0.55)   # shadow under the hat
-	# Beanie: ribbed turn-up with two uneven bands.
-	p.rect(0, 38, 64, 18, c.hat)
-	p.rect(0, 44, 64, 1, c.stripe)
-	p.rect(0, 46, 64, 3, c.stripe)
-	for x in range(0, 64, 2):
-		p.rect(x, 38, 1, 18, Color(0.03, 0.03, 0.05), 0.30)
-	p.rect(0, 51, 64, 1, Color(0.02, 0.02, 0.04))
-	p.grime(0, 38, 64, 18, Vector2(8, 5), 0.4)
+	match c.get("head", "beanie"):
+		"helmet":    # hard shell: broad stripe, bright rim, a shine near the top
+			p.rect(0, 38, 64, 18, c.hat)
+			p.rect(0, 38, 64, 5, (c.hat as Color).lightened(0.30))
+			p.rect(0, 47, 64, 3, Color(0.10, 0.10, 0.12))
+			p.rect(0, 53, 64, 3, Color(0.10, 0.10, 0.12))
+			p.grime(0, 38, 64, 18, Vector2(9, 6), 0.15)
+		"band":      # hair above a wide knitted headband
+			for y in range(38, 56):
+				for x in 64:
+					var n := Textures.tile_noise(x / 1.6, y / 9.0, 40, 8, 93)
+					p.dot(x, y, _dark(c.hair, 0.4).lerp((c.hair as Color).lightened(0.18), n))
+			p.rect(0, 48, 64, 8, c.hat)
+			p.rect(0, 50, 64, 3, c.stripe if c.stripe != c.hat and (c.stripe as Color).get_luminance() < 0.8 else c.jacket)
+			p.grime(0, 48, 64, 8, Vector2(4, 4), 0.3)
+		_:           # beanie: ribbed turn-up with two uneven bands
+			p.rect(0, 38, 64, 18, c.hat)
+			p.rect(0, 44, 64, 1, c.stripe)
+			p.rect(0, 46, 64, 3, c.stripe)
+			for x in range(0, 64, 2):
+				p.rect(x, 38, 1, 18, Color(0.03, 0.03, 0.05), 0.30)
+			p.rect(0, 51, 64, 1, Color(0.02, 0.02, 0.04))
+			p.grime(0, 38, 64, 18, Vector2(8, 5), 0.4)
 	# Goggle lens reflecting sky over a dark treeline.
 	for y in 8:
 		for x in 24:
@@ -183,17 +198,36 @@ static func _head(c: Dictionary) -> ImageTexture:
 	return _done(p)
 
 
-## Dark topsheet: one diagonal flash, a stomp pad and worn edges.
+## Topsheet in the board's own pattern, with a stomp pad and worn edges.
 static func _board(c: Dictionary) -> ImageTexture:
 	var p := Paint.new(32, 64, c.deck, 12)
 	for y in 64:
 		for x in 32:
-			var d := x + y * 0.9
-			if d > 22 and d < 30:
+			var mid := absf(x - 15.5)
+			var on := 0.0      # 1 accent, 2 pale line, 3 dark accent
+			match c.get("art", "flash"):
+				"flash":
+					var d := x + y * 0.9
+					on = 1.0 if d > 22 and d < 30 else (2.0 if d > 31 and d < 33 else (3.0 if d > 62 and d < 70 else 0.0))
+				"chevron":
+					var d := fposmod(y - mid * 1.1, 21.0)
+					on = 1.0 if d < 8.0 else (3.0 if d > 10.0 and d < 12.0 else 0.0)
+				"blocks":
+					var cell := (x / 11 + y / 11) % 3
+					on = 1.0 if cell == 0 else (3.0 if cell == 1 and (x + y) % 11 < 4 else 0.0)
+				"waves":
+					var d := fposmod(y + 5.0 * sin(x * 0.30 + y * 0.05), 16.0)
+					on = 1.0 if d < 4.0 else (2.0 if d > 6.0 and d < 7.2 else 0.0)
+				"shards":
+					var d := absf(fposmod(x * 1.6 + y * 0.5, 26.0) - 13.0) - fposmod(y * 0.7, 13.0)
+					on = 1.0 if d < 0.0 else (2.0 if d < 1.4 else 0.0)
+				"bars":
+					on = 1.0 if mid < 5.0 and y % 32 > 3 else (3.0 if y % 32 < 2 else 0.0)
+			if on == 1.0:
 				p.dot(x, y, c.deck_accent)
-			elif d > 31 and d < 33:
+			elif on == 2.0:
 				p.dot(x, y, Color(0.85, 0.85, 0.83))
-			elif d > 62 and d < 70:
+			elif on == 3.0:
 				p.dot(x, y, _dark(c.deck_accent, 0.45))
 	p.rect(11, 29, 10, 6, Color(0.05, 0.05, 0.06))
 	p.grime(0, 0, 32, 64, Vector2(5, 6), 0.35)

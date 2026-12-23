@@ -4,6 +4,8 @@ extends Camera3D
 ## and takes landings on the chin.
 
 var field: TerrainField
+var wide := 1.0      ## Below 1 for a short, wide split-screen picture.
+var _lens := 62.0
 
 var _yaw := 0.0
 var _pitch := 0.0
@@ -59,7 +61,8 @@ func follow(p: RiderPhysics, at: Vector3, dt: float) -> void:
 	_dist = lerpf(_dist, lerpf(3.0, 3.7, pace) + 0.5 * air + 0.20 * _rise, _k(2.5, dt))
 	_height = lerpf(_height, lerpf(1.35, 1.5, pace) + 0.3 * air + 0.30 * _rise - 0.25 * p.low, _k(3.0, dt))
 	_target = at + (_target - at) * (1.0 - _k(16.0, dt))
-	fov = lerpf(fov, lerpf(56.0, 80.0, pace * pace * 0.4 + pace * 0.6) + 2.0 * p.low * pace, _k(3.0, dt))
+	_lens = lerpf(_lens, lerpf(56.0, 80.0, pace * pace * 0.4 + pace * 0.6) + 2.0 * p.low * pace, _k(3.0, dt))
+	fov = _lens * wide
 	_roll = lerpf(_roll, -p.edge * 0.15 * pace, _k(4.0, dt))
 
 	# A sprung dip on landing, plus a short rattle.

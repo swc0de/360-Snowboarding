@@ -52,10 +52,10 @@ func _facing() -> Basis:
 	return Basis(f.cross(rider.up), rider.up, -f).orthonormalized()
 
 
-func draw(t: float, dt: float, now: float, lean: float, eye: Vector3) -> void:
+func draw(t: float, dt: float, now: float, lean: float, eyes: Array[Vector3]) -> void:
 	_clock = now
 	at = _was_at.lerp(rider.pos, t)
-	visible = eye.distance_squared_to(at) < FAR * FAR
+	visible = eyes.any(func(eye: Vector3) -> bool: return eye.distance_squared_to(at) < FAR * FAR)
 	if not visible:
 		return
 	model.transform = Transform3D(Basis(Quaternion(_was_basis).slerp(Quaternion(_facing()), t)), at)

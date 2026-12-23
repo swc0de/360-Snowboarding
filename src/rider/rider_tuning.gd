@@ -35,6 +35,7 @@ var brake_acc := 10.5
 var charge_time := 0.65
 var jump_min := 2.4
 var jump_max := 6.4
+var pipe_pop := 6.4          ## Most upward speed a half-pipe wall gives, m/s.
 var late_pop := 0.12         ## Grace after leaving a lip to still get the jump.
 
 # Air

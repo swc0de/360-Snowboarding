@@ -14,6 +14,8 @@ const BONE := Color(0.90, 0.90, 0.86)
 
 var rider: RiderPhysics
 var race: Race
+var me: Race.Entry         ## Whose display this is.
+var compact := false      ## Half a screen: a shorter picture with less on it.
 var views: Array[RiderView] = []
 var camera: Camera3D
 var controls: RiderControls
@@ -27,6 +29,12 @@ var title_age := 0.0
 var countdown := 0
 var new_best := false
 var pad := false
+var third := []           ## Label and value replacing the TRICKS row, or empty.
+var best_text := ""       ## Replaces the BEST line when a mode has its own.
+var headline := ""        ## Results: the big line, then [text, colours] rows.
+var lines := []
+var panel := []           ## Training: title, text for keys, text for a pad, can be skipped.
+var panel_age := 0.0
 var score: TrickScore
 
 var _place := 0            ## Position as drawn, and when it last changed.
@@ -64,6 +72,17 @@ func split(text: String, good: bool) -> void:
 	_split_age = 0.0
 
 
+func restart() -> void:
+	set_card("")
+	hint_age = 0.0
+	title_age = 0.0
+	new_best = false
+	_split_age = 99.0
+	_place_age = 9.0
+	headline = ""
+	lines = []
+
+
 func set_card(name: String) -> void:
 	if card != name:
 		card = name
@@ -77,6 +96,7 @@ func _process(dt: float) -> void:
 	title_age += dt
 	_split_age += dt
 	_place_age += dt
+	panel_age += dt
 	if rider:
 		if score:
 			_points = move_toward(_points, score.total, maxf(absf(score.total - _points) * 4.0, 60.0) * dt)
@@ -95,6 +115,9 @@ func _draw() -> void:
 	if _map == null:
 		_paint_map()
 	var w := int(size.x)
+	if compact:
+		_draw_half(w)
+		return
 	if racing():
 		_draw_names(w)
 		_draw_place(w)
@@ -106,7 +129,9 @@ func _draw() -> void:
 		_draw_trick(w)
 		_draw_speed(w)
 		_draw_map(w)
-	if hint_age < 9.0 and card == "":
+	if not panel.is_empty():
+		_draw_panel(w)
+	elif hint_age < 9.0 and card == "":
 		_draw_hint(w)
 	_draw_call(w)
 	_draw_title(w)
@@ -149,8 +174,8 @@ func _draw_time() -> void:
 	_strip(Rect2(0, 17, 186, 14))
 	BitFont.draw(self, Vector2(26, 18), "TIME", BitFont.MED, PAPER)
 	BitFont.draw(self, Vector2(176, 18), clock(time), BitFont.MED, SUN, 1.0)
-	if best > 0.0:
-		BitFont.draw(self, Vector2(28, 72), "BEST  " + clock(best), BitFont.SMALL, PAPER)
+	if best_text != "" or best > 0.0:
+		BitFont.draw(self, Vector2(28, 72), best_text if best_text != "" else "BEST  " + clock(best), BitFont.SMALL, PAPER)
 
 
 ## Leaning cells that turn from bone to orange, left to right.
@@ -170,7 +195,7 @@ func _draw_damage() -> void:
 
 ## Course name, sliding in from the right and out again as the run starts.
 func _draw_title(w: int) -> void:
-	if title_age > 2.9 or card != "":
+	if title_age > 2.9 or card != "" or not panel.is_empty():
 		return
 	var course := rider.field.course
 	var wide := BitFont.width(course.title, BitFont.LARGE) + 44
@@ -196,7 +221,7 @@ static func ordinal(n: int) -> String:
 func _draw_place(w: int) -> void:
 	if title_age < 2.9 or card == "finish":
 		return
-	var now := race.place_of(race.entries[0])
+	var now := race.place_of(me)
 	if now != _place:
 		_place = now
 		_place_age = 0.0
@@ -212,17 +237,20 @@ func _draw_names(_w: int) -> void:
 	if camera == null or card != "" or title_age < 2.9:
 		return
 	var scale_by := size.y / camera.get_viewport().get_visible_rect().size.y
-	for i in range(1, views.size()):
+	var mine := race.entries.find(me)
+	for i in views.size():
+		if i == mine:
+			continue
 		var v := views[i]
-		var d := v.at.distance_to(views[0].at)
+		var d := v.at.distance_to(views[mine].at)
 		if d > 55.0 or d < 2.5 or not v.visible or camera.is_position_behind(v.at):
 			continue
 		var p := camera.unproject_position(v.at + Vector3.UP * 2.15) * scale_by
-		if p.x < 20.0 or p.x > size.x - 20.0 or p.y < 70.0:
+		if p.x < 20.0 or p.x > size.x - 20.0 or p.y < (30.0 if compact else 70.0):
 			continue
 		var tag: Color = race.entries[i].who.tag
 		var ramp: Array[Color] = [tag.lightened(0.5), tag.lightened(0.15), tag.darkened(0.1)]
-		BitFont.draw(self, Vector2(p.x, p.y - 8).round(), race.entries[i].who.name, BitFont.SMALL, ramp, 0.5)
+		BitFont.draw(self, Vector2(p.x, p.y - 8).round(), race.entries[i].label, BitFont.SMALL, ramp, 0.5)
 
 
 func _draw_split(w: int) -> void:
@@ -235,8 +263,8 @@ func _draw_split(w: int) -> void:
 
 func _draw_score() -> void:
 	_strip(Rect2(0, 53, 176, 14))
-	BitFont.draw(self, Vector2(26, 54), "TRICKS", BitFont.MED, PAPER)
-	BitFont.draw(self, Vector2(166, 54), str(roundi(_points)), BitFont.MED, SUN, 1.0)
+	BitFont.draw(self, Vector2(26, 54), third[0] if third.size() else "TRICKS", BitFont.MED, PAPER)
+	BitFont.draw(self, Vector2(166, 54), third[1] if third.size() else str(roundi(_points)), BitFont.MED, SUN, 1.0)
 
 
 ## Names the trick while it is still in the air. Turns blue when the board is
@@ -308,7 +336,9 @@ func _paint_map() -> void:
 func _draw_map(w: int) -> void:
 	var at := Vector2(w - 26 - _map.get_width(), 66)
 	draw_texture(_map, at)
-	for i in range(1, race.entries.size() if race else 0):
+	for i in race.entries.size() if race else 0:
+		if race.entries[i] == me:
+			continue
 		var dot := _on_map(at, race.entries[i].rider)
 		draw_rect(Rect2(dot - Vector2(2, 2), Vector2(5, 5)), INK)
 		draw_rect(Rect2(dot - Vector2(1, 1), Vector2(3, 3)), race.entries[i].who.tag)
@@ -333,7 +363,7 @@ func _on_map(at: Vector2, r: RiderPhysics) -> Vector2:
 func _draw_call(w: int) -> void:
 	if _call_age > 1.45:
 		return
-	var y := 84.0
+	var y := 40.0 if compact else 84.0
 	var x := w * 0.5 - BitFont.width(_call, BitFont.LARGE) * 0.5
 	for i in _call.length():
 		var ch := _call[i]
@@ -374,7 +404,7 @@ func _draw_hint(w: int) -> void:
 ## Final standings. Riders still on the hill fill in as they cross the line.
 func _draw_results(w: int) -> void:
 	var cx := w * 0.5 + roundf((1.0 - ease(minf(card_age / 0.22, 1.0), 0.35)) * -w)
-	var mine := race.place_of(race.entries[0])
+	var mine := race.place_of(me)
 	_strip(Rect2(cx - 130, 58, 270, 28), false, true)
 	BitFont.draw(self, Vector2(cx, 62), "YOU WIN!" if mine == 1 else ordinal(mine) + " PLACE", BitFont.LARGE, SUN if mine <= 1 else PAPER, 0.5)
 	var rows := race.order
@@ -384,19 +414,19 @@ func _draw_results(w: int) -> void:
 		var slide := ease(clampf((card_age - 0.25 - (rows.size() - 1 - i) * 0.12) / 0.25, 0.0, 1.0), 0.35)
 		var x := cx + roundf((1.0 - slide) * w)
 		var y := 91 + i * 18
-		var me := e == race.entries[0]
+		var own := e == me
 		_strip(Rect2(x - 128, y, 260, 15), false, true)
 		draw_rect(Rect2(x - 86, y + 3, 4, 9), e.who.tag)
-		BitFont.draw(self, Vector2(x - 94, y + 2), str(i + 1), BitFont.MED, SUN if me else PAPER, 1.0)
-		BitFont.draw(self, Vector2(x - 76, y + 2), e.who.name, BitFont.MED, SUN if me else PAPER)
-		BitFont.draw(self, Vector2(x + 108, y + 2), clock(e.time) if e.time > 0.0 else "RIDING", BitFont.MED, SUN if me else PAPER, 1.0)
+		BitFont.draw(self, Vector2(x - 94, y + 2), str(i + 1), BitFont.MED, SUN if own else PAPER, 1.0)
+		BitFont.draw(self, Vector2(x - 76, y + 2), e.label, BitFont.MED, SUN if own else PAPER)
+		BitFont.draw(self, Vector2(x + 108, y + 2), clock(e.time) if e.time > 0.0 else "RIDING", BitFont.MED, SUN if own else PAPER, 1.0)
 	var y2 := 91 + rows.size() * 18 + 2
 	_strip(Rect2(cx - 140, y2, 270, 30), false, true)
 	var line := "NEW BEST TIME!" if new_best else "BEST " + clock(best)
 	if score:
 		line += "   TRICKS %d" % score.total
 	BitFont.draw(self, Vector2(cx, y2 + 5), line, BitFont.SMALL, SUN if new_best else PAPER, 0.5)
-	BitFont.draw(self, Vector2(cx, y2 + 17), "A: RACE AGAIN" if pad else "SPACE: RACE AGAIN", BitFont.SMALL, ICE, 0.5)
+	BitFont.draw(self, Vector2(cx, y2 + 17), "A: RACE AGAIN    Y: MENU" if pad else "SPACE: RACE AGAIN    M: MENU", BitFont.SMALL, ICE, 0.5)
 
 
 func _draw_card(w: int) -> void:
@@ -409,18 +439,80 @@ func _draw_card(w: int) -> void:
 	if card == "paused":
 		BitFont.draw(self, Vector2(cx, 86), "PAUSED", BitFont.LARGE, SUN, 0.5)
 		BitFont.draw(self, Vector2(cx, 118), "START: RIDE ON   VIEW: RESTART" if pad else "ESC: RIDE ON   R: RESTART", BitFont.SMALL, PAPER, 0.5)
-		BitFont.draw(self, Vector2(cx, 132), "F2: PICTURE   F3: COURSE   F4: RIVALS", BitFont.SMALL, ICE, 0.5)
-		BitFont.draw(self, Vector2(cx, 146), "F11: FULLSCREEN   F10: QUIT", BitFont.SMALL, ICE, 0.5)
+		BitFont.draw(self, Vector2(cx, 132), "Y: MENU   F2: PICTURE" if pad else "M: MENU   F2: PICTURE", BitFont.SMALL, ICE, 0.5)
+		BitFont.draw(self, Vector2(cx, 146), "F11: FULLSCREEN   F1: NUMBERS", BitFont.SMALL, ICE, 0.5)
 	else:
-		BitFont.draw(self, Vector2(cx, 86), clock(time), BitFont.LARGE, PAPER, 0.5)
-		if not new_best or fmod(card_age, 0.6) < 0.42:
-			BitFont.draw(self, Vector2(cx, 118), "NEW BEST TIME!" if new_best else "BEST " + clock(best), BitFont.SMALL, SUN, 0.5)
-		if score:
-			var line := "TRICKS %d" % score.total
-			if score.best_name != "":
-				line += "   BEST " + score.best_name
-			BitFont.draw(self, Vector2(cx, 132), line, BitFont.SMALL, PAPER, 0.5)
-		BitFont.draw(self, Vector2(cx, 146), "A: RIDE AGAIN" if pad else "SPACE: RIDE AGAIN", BitFont.SMALL, ICE, 0.5)
+		BitFont.draw(self, Vector2(cx, 86), headline, BitFont.LARGE, PAPER, 0.5)
+		for i in lines.size():
+			if i > 0 or not new_best or fmod(card_age, 0.6) < 0.42:
+				BitFont.draw(self, Vector2(cx, 118 + i * 12), lines[i][0], BitFont.SMALL, lines[i][1], 0.5)
+		_strip(Rect2(cx - 160, 162, 270, 14), false, true)
+		BitFont.draw(self, Vector2(cx - 10, 165), "A: AGAIN    Y: MENU" if pad else "SPACE: AGAIN    M: MENU", BitFont.SMALL, ICE, 0.5)
+
+
+## Training: what to do now, top right, where it hides neither rider nor slope.
+func _draw_panel(w: int) -> void:
+	if card != "":
+		return
+	var x := w + roundf((1.0 - ease(minf(panel_age / 0.25, 1.0), 0.35)) * w)
+	var text: String = panel[2] if pad else panel[1]
+	_strip(Rect2(x - 210, 11, 210, 17), true)
+	BitFont.draw(self, Vector2(x - 12, 13), panel[0], BitFont.MED, SUN, 1.0)
+	_strip(Rect2(x - BitFont.width(text, BitFont.SMALL) - 34, 30, BitFont.width(text, BitFont.SMALL) + 34, 12), true)
+	BitFont.draw(self, Vector2(x - 12, 32), text, BitFont.SMALL, PAPER, 1.0)
+	if panel[3]:
+		BitFont.draw(self, Vector2(x - 12, 46), "Y: SKIP" if pad else "N: SKIP", BitFont.SMALL, ICE, 1.0)
+
+
+## Half a screen: place, time and speed, with the rest boiled down.
+func _draw_half(w: int) -> void:
+	var h := int(size.y)
+	_draw_names(w)
+	if card != "finish":
+		_strip(Rect2(0, 6, 150, 14))
+		BitFont.draw(self, Vector2(14, 7), clock(time), BitFont.MED, SUN)
+		_strip(Rect2(w - 118, 6, 118, 18), true)
+		var now := race.place_of(me)
+		if now != _place:
+			_place = now
+			_place_age = 0.0
+		var lift := roundf(3.0 * sin(clampf(_place_age / 0.3, 0.0, 1.0) * PI))
+		BitFont.draw(self, Vector2(w - 40, 3 - lift), ordinal(now), BitFont.LARGE, SUN if now == 1 else PAPER, 1.0)
+		BitFont.draw(self, Vector2(w - 12, 11), "/%d" % race.entries.size(), BitFont.MED, PAPER, 1.0)
+		_strip(Rect2(w - 126, h - 24, 126, 18), true)
+		BitFont.draw(self, Vector2(w - 62, h - 27), "%d" % roundi(rider.speed * 3.6), BitFont.LARGE, SUN, 1.0)
+		BitFont.draw(self, Vector2(w - 58, h - 19), "KM/H", BitFont.MED, PAPER)
+		# Damage along the bottom, jump power above it while it charges.
+		_strip(Rect2(0, h - 18, 126, 12))
+		for i in 12:
+			var fill := clampf(_shown * 12.0 - i, 0.0, 1.0)
+			draw_rect(Rect2(14 + i * 7, h - 15, 5, 6), Color(0.50, 0.74, 0.90).lerp(Color(0.95, 0.30, 0.05), fill))
+		if rider.charge > 0.01:
+			draw_rect(Rect2(14, h - 26, 82, 5), Color(INK, 0.7))
+			draw_rect(Rect2(14, h - 26, 82 * clampf(rider.charge, 0.0, 1.0), 5), Color.WHITE if rider.charge >= 1.0 else Color(0.98, 0.80, 0.20))
+		if _points > 0.0:
+			BitFont.draw(self, Vector2(16, 24), "TRICKS %d" % roundi(_points), BitFont.SMALL, PAPER)
+		var name := TrickScore.name_of(rider) if rider.state == RiderPhysics.State.AIR else ""
+		if name != "":
+			BitFont.draw(self, Vector2(w * 0.5, h - 20), name, BitFont.MED, SUN, 0.5)
+		if _split_age < 2.0 and card == "":
+			BitFont.draw(self, Vector2(w - 14, 28), _split_text, BitFont.MED, ICE if _split_good else RED, 1.0)
+	_draw_call(w)
+	if countdown > 0 and card == "":
+		BitFont.draw(self, Vector2(w * 0.68, 44), str(countdown), BitFont.HUGE, SUN, 0.5)
+	if title_age < 2.6 and card == "":
+		BitFont.draw(self, Vector2(w * 0.5, h - 22), me.label + "  " + me.who.name, BitFont.MED, PAPER, 0.5)
+	if card == "paused":
+		_strip(Rect2(w * 0.5 - 150, 44, 300, 44), false, true)
+		BitFont.draw(self, Vector2(w * 0.5, 47), "PAUSED", BitFont.LARGE, SUN, 0.5)
+		BitFont.draw(self, Vector2(w * 0.5, 74), "START: RIDE ON   VIEW: RESTART   Y: MENU" if pad else "ESC: RIDE ON   R: RESTART   M: MENU", BitFont.SMALL, PAPER, 0.5)
+	elif card == "finish":
+		var mine := race.place_of(me)
+		var over := race.entries.slice(0, race.humans).all(func(e: Race.Entry) -> bool: return e.time > 0.0)
+		_strip(Rect2(w * 0.5 - 150, 34, 300, 60), false, true)
+		BitFont.draw(self, Vector2(w * 0.5, 37), ordinal(mine) + " PLACE", BitFont.LARGE, SUN if mine == 1 else PAPER, 0.5)
+		BitFont.draw(self, Vector2(w * 0.5, 64), clock(me.time) + "   TRICKS %d" % score.total, BitFont.SMALL, PAPER, 0.5)
+		BitFont.draw(self, Vector2(w * 0.5, 79), ("A: AGAIN    Y: MENU" if pad else "JUMP: AGAIN    M: MENU") if over else "WAITING FOR THE OTHER RIDER", BitFont.SMALL, ICE, 0.5)
 
 
 ## F1. Numbers for tuning by feel.

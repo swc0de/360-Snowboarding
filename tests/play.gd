@@ -42,9 +42,8 @@ func _ready() -> void:
 	var mine := FileAccess.get_file_as_bytes(Bindings.PATH)  # put back at the end
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Bindings.PATH))
 	await race_checks()
-	var solo := ConfigFile.new()       # the rest needs an empty hill
-	solo.set_value("game", "rivals", false)
-	solo.save(Bindings.PATH)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Records.PATH))
+	Session.mode = Session.Mode.TIME   # the rest needs an empty hill
 	await start_game()
 	var r: RiderPhysics = game.rider
 	check("held at the start", r.locked and r.speed == 0.0)
@@ -155,11 +154,11 @@ func _ready() -> void:
 	await wait(0.3)
 	key(KEY_ESCAPE, false)
 	check("pause resumes", r.pos != held and game._hud.card == "")
-	check("picture is 520 lines, HUD 240", game._world.size.y == 520 and game._hud_view.size.y == 240, game._world.size)
+	check("picture is 520 lines, HUD 240", game.seats[0].world.size.y == 520 and game.seats[0].hud_view.size.y == 240, game.seats[0].world.size)
 	key(KEY_F2, true)
 	await wait(0.1)
 	key(KEY_F2, false)
-	check("F2 switches to 320 x 240", game._world.size == Vector2i(320, 240), game._world.size)
+	check("F2 switches to 320 x 240", game.seats[0].world.size == Vector2i(320, 240), game.seats[0].world.size)
 	key(KEY_R, true)
 	await wait(0.1)
 	key(KEY_R, false)
@@ -210,7 +209,6 @@ func _ready() -> void:
 	await wait(0.2)
 	var cfg := ConfigFile.new()
 	cfg.load(Bindings.PATH)
-	check("rival choice was kept", cfg.get_value("game", "rivals", true) == false)
 	cfg.set_value("bindings", "jump", ["k:N", "b:0"])
 	cfg.save(Bindings.PATH)
 	await start_game()
@@ -231,8 +229,11 @@ func _ready() -> void:
 ## rival over, and the standings fill in.
 func race_checks() -> void:
 	print("Race")
+	Session.mode = Session.Mode.RACE
+	Session.course = "emberwood"
 	await start_game()
 	var race: Race = game.race
+	race.line_up(31)       # the same rivals, with the same habits, every time
 	var me := race.entries[0]
 	var foe := race.entries[1]
 	check("four on the grid", race.entries.size() == 4 and race.entries.all(func(e: Race.Entry) -> bool: return e.rider.locked))
@@ -244,6 +245,11 @@ func race_checks() -> void:
 	me.rider.place(race.order[-1].rider.progress.x - 25.0, 0, 8)
 	await wait(0.4)
 	check("behind is last", race.place_of(me) == 4)
+	# The same rival twice: left alone, then leaned on. The shove is the difference.
+	me.rider.place(260, -9, 18)
+	foe.rider.place(200, 1.3, 18)
+	await wait(0.7)
+	var alone := foe.rider.progress.y
 	me.rider.place(200, 0, 18)
 	foe.rider.place(200, 1.3, 18)
 	var hits := [0]
@@ -251,7 +257,7 @@ func race_checks() -> void:
 	key(KEY_D, true)
 	await wait(0.7)
 	key(KEY_D, false)
-	check("leaning on a rival makes contact", hits[0] > 0 and foe.rider.progress.y > 1.3, [hits[0], foe.rider.progress.y])
+	check("leaning on a rival moves them over", hits[0] > 0 and foe.rider.progress.y > alone + 0.15, [hits[0], alone, foe.rider.progress.y])
 	for i in 4:
 		race.entries[i].rider.place(race.field.course.finish_s - 40.0 - i * 30.0, i * 2.0 - 3.0, 22)
 	await wait(3.0)

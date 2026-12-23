@@ -55,6 +55,16 @@ func absorb(amount: float) -> void:
 	_land = maxf(_land, amount)
 
 
+## Turns the rider into a pale see-through copy, for the ghost.
+func make_ghost() -> void:
+	for m: ShaderMaterial in _mats.values():
+		m.shader = load("res://src/shaders/ghost.gdshader")
+	for part: Node3D in _parts.values():
+		for m: Node in part.find_children("*", "MeshInstance3D", true, false) + ([part] if part is MeshInstance3D else []):
+			if (m as MeshInstance3D).material_override == shadow_mat:
+				(m as MeshInstance3D).visible = false
+
+
 func start_tumble(p: RiderPhysics) -> void:
 	_tumble = 0.0
 	_down = 1.0
@@ -353,25 +363,60 @@ func _head(c: Dictionary) -> MeshKit:
 		[Vector3(-0.012, 0.07, 0), 0.052, 0.050, Color(0.72, 0.66, 0.64)],
 		[Vector3(-0.015, -0.05, 0), 0.056, 0.056, Color(0.55, 0.50, 0.50)],
 	], 6, false, false)
+	_headgear(k, c)
+	return k
+
+
+## What tells riders apart at a distance: beanie, helmet, bobble hat with two
+## bunches, or a headband with a long plait.
+func _headgear(k: MeshKit, c: Dictionary) -> void:
+	var w := Color.WHITE
+	var kind: String = c.get("head", "beanie")
+	var fat := 1.0
 	k.uv_rect = Rect2(0, 0.60, 1, 0.26)
-	k.loft([
-		[Vector3(-0.022, 0.318, 0), 0.028, 0.026, w],
-		[Vector3(-0.012, 0.296, 0), 0.074, 0.064, w],
-		[Vector3(-0.002, 0.240, 0), 0.106, 0.090, w],
-		[Vector3(0.0, 0.165, 0), 0.113, 0.093, w],
-	], 10, true, true)
-	# Goggles pushed up on the beanie.
+	if kind == "helmet":
+		fat = 1.20
+		k.loft([
+			[Vector3(-0.018, 0.342, 0), 0.058, 0.054, w],
+			[Vector3(-0.014, 0.305, 0), 0.108, 0.098, w],
+			[Vector3(-0.012, 0.235, 0), 0.134, 0.116, w],
+			[Vector3(-0.014, 0.160, 0), 0.132, 0.114, w],
+		], 10, true, true)
+		# Hard ear covers.
+		k.uv_rect = Rect2(0.3, 0.84, 0.05, 0.02)
+		for z: float in [-1.0, 1.0]:
+			k.box(Vector3(-0.012, 0.115, 0.092 * z), Vector3(0.085, 0.11, 0.035), w)
+	else:
+		k.loft([
+			[Vector3(-0.022, 0.318, 0), 0.028, 0.026, w],
+			[Vector3(-0.012, 0.296, 0), 0.074, 0.064, w],
+			[Vector3(-0.002, 0.240, 0), 0.106, 0.090, w],
+			[Vector3(0.0, 0.165, 0), 0.113, 0.093, w],
+		], 10, true, true)
+	var hair := (c.hair as Color).lightened(0.10)
+	if kind == "bobble":
+		k.uv_rect = RiderTextures.PLAIN
+		k.loft([[Vector3(-0.024, 0.405, 0), 0.012, 0.012, (c.sleeve as Color).lightened(0.4)], [Vector3(-0.024, 0.362, 0), 0.050, 0.050, c.stripe],
+			[Vector3(-0.024, 0.316, 0), 0.014, 0.014, c.stripe]], 5, false, false)
+		for z: float in [-1.0, 1.0]:
+			k.loft([[Vector3(-0.030, 0.150, 0.088 * z), 0.022, 0.022, hair], [Vector3(-0.036, 0.055, 0.112 * z), 0.036, 0.034, hair],
+				[Vector3(-0.030, -0.060, 0.118 * z), 0.008, 0.008, hair.darkened(0.3)]], 4, false, false)
+	elif kind == "band":
+		k.uv_rect = RiderTextures.PLAIN
+		k.loft([[Vector3(-0.108, 0.190, 0), 0.030, 0.034, hair], [Vector3(-0.150, 0.070, 0), 0.036, 0.040, hair.darkened(0.12)],
+			[Vector3(-0.168, -0.080, 0), 0.030, 0.032, hair], [Vector3(-0.176, -0.180, 0), 0.007, 0.007, hair.darkened(0.3)]], 5, false, false)
+		return    # goggles stay in the pocket
+	# Goggles pushed up on the hat.
 	for i in 4:
 		var a0 := deg_to_rad(-56.0 + i * 28.0)
 		var a1 := a0 + deg_to_rad(28.0)
-		var p := func(a: float, y: float, r: float) -> Vector3: return Vector3(cos(a) * (0.108 + r), y, sin(a) * (0.090 + r))
+		var p := func(a: float, y: float, r: float) -> Vector3: return Vector3(cos(a) * (0.108 * fat + r), y, sin(a) * (0.090 * fat + r))
 		k.uv_rect = Rect2(0.36 * (3 - i) / 4.0, 0.885, 0.09, 0.105)
 		k.face(p.call(a1, 0.262, 0.020), p.call(a0, 0.262, 0.020), p.call(a0, 0.212, 0.026), p.call(a1, 0.212, 0.026), w)
 		k.uv_rect = RiderTextures.PLAIN
 		var rim := Color(0.09, 0.09, 0.11)
 		k.face(p.call(a0, 0.262, 0.020), p.call(a1, 0.262, 0.020), p.call(a1, 0.272, -0.012), p.call(a0, 0.272, -0.012), rim)
 		k.face(p.call(a1, 0.212, 0.026), p.call(a0, 0.212, 0.026), p.call(a0, 0.202, -0.004), p.call(a1, 0.202, -0.004), rim)
-	return k
 
 
 ## Twin-tip deck with raised ends, painted topsheet and dark base.
@@ -380,6 +425,12 @@ func _board(c: Dictionary) -> MeshKit:
 	# z, half width, lift
 	var st := [[-0.80, 0.050, 0.110], [-0.755, 0.105, 0.080], [-0.66, 0.140, 0.032], [-0.52, 0.145, 0.004], [-0.18, 0.128, 0.0],
 		[0.18, 0.128, 0.0], [0.52, 0.145, 0.004], [0.66, 0.140, 0.032], [0.755, 0.105, 0.080], [0.80, 0.050, 0.110]]
+	# Nose is at -Z. x: length, y: width, z: how much of the width the tail keeps.
+	var shape: Vector3 = c.get("shape", Vector3.ONE)
+	for q: Array in st:
+		q[1] *= shape.y * (lerpf(1.0, shape.z, smoothstep(0.1, 0.7, q[0])))
+		q[0] *= shape.x
+	var end: float = st[-1][0]
 	var thick := 0.024
 	var dn := Vector3(0, -thick, 0)
 	for i in st.size() - 1:
@@ -393,11 +444,11 @@ func _board(c: Dictionary) -> MeshKit:
 		var top := k.verts.size()
 		k.face(la, ra, rb, lb, Color.WHITE)
 		for q in range(top, top + 4):
-			k.uvs[q] = Vector2(0.5 + k.verts[q].x / 0.31, 0.5 + k.verts[q].z / 1.64)
+			k.uvs[q] = Vector2(0.5 + k.verts[q].x / 0.31, 0.5 + k.verts[q].z / (1.64 * shape.x))
 		k.uv_rect = RiderTextures.PLAIN
 		k.face(ra + dn, la + dn, lb + dn, rb + dn, c.base)
 		k.face(la + dn, la, lb, lb + dn, c.base)
 		k.face(ra, ra + dn, rb + dn, rb, c.base)
-	k.face(Vector3(0.05, 0.134, -0.80), Vector3(-0.05, 0.134, -0.80), Vector3(-0.05, 0.11, -0.80), Vector3(0.05, 0.11, -0.80), c.base)
-	k.face(Vector3(-0.05, 0.134, 0.80), Vector3(0.05, 0.134, 0.80), Vector3(0.05, 0.11, 0.80), Vector3(-0.05, 0.11, 0.80), c.base)
+	k.face(Vector3(0.05, 0.134, -end), Vector3(-0.05, 0.134, -end), Vector3(-0.05, 0.11, -end), Vector3(0.05, 0.11, -end), c.base)
+	k.face(Vector3(-0.05, 0.134, end), Vector3(0.05, 0.134, end), Vector3(0.05, 0.11, end), Vector3(-0.05, 0.11, end), c.base)
 	return k

@@ -32,7 +32,7 @@ Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**
 ## Content plan
 
 **Riders** (original): four, with stats for speed, turning, jump and balance.
-- *Juno Varga*: all-rounder, cobalt, bone and burnt orange. The player until rider select arrives.
+- *Juno Varga*: all-rounder, cobalt, bone and burnt orange. The default pick.
 - *Tobias "Brick" Okafor*: heavy, fast, slow to turn. Yellow, black and pine green.
 - *Mika Sorrel*: light, turns and jumps well, loses speed. Magenta and lime.
 - *Ines Halloran*: high balance, hard to knock over. Red and white.
@@ -41,7 +41,7 @@ Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**
 
 | Course | Time and weather | Terrain idea | Landmark | Shortcut |
 | --- | --- | --- | --- | --- |
-| Emberwood (built) | Forest, dawn | Rollers, frozen creek, powder copses, iced chute | A giant split pine, still smouldering, you ride through | Glade behind a knoll, inside the long bend |
+| Emberwood | Forest, dawn | Rollers, frozen creek, powder copses, iced chute | A giant split pine, still smouldering, you ride through | Glade behind a knoll, inside the long bend |
 | Lanternfall | Village, dusk | Lanes, roofs, steps | Clock tower square hung with lanterns | Across the rooftops |
 | Glassthroat | Icy gorge | Ice, walls, narrow lines | Frozen waterfall arch | Ledge above the ice river |
 | Kilowatt | Night, floodlit | Kickers, rollers | Derelict cable-car station, lit up | Under the pylon line |
@@ -62,7 +62,8 @@ src/
   camera/    chase camera
   fx/        snow spray, carved trail, falling snow, shadow, sky
   audio/     synthesised sound
-  ui/        original typeface, HUD
+  modes/     the rules of each mode: ghost, trick clock, gates, lessons
+  ui/        original typeface, HUD, setup screen
   shaders/
 tests/       headless physics checks
 tools/       build and capture scripts
@@ -71,7 +72,10 @@ tools/       build and capture scripts
 - `RiderPhysics` takes a `RiderControls` (stick, buttons) and a `TerrainField`. The player,
   the AI, a ghost and a test all drive a rider the same way.
 - A course is data: a centreline, a slope profile, a width profile, snow zones, features and a palette.
-- `Main` renders the 3D world into a sub-viewport, which gives both picture modes, and later split-screen, from one path.
+- `Main` renders the 3D world into a sub-viewport, which gives both picture modes and split-screen from one path.
+- A `Seat` is one player's view: viewport, camera, HUD, sound and score. Seats share one 3D world.
+- A `GameMode` holds the rules that differ between modes. `Session` remembers what was picked, `Records` keeps best times and ghosts.
+- A board is a set of multipliers on the rider's tuning (`boards.gd`). `tests/boards.gd` checks none is best everywhere.
 
 ## Visual rules
 
@@ -96,6 +100,6 @@ A 64-bit or early 128-bit console game shown at 520 lines. The picture is sharp;
 | 2 | One rider, one test slope, physics tuned | done |
 | 3 | Tricks, landings, crashes | done |
 | 4 | One finished course, final visuals, HUD | done |
-| 5 | AI racers, race flow | done, awaiting play-test notes |
-| 6 | Remaining courses, riders, boards, modes | |
+| 5 | AI racers, race flow | done |
+| 6 | Remaining courses, riders, boards, modes | done, awaiting play-test notes |
 | 7 | Menus, music, records, final Windows build | |

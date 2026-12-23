@@ -26,10 +26,10 @@ func _initialize() -> void:
 	for tidy: bool in [false, true]:
 		var places := 0
 		for n in races:
-			var race := Race.new(field, Roster.LIST[0], Roster.LIST.slice(1))
+			var race := Race.new(field, [Roster.kitted(0)] as Array[Dictionary], Roster.rivals([0]))
 			race.line_up(n * 7 + (100 if tidy else 0))
 			var counts := {"bump": 0, "swap": 0}
-			race.passed.connect(func(_e: Race.Entry, _a: bool) -> void: counts.swap += 1)
+			race.passed.connect(func(_m: Race.Entry, _e: Race.Entry, _a: bool) -> void: counts.swap += 1)
 			for e in race.entries:
 				e.rider.bumped.connect(func(_i: float) -> void: counts.bump += 1)
 				e.rider.crashed.connect(func(_i: float) -> void: falls[e.who.name] = falls.get(e.who.name, 0) + 1)
@@ -61,7 +61,7 @@ func _initialize() -> void:
 					c.brake = ideal.brake
 				if me.time == 0.0 and race.lost(me.rider):
 					race.put_back(me)
-				race.step(c, DT)
+				race.step([c] as Array[RiderControls], DT)
 			var row := PackedStringArray()
 			for e in race.order:
 				row.append("%s %.1f%s" % [e.who.name, e.time, "" if e.rescues == 0 else " (%d put back)" % e.rescues])

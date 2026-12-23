@@ -72,6 +72,7 @@ var _kick_axis := Vector3.RIGHT
 var _spun := false           # Spin button used in this jump.
 var stalled := 0.0           ## Seconds without getting anywhere. The game puts the rider back on course.
 var _stall_mark := 0.0
+var wedged := 0.0            ## Seconds on their feet, trying to ride, and hardly moving.
 var _rub := 0.0              # Time left turning away from something just touched.
 var _rub_away := Vector3.ZERO
 var _taps := 0               # Jump presses while down, to get up sooner.
@@ -110,6 +111,7 @@ func place(s: float, u: float, start_speed := 0.0) -> void:
 	_index = field.course.nearest_index_global(xz)
 	_update_progress()
 	stalled = 0.0
+	wedged = 0.0
 	_stall_mark = progress.x
 	_rub = 0.0
 
@@ -138,6 +140,11 @@ func step(c: RiderControls, dt: float) -> void:
 		stalled = 0.0
 		_stall_mark = progress.x
 	speed = vel.length()
+	# A short burst does not count as getting free, so this drains, not resets.
+	if state == State.GROUND and speed < 1.5 and not c.brake:
+		wedged += dt
+	else:
+		wedged = maxf(wedged - dt * 3.0, 0.0)
 	damage = maxf(damage - dt * 0.012, 0.0)
 
 
@@ -302,7 +309,8 @@ func _leave_pipe() -> void:
 	var out := Vector3(-t.y, 0, t.x) * signf(progress.y)
 	var going := vel.dot(out)
 	if going > 0.8:
-		vel += out * (-0.7 - going) + Vector3.UP * going * 0.45
+		vel += out * (-0.7 - going) + Vector3.UP * going * 0.25
+		vel.y = minf(vel.y, tune.pipe_pop * tune.stat_jump)
 
 
 func _reset_trick() -> void:

@@ -59,7 +59,7 @@ func _initialize() -> void:
 			slow = slow + DT if r.speed < 1.0 and not c.brake else 0.0
 			worst_slow = maxf(worst_slow, slow)
 			deepest = maxf(deepest, field.height(r.pos.x, r.pos.z) - r.pos.y)
-			if absf(r.progress.y) > course.band - 16.0 or r.stalled > 6.0:
+			if absf(r.progress.y) > course.band - 16.0 or r.stalled > 6.0 or r.wedged > 2.5:
 				stats.rescues += 1
 				r.place(r.progress.x, 0.0, 8.0)
 		var ok := t < 400.0 and worst_slow < 4.0 and deepest < 0.6

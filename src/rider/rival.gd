@@ -40,7 +40,7 @@ func think(r: RiderPhysics, c: RiderControls, dt: float) -> void:
 	var course := r.field.course
 	var gap := (chase.progress.x - r.progress.x) if chase else 0.0
 	# Close enough to race: within reason, wait for a slow player and chase a fast one.
-	var tow := clampf(gap / 60.0, 0.0, 1.0) * 0.36 + clampf(gap / 45.0, -1.0, 0.0) * 0.44
+	var tow := clampf(gap / 60.0, 0.0, 1.0) * 0.36 + clampf(gap / 45.0, -1.0, 0.0) * 0.56
 	effort = clampf(who.pace + _form + tow, 0.10, 0.96)
 	_limit = maxf(CourseDef.key_at(course.width_keys, r.progress.x + r.speed) * 0.5, 3.0)
 	_watch_traffic(r, dt)
@@ -107,7 +107,7 @@ func _slip_up(r: RiderPhysics, c: RiderControls, dt: float) -> void:
 		if r.state != RiderPhysics.State.CRASH:
 			_next_slip -= dt * (1.0 + (1.0 - who.nerve) * 1.4 if pressed else 1.0)
 		# Nerves show most in the air.
-		var due := 5.0 if r.state == RiderPhysics.State.AIR and r.land_time > 0.6 else 0.0
+		var due := 2.5 if r.state == RiderPhysics.State.AIR and r.land_time > 0.6 else 0.0
 		if _next_slip > due or r.speed < 9.0:
 			return
 		_next_slip = maxf(_rng.randfn(60.0 / who.slips, 4.0), 3.0)
@@ -115,7 +115,8 @@ func _slip_up(r: RiderPhysics, c: RiderControls, dt: float) -> void:
 		_slip_side = 1.0 if _rng.randf() < 0.5 else -1.0
 		if r.state == RiderPhysics.State.AIR:
 			slip = Slip.LEAN
-			_slip_time = 1.2
+			# Often only a wobble; sometimes the landing is gone.
+			_slip_time = 1.2 if _rng.randf() > 0.25 + who.nerve * 0.4 else 0.3
 		else:
 			slip = [Slip.WIDE, Slip.SKID, Slip.FLINCH][_rng.randi_range(0, 2)]
 			_slip_time = _rng.randf_range(0.5, 1.1)

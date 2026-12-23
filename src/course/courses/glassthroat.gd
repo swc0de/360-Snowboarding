@@ -61,6 +61,8 @@ func _init() -> void:
 		ridge_light = Color(0.95, 0.97, 0.98),
 		glow_light = Color(0.72, 1.02, 1.18),
 		glow_flicker = 0.0,
+		rock = "strata",
+		rock_scale = Vector2(0.045, 0.075),
 		overcast = 0.25,
 		glare = 0.5,
 		flakes = 0.25,

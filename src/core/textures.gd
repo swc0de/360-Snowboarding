@@ -32,6 +32,7 @@ static func get_tex(name: String) -> ImageTexture:
 			"icefall": img = _icefall()
 			"concrete": img = _concrete()
 			"plate": img = _plate()
+			"strata": img = _strata()
 			"strip": img = _strip()
 			"crowd": img = _crowd()
 			_: push_error("No texture named " + name)
@@ -408,6 +409,21 @@ static func _plate() -> Image:
 			elif (x % 32 == 3 or x % 32 == 29) and y % 8 == 4:
 				c = c.lightened(0.35)
 			img.set_pixel(x, y, c)
+	return img
+
+
+## Slabby gorge rock: uneven layers, split by a few long cracks.
+static func _strata() -> Image:
+	var img := _new(64, 64)
+	for y in 64:
+		for x in 64:
+			var wave := 5.0 * tile_noise(x / 16.0, 0.0, 4, 8, 180)
+			var bed := tile_noise(3.0, (y + wave) / 5.33, 8, 12, 181)
+			var v := 0.22 + 0.30 * bed + 0.22 * _grain(x, y, 64, 64, 182)
+			var crack := absf(fposmod(x + 9.0 * tile_noise(x / 32.0, y / 10.7, 2, 6, 183), 32.0) - 16.0)
+			v *= 0.55 + 0.45 * smoothstep(0.0, 1.6, crack)
+			v += 0.16 * smoothstep(0.72, 0.9, tile_noise(x / 5.33, (y + wave) / 2.67, 12, 24, 184))
+			img.set_pixel(x, y, Color(v * 0.94, v, v * 1.10))
 	return img
 
 

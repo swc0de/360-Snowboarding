@@ -6,7 +6,9 @@ extends RefCounted
 var line_u := 0.0
 var look_time := 0.9
 var tuck_limit := 0.25
+var top := 99.0               ## Never mean to go faster than this, m/s.
 var shortcuts := false     ## Take side trails.
+var path: Array[Vector2] = []  ## (s, u) points to ride through, such as gates. Replaces line_u.
 var trick_spin := 0        ## Degrees to turn on the next jump. Negative is to the left.
 var trick_grab := ""       ## Grabs.LIST name to hold on the next jump.
 
@@ -35,12 +37,19 @@ func drive(r: RiderPhysics, c: RiderControls) -> void:
 		return
 	var turn := -flat.signed_angle_to(to, Vector3.UP)
 	c.steer = clampf(turn * 3.0, -0.8, 0.8)
-	var limit := corner_speed(r)
+	var limit := minf(corner_speed(r), top)
 	c.tuck = absf(turn) < tuck_limit and r.speed < limit * 0.95
 	c.brake = r.speed > limit * 1.08
 
 
 func line_at(r: RiderPhysics, s: float) -> float:
+	if path.size():
+		for i in path.size():
+			if s < path[i].x:
+				if i == 0:
+					return path[0].y
+				return lerpf(path[i - 1].y, path[i].y, smoothstep(path[i - 1].x, path[i].x, s))
+		return path[-1].y
 	if shortcuts:
 		for t in r.field.course.trails:
 			if s > t.from_s() and s < t.to_s():
