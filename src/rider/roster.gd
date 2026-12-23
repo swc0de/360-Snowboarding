@@ -9,44 +9,47 @@ extends RefCounted
 ## board: the one they race on. show: chance of a trick on a jump. gamble: chance of taking a shortcut.
 
 const LIST: Array[Dictionary] = [
-	{
-		name = "JUNO", full = "JUNO VARGA", tag = Color(0.25, 0.48, 1.0), build = Vector3.ONE,
+	{    # blue, black and red
+		name = "JONAS", full = "JONAS VARGA", tag = Color(0.25, 0.48, 1.0), build = Vector3.ONE,
 		stats = [1.0, 1.0, 1.0, 1.0], look = RiderModel.DEFAULT_LOOK,
 		head = "beanie", board = 0, pace = 0.50, nerve = 0.7, carve = 2.2, slips = 4.5, show = 0.5, gamble = 0.5,
 	},
-	{
-		name = "BRICK", full = "TOBIAS OKAFOR", tag = Color(1.0, 0.80, 0.10), build = Vector3(1.16, 1.04, 1.12),
+	{    # dark green, black and orange
+		name = "BRICK", full = "TOBIAS BRICKLEY", tag = Color(0.15, 0.80, 0.38), build = Vector3(1.14, 1.04, 1.12),
 		stats = [1.05, 0.92, 0.93, 1.18],
 		look = {
-			jacket = Color(0.92, 0.66, 0.06), sleeve = Color(0.13, 0.14, 0.17), stripe = Color(0.90, 0.90, 0.86),
-			pants = Color(0.16, 0.24, 0.20), glove = Color(0.10, 0.10, 0.12), boot = Color(0.26, 0.22, 0.20),
-			skin = Color(0.40, 0.25, 0.18), hat = Color(0.80, 0.52, 0.05), hair = Color(0.08, 0.06, 0.06),
-			goggles = Color(0.20, 0.55, 0.50), deck = Color(0.86, 0.60, 0.06), deck_accent = Color(0.10, 0.10, 0.12),
-			base = Color(0.90, 0.66, 0.10),
+			cut = "zigzag", jacket = Color(0.04, 0.21, 0.12), panel = Color(0.07, 0.07, 0.09), trim = Color(0.92, 0.38, 0.05),
+			sleeves = [Color(0.07, 0.07, 0.09), Color(0.07, 0.07, 0.09)], cuff = Color(0.04, 0.21, 0.12),
+			pants = Color(0.04, 0.21, 0.12), pants_panel = Color(0.07, 0.07, 0.09), stripe = Color(0.92, 0.38, 0.05), number = 44,
+			glove = Color(0.07, 0.07, 0.09), boot = Color(0.07, 0.07, 0.09), boot_trim = Color(0.92, 0.38, 0.05),
+			skin = Color(0.86, 0.60, 0.48), hat = Color(0.92, 0.38, 0.05), hat_trim = Color(0.07, 0.07, 0.09), hair = Color(0.24, 0.13, 0.08),
+			beard = 1.0, tache = 0.9, goggles = Color(0.20, 0.55, 0.50),
 		},
 		head = "helmet", board = 5, pace = 0.52, nerve = 0.9, carve = 1.3, slips = 3.6, show = 0.15, gamble = 0.15,
 	},
-	{
-		name = "MIKA", full = "MIKA SORREL", tag = Color(1.0, 0.35, 0.75), build = Vector3(0.93, 0.95, 0.94),
+	{    # orange, black and blue
+		name = "MIKA", full = "MIKA SORREL", tag = Color(1.0, 0.78, 0.18), build = Vector3(0.95, 0.96, 0.95),
 		stats = [0.97, 1.10, 1.10, 0.92],
 		look = {
-			jacket = Color(0.80, 0.12, 0.48), sleeve = Color(0.60, 0.80, 0.16), stripe = Color(0.95, 0.92, 0.86),
-			pants = Color(0.30, 0.20, 0.42), glove = Color(0.60, 0.80, 0.16), boot = Color(0.86, 0.84, 0.82),
-			skin = Color(0.92, 0.72, 0.58), hat = Color(0.58, 0.78, 0.14), hair = Color(0.16, 0.10, 0.10),
-			goggles = Color(0.75, 0.25, 0.60), deck = Color(0.52, 0.74, 0.12), deck_accent = Color(0.80, 0.12, 0.48),
-			base = Color(0.80, 0.12, 0.48),
+			cut = "quarters", jacket = Color(0.92, 0.38, 0.05), panel = Color(0.07, 0.07, 0.09), trim = Color(0.06, 0.20, 0.62),
+			sleeves = [Color(0.92, 0.38, 0.05), Color(0.07, 0.07, 0.09)], cuff = Color(0.06, 0.20, 0.62),
+			pants = Color(0.07, 0.07, 0.09), pants_panel = Color(0.92, 0.38, 0.05), stripe = Color(0.06, 0.20, 0.62), number = 18,
+			glove = Color(0.06, 0.20, 0.62), boot = Color(0.92, 0.38, 0.05), boot_trim = Color(0.07, 0.07, 0.09),
+			skin = Color(0.94, 0.74, 0.62), hat = Color(0.06, 0.20, 0.62), hat_trim = Color(0.92, 0.38, 0.05), hair = Color(0.74, 0.55, 0.28),
+			beard = 0.0, tache = 0.0, goggles = Color(0.80, 0.30, 0.10),
 		},
 		head = "bobble", board = 2, pace = 0.55, nerve = 0.45, carve = 3.4, slips = 6.0, show = 0.8, gamble = 0.75,
 	},
-	{
-		name = "INES", full = "INES HALLORAN", tag = Color(1.0, 0.25, 0.18), build = Vector3(0.97, 1.02, 0.97),
+	{    # red, blue and black
+		name = "GRANT", full = "GRANT HALLORAN", tag = Color(1.0, 0.25, 0.18), build = Vector3(0.99, 1.03, 0.99),
 		stats = [1.0, 1.0, 0.97, 1.10],
 		look = {
-			jacket = Color(0.76, 0.09, 0.09), sleeve = Color(0.92, 0.91, 0.88), stripe = Color(0.96, 0.95, 0.92),
-			pants = Color(0.78, 0.77, 0.74), glove = Color(0.60, 0.08, 0.08), boot = Color(0.16, 0.16, 0.18),
-			skin = Color(0.78, 0.54, 0.40), hat = Color(0.92, 0.91, 0.88), hair = Color(0.42, 0.16, 0.08),
-			goggles = Color(0.25, 0.45, 0.75), deck = Color(0.90, 0.89, 0.86), deck_accent = Color(0.76, 0.09, 0.09),
-			base = Color(0.76, 0.09, 0.09),
+			cut = "bands", jacket = Color(0.80, 0.09, 0.08), panel = Color(0.07, 0.07, 0.09), trim = Color(0.06, 0.20, 0.62),
+			sleeves = [Color(0.80, 0.09, 0.08), Color(0.80, 0.09, 0.08)], cuff = Color(0.06, 0.20, 0.62),
+			pants = Color(0.06, 0.20, 0.62), pants_panel = Color(0.80, 0.09, 0.08), stripe = Color(0.07, 0.07, 0.09), number = 3,
+			glove = Color(0.07, 0.07, 0.09), boot = Color(0.07, 0.07, 0.09), boot_trim = Color(0.80, 0.09, 0.08),
+			skin = Color(0.91, 0.66, 0.54), hat = Color(0.80, 0.09, 0.08), hat_trim = Color(0.06, 0.20, 0.62), hair = Color(0.46, 0.19, 0.08),
+			beard = 0.25, tache = 1.0, goggles = Color(0.25, 0.45, 0.75),
 		},
 		head = "band", board = 1, pace = 0.53, nerve = 0.8, carve = 1.9, slips = 3.2, show = 0.35, gamble = 0.45,
 	},

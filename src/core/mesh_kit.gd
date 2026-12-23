@@ -9,6 +9,8 @@ var colors := PackedColorArray()
 var uvs := PackedVector2Array()
 var indices := PackedInt32Array()
 var uv_rect := Rect2(0, 0, 1, 1)  ## Part of the texture new geometry is mapped to.
+var bones := PackedInt32Array()     ## Four per vertex, only filled by `body`.
+var weights := PackedFloat32Array()
 var _seams := PackedInt32Array()  ## Vertex pairs that share a normal across a texture seam.
 
 
@@ -82,6 +84,41 @@ func loft(rings: Array, sides: int, cap_top := true, cap_bottom := true, turn :=
 		_cap(first + (rings.size() - 1) * row, rings[-1], sides, flip)
 
 
+## Like `loft`, for bodies. Each ring is [centre, front, back, side, colour, w]:
+## how far it reaches forwards (+X), backwards and to each side, and how much of
+## it follows bone 0, the rest following bone 1. `square` under 1 flattens the
+## curve towards a box, which reads as muscle and cloth rather than pipe.
+func body(rings: Array, sides: int, square := 0.85, cap_top := true, cap_bottom := false) -> void:
+	var first := verts.size()
+	var row := sides + 1
+	for r: Array in rings:
+		var center: Vector3 = r[0]
+		var v := inverse_lerp((rings[0][0] as Vector3).y, (rings[-1][0] as Vector3).y, center.y)
+		for i in row:
+			var a := TAU * i / sides
+			var x := signf(cos(a)) * pow(absf(cos(a)), square)
+			var z := signf(sin(a)) * pow(absf(sin(a)), square)
+			vert(center + Vector3(x * (r[1] if x > 0.0 else r[2]), 0, z * r[3]), r[4], Vector2(float(i) / sides, v))
+			bones.append_array([0, 1, 0, 0])
+			weights.append_array([r[5], 1.0 - r[5], 0.0, 0.0])
+		_seams.append_array([verts.size() - row, verts.size() - 1])
+	for k in rings.size() - 1:
+		for i in sides:
+			var a := first + k * row + i
+			_quad(a, a + row, a + row + 1, a + 1)
+	if cap_top:
+		_cap(first, rings[0], sides, true)
+	if cap_bottom:
+		_cap(first + (rings.size() - 1) * row, rings[-1], sides, false)
+
+
+## Everything added since the last `body` follows one bone only.
+func follow(bone: int) -> void:
+	while weights.size() < verts.size() * 4:
+		bones.append_array([0, 1, 0, 0])
+		weights.append_array([1.0, 0.0, 0.0, 0.0] if bone == 0 else [0.0, 1.0, 0.0, 0.0])
+
+
 func _quad(a: int, b: int, c: int, d: int) -> void:
 	tri(a, b, c)
 	tri(a, c, d)
@@ -136,6 +173,9 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if bones.size() == verts.size() * 4:
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh

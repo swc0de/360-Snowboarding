@@ -32,10 +32,10 @@ Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**
 ## Content plan
 
 **Riders** (original): four, with stats for speed, turning, jump and balance.
-- *Juno Varga*: all-rounder, cobalt, bone and burnt orange. The default pick.
-- *Tobias "Brick" Okafor*: heavy, fast, slow to turn. Yellow, black and pine green.
-- *Mika Sorrel*: light, turns and jumps well, loses speed. Magenta and lime.
-- *Ines Halloran*: high balance, hard to knock over. Red and white.
+- *Jonas Varga*: all-rounder. Blue, black and red, with a diagonal slash. The default pick.
+- *Tobias "Brick" Brickley*: heavy, fast, slow to turn. Dark green, black and orange, with a saw-tooth yoke.
+- *Mika Sorrel*: light, turns and jumps well, loses speed. Orange and black harlequin, piped in blue.
+- *Grant Halloran*: high balance, hard to knock over. Red with black and blue hoops.
 
 **Boards**: six, along three trade-offs: edge grip vs glide, length vs spin, stiffness vs forgiveness.
 
@@ -87,7 +87,8 @@ A 64-bit or early 128-bit console game shown at 520 lines. The picture is sharp;
 - Snow is streaked along the direction of travel, which is most of the sense of speed.
 - Textures use three-point filtering (`tex3`), so enlarged texels look soft and slightly diamond-shaped.
 - The treeline is rows of cards, each a painted stand of trees. Stone banks and log fences edge the piste. Both are solid.
-- Riders have natural proportions, a painted face and at most 1,000 triangles.
+- Riders are men with natural proportions, a painted face and about 1,200 triangles. Limbs and jacket are skinned over two
+  bones each. Outfits are loud colour blocks in red, blue, black, orange and dark green, each in its own 90s cut, with a race number.
 - The shadow is the rider's own mesh, flattened onto the snow in one flat tone.
 - Light is per vertex. No antialiasing, no post effects.
 - The HUD is drawn at 240 lines and enlarged softly: smoked-grey leaning strips, heavy leaning letters, yellow numbers.

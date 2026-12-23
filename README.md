@@ -51,10 +51,10 @@ period to grab. With one controller, it goes to player 2. With two, each player 
 
 | Rider | Speed | Turn | Jump | Balance |
 | --- | --- | --- | --- | --- |
-| Juno | 3 | 3 | 3 | 3 |
+| Jonas | 3 | 3 | 3 | 3 |
 | Brick | 4 | 2 | 2 | 5 |
 | Mika | 3 | 4 | 4 | 2 |
-| Ines | 3 | 3 | 3 | 4 |
+| Grant | 3 | 3 | 3 | 4 |
 
 | Board | Suits |
 | --- | --- |
@@ -74,7 +74,7 @@ give your gap to the leader. The standings fill in as riders cross the line.
 | --- | --- |
 | Brick | Heavy and direct. Quick in a straight line, slow to turn, hard to push. |
 | Mika | Light and flashy. Swings wide, tricks off jumps, likes the shortcut, makes the most mistakes. |
-| Ines | Steady. Few mistakes and hard to knock over. |
+| Grant | Steady. Few mistakes and hard to knock over. |
 
 Rivals use the same board physics as you and are never given extra speed. They ease off when you are well behind and
 push harder when you are ahead. You can lean on them: a firm hit from the side puts them down, and the same goes for you.

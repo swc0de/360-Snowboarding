@@ -79,7 +79,7 @@ func _initialize() -> void:
 			wins[race.order[0].who.name] = wins.get(race.order[0].who.name, 0) + 1
 			print("  %s %d  %s   passes %d  bumps %d" % ["tidy  " if tidy else "clumsy", n, "  ".join(row), counts.swap, counts.bump])
 		mean[tidy] = float(places) / races
-	for name: String in ["BRICK", "MIKA", "INES"]:
+	for name: String in ["BRICK", "MIKA", "GRANT"]:
 		rival_falls += falls.get(name, 0)
 	var each := rival_falls / (races * 6.0)
 	print("  wins %s  falls %s" % [wins, falls])
