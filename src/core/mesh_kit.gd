@@ -41,6 +41,21 @@ func face(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
 	tri(i, i + 2, i + 3)
 
 
+## A flat sheet cut into a grid, so light can fall off across it. `across` runs
+## to the right and `down` towards the bottom, seen from the front.
+func sheet(at: Vector3, across: Vector3, down: Vector3, nx: int, ny: int, col: Color, tiles := Vector2.ONE) -> void:
+	var first := verts.size()
+	for j in ny + 1:
+		for i in nx + 1:
+			var uv := Vector2(float(i) / nx, float(j) / ny)
+			vert(at + across * uv.x + down * uv.y, col, uv * tiles)
+	for j in ny:
+		for i in nx:
+			var a := first + j * (nx + 1) + i
+			tri(a, a + 1, a + nx + 2)
+			tri(a, a + nx + 2, a + nx + 1)
+
+
 func box(center: Vector3, size: Vector3, col: Color, basis := Basis.IDENTITY) -> void:
 	var h := size * 0.5
 	var p: Array[Vector3] = []

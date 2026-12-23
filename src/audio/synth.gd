@@ -110,3 +110,29 @@ static func blip(pitch: float, seconds: float) -> AudioStreamWAV:
 		var env := minf(t * 300.0, 1.0) * exp(-t * 5.0 / seconds)
 		d[i] = (sin(TAU * pitch * t + 1.6 * sin(TAU * pitch * 2.0 * t) * env)) * env
 	return _wav(d, false)
+
+
+## A log fire: a low murmur with dry snaps scattered over it.
+static func fire_loop() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6
+	var fold := 3000
+	var n := int(4.5 * RATE) + fold
+	var d := PackedFloat32Array()
+	d.resize(n)
+	var low := 0.0
+	var snap := 0.0
+	var fade := 0.99
+	var bite := 0.4
+	var hiss := 0.0
+	for i in n:
+		var white := rng.randf_range(-1.0, 1.0)
+		low += (white - low) * 0.02
+		if rng.randf() < 0.0005:
+			snap = rng.randf_range(0.15, 1.0)
+			fade = rng.randf_range(0.965, 0.994)
+			bite = rng.randf_range(0.25, 0.8)
+		snap *= fade
+		hiss += (white - hiss) * bite
+		d[i] = low * 0.9 * (0.8 + 0.2 * sin(i * 0.0011)) + hiss * snap * 0.8
+	return _wav(_seamless(d, fold), true)

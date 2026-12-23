@@ -30,6 +30,7 @@ const NARROW := {"I": 0.0, ".": 0.0, ",": 0.3, ":": 0.0, "'": 0.0, "!": 0.0, "1"
 const SMALL := {name = "s", k = 1.12, tall = 1.08, r = 0.66, slant = 0.0, gap = 1.5, drop = 0.7}
 const MED := {name = "m", k = 1.95, tall = 1.45, r = 1.28, slant = 0.30, gap = 1.6, drop = 1.0}
 const LARGE := {name = "l", k = 3.0, tall = 2.55, r = 2.15, slant = 0.30, gap = 1.8, drop = 1.6}
+const BIG := {name = "b", k = 4.4, tall = 4.0, r = 3.0, slant = 0.28, gap = 2.0, drop = 2.0}
 const HUGE := {name = "h", k = 6.0, tall = 6.0, r = 4.4, slant = 0.26, gap = 2.0, drop = 2.4}
 
 ## Colour ramps, top to bottom.

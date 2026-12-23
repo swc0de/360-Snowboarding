@@ -13,10 +13,29 @@ const DIGITS := [[7, 5, 5, 5, 7], [2, 6, 2, 2, 7], [7, 1, 7, 4, 7], [7, 1, 7, 1,
 	[7, 4, 7, 1, 7], [7, 4, 7, 5, 7], [7, 1, 1, 2, 2], [7, 5, 7, 5, 7], [7, 5, 7, 1, 7]]
 
 
+static var _cache := {}
+
+
+## Painted once for each outfit and each board, however often they are worn.
 static func make(c: Dictionary) -> Dictionary:
+	var cloth := c.duplicate()
+	for key: String in ["deck", "deck_accent", "base", "shape", "art"]:
+		cloth.erase(key)
+	var k := cloth.hash()
+	if not _cache.has(k):
+		_cache[k] = _paint(c)
+	var out: Dictionary = (_cache[k] as Dictionary).duplicate()
+	var b := [c.deck, c.deck_accent, c.base, c.get("shape"), c.get("art")].hash()
+	if not _cache.has(b):
+		_cache[b] = board(c)
+	out.board = _cache[b]
+	return out
+
+
+static func _paint(c: Dictionary) -> Dictionary:
 	return {
 		"torso": _torso(c), "arm-1": _arm(c, 0), "arm1": _arm(c, 1), "hips": _hips(c), "leg": _leg(c),
-		"boot": _boot(c), "head": _head(c), "board": _board(c),
+		"boot": _boot(c), "head": _head(c),
 	}
 
 
@@ -297,7 +316,7 @@ static func _head(c: Dictionary) -> ImageTexture:
 
 
 ## Topsheet in the board's own pattern, with a stomp pad and worn edges.
-static func _board(c: Dictionary) -> ImageTexture:
+static func board(c: Dictionary) -> ImageTexture:
 	var p := Paint.new(32, 64, c.deck, 12)
 	for y in 64:
 		for x in 32:

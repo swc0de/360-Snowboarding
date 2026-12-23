@@ -65,12 +65,19 @@ func absorb(amount: float) -> void:
 
 ## Turns the rider into a pale see-through copy, for the ghost.
 func make_ghost() -> void:
+	relight("ghost")
+
+
+## Draws the rider with another shader, without the shadow cast on snow.
+## Returns the materials.
+func relight(shader: String) -> Array:
 	for m: ShaderMaterial in _mats.values():
-		m.shader = load("res://src/shaders/ghost.gdshader")
+		m.shader = load("res://src/shaders/%s.gdshader" % shader)
 	for part: Node3D in _parts.values():
 		for m: Node in part.find_children("*", "MeshInstance3D", true, false) + ([part] if part is MeshInstance3D else []):
 			if (m as MeshInstance3D).material_override == shadow_mat:
 				(m as MeshInstance3D).visible = false
+	return _mats.values()
 
 
 func start_tumble(p: RiderPhysics) -> void:
@@ -179,6 +186,64 @@ func pose(p: RiderPhysics, lean: float, dt: float) -> void:
 		hand += Vector3(sin(_time * 17.0 + s), sin(_time * 14.0 + s * 2.0) * 1.3, cos(_time * 15.0 + s)) * 0.22 * flap
 		_limb("arm%d" % s, "fore%d" % s, shoulder, hand, Vector3(-0.7, -0.7, 0.5 * s), UPPER_ARM, FOREARM)
 	_place("board", gear.origin, gear.basis * Basis(Vector3.BACK, -_edge * 0.16 * (1.0 - _air)))
+
+
+## Off the board: standing or sitting about, facing +X with the right hand at +Z.
+## `kind` is one of IDLES, `eye` the direction to look in, `greet` 0 to 1 raises
+## a hand. With `carry` the board stands on its tail under one arm.
+const IDLES := {
+	hips = {hip = Vector3(0, 0.975, 0.02), bend = 0.02, yaw = 0.10, feet = [Vector3(0.05, 0, -0.17), Vector3(-0.03, 0, 0.15)],
+		hands = [Vector3(0.07, 1.04, -0.235), Vector3(0.07, 1.04, 0.255)], poles = [Vector3(-0.5, 0.1, -1.0), Vector3(-0.5, 0.1, 1.0)]},
+	crossed = {hip = Vector3(-0.02, 0.965, 0), bend = -0.03, yaw = -0.12, feet = [Vector3(-0.02, 0, -0.20), Vector3(0.05, 0, 0.20)],
+		hands = [Vector3(0.235, 1.215, 0.06), Vector3(0.215, 1.265, -0.05)], poles = [Vector3(0.1, -1.0, -0.8), Vector3(0.1, -1.0, 0.8)]},
+	sit = {hip = Vector3(-0.04, 0.545, 0), bend = 0.42, yaw = 0.08, feet = [Vector3(0.44, 0, -0.20), Vector3(0.34, 0, 0.22)],
+		hands = [Vector3(0.42, 0.70, -0.10), Vector3(0.40, 0.67, 0.14)], poles = [Vector3(-0.2, -0.3, -1.0), Vector3(-0.2, -0.3, 1.0)]},
+	mug = {hip = Vector3(0, 0.970, -0.03), bend = 0.03, yaw = -0.15, feet = [Vector3(-0.02, 0, -0.14), Vector3(0.08, 0, 0.16)],
+		hands = [Vector3(0.03, 0.93, -0.27), Vector3(0.265, 1.22, 0.13)], poles = [Vector3(-1.0, 0, -0.5), Vector3(-0.3, -1.0, 0.5)]},
+	carry = {hip = Vector3(0, 0.970, -0.02), bend = 0.0, yaw = 0.06, feet = [Vector3(0.05, 0, -0.17), Vector3(-0.02, 0, 0.14)],
+		hands = [Vector3(0.07, 1.04, -0.235), Vector3(0.10, 1.16, 0.35)], poles = [Vector3(-0.5, 0.1, -1.0), Vector3(-0.8, -0.2, 0.7)]},
+}
+
+func idle(kind: String, eye: Vector3, greet: float, now: float) -> void:
+	var q: Dictionary = IDLES[kind]
+	var carry := kind == "carry"
+	var breath := sin(now * 1.7)
+	var sway := sin(now * 0.55) * 0.012
+	_rig.transform = Transform3D(Basis.from_scale(build), Vector3.ZERO)
+	var hip: Vector3 = q.hip + Vector3(0, breath * 0.003, sway if kind != "sit" else 0.0)
+	var torso := Basis(Vector3.UP, q.yaw + sway) * Basis(Vector3.BACK, -(q.bend + breath * 0.012 - greet * 0.05))
+	var chest := hip + torso * Vector3(0, 0.44, 0)
+	_place("hips", hip, Basis(Vector3.UP, q.yaw * 0.4))
+	_place("seat", hip, Basis(Vector3.UP, q.yaw * 0.4) * Basis(Vector3.BACK, -q.bend * 0.3))
+	_place("torso", hip, torso)
+	var turn := clampf(atan2(-eye.z, eye.x), -1.15, 1.15)
+	var nod := clampf(eye.y * 0.8, -0.35, 0.3) - 0.10 * sin(greet * PI)
+	_place("head", chest + torso * Vector3(0.015, 0.105, 0), Basis(Vector3.UP, turn) * Basis(Vector3.BACK, nod + breath * 0.01))
+	for i in 2:
+		var s := i * 2 - 1
+		var foot: Vector3 = q.feet[i]
+		_place("boot%d" % s, foot, Basis(Vector3.UP, -0.24 * s))
+		_limb("thigh%d" % s, "shin%d" % s, hip + Vector3(0, -0.02, 0.095 * s), foot + Vector3(-0.02, 0.17, 0), Vector3(1.0, 0.1, 0.35 * s), THIGH, SHIN)
+		var hand: Vector3 = q.hands[i] + Vector3(0, breath * 0.004, sway)
+		var pole: Vector3 = q.poles[i]
+		var up := -1 if carry or kind == "mug" else 1    # the free hand
+		if s == up and greet > 0.0:
+			var wave := chest + Vector3(0.16, 0.36, (0.34 + 0.07 * sin(now * 11.0)) * s)
+			var k := smoothstep(0.0, 1.0, minf(greet * 2.5, 1.0))
+			hand = hand.lerp(wave, k)
+			pole = pole.lerp(Vector3(-0.2, -0.8, 0.8 * s), k)
+		_limb("arm%d" % s, "fore%d" % s, chest + torso * Vector3(-0.005, -0.035, 0.205 * s), hand, pole, UPPER_ARM, FOREARM)
+	(_parts.board as Node3D).visible = carry
+	if carry:
+		_place("board", Vector3(-0.03, 0.90 / build.y, 0.40), Basis(Vector3.UP, 0.15) * Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)))
+
+
+## The board alone, for the rack.
+static func board_only(look: Dictionary) -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.mesh = _board(look).build()
+	out.material_override = Materials.shader_tex("hut", RiderTextures.board(look))
+	return out
 
 
 ## Thrown according to how the fall began, then laid out on one side, then up.
@@ -465,7 +530,7 @@ func _headgear(k: MeshKit, c: Dictionary) -> void:
 
 
 ## Twin-tip deck with raised ends, painted topsheet and dark base.
-func _board(c: Dictionary) -> MeshKit:
+static func _board(c: Dictionary) -> MeshKit:
 	var k := MeshKit.new()
 	# z, half width, lift
 	var st := [[-0.80, 0.050, 0.110], [-0.755, 0.105, 0.080], [-0.66, 0.140, 0.032], [-0.52, 0.145, 0.004], [-0.18, 0.128, 0.0],

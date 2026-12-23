@@ -63,7 +63,8 @@ src/
   fx/        snow spray, carved trail, falling snow, shadow, sky
   audio/     synthesised sound
   modes/     the rules of each mode: ghost, trick clock, gates, lessons
-  ui/        original typeface, HUD, setup screen
+  hut/       the menu's room: building, painted textures, the riders and boards in it
+  ui/        original typeface, HUD, menu flow and lettering
   shaders/
 tests/       headless physics checks
 tools/       build and capture scripts
