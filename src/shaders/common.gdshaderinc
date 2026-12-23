@@ -18,3 +18,25 @@ vec3 sunlit(vec3 n, float sun_seen) {
 float fog_amount(float dist) {
 	return clamp((dist - fog_near) / (fog_far - fog_near), 0.0, 1.0);
 }
+
+// Three-point texture filtering, the N64's cheap version of bilinear. It gives
+// enlarged texels their characteristic soft diamond shape. Falls back to
+// mipmaps once the texture is being shrunk.
+vec4 tex3(sampler2D t, vec2 uv) {
+	vec2 size = vec2(textureSize(t, 0));
+	vec2 dx = dFdx(uv * size);
+	vec2 dy = dFdy(uv * size);
+	float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 0.0001));
+	if (lod > 0.7) {
+		return textureLod(t, uv, lod - 0.7);
+	}
+	vec2 p = uv * size - 0.5;
+	vec2 f = fract(p);
+	vec2 b = floor(p) + 0.5;
+	vec2 far = step(1.0, vec2(f.x + f.y));
+	vec4 c0 = textureLod(t, (b + far) / size, 0.0);
+	vec4 c1 = textureLod(t, (b + vec2(1.0, 0.0)) / size, 0.0);
+	vec4 c2 = textureLod(t, (b + vec2(0.0, 1.0)) / size, 0.0);
+	vec2 w = mix(f, 1.0 - f, far.x);
+	return c0 + (mix(c1, c2, far.x) - c0) * w.x + (mix(c2, c1, far.x) - c0) * w.y;
+}

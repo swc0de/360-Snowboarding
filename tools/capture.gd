@@ -2,7 +2,7 @@ extends Node
 ## Dev only. Saves window pictures at chosen moments of the demo ride.
 ## godot --path . --fixed-fps 30 res://tools/capture.tscn -- --demo out=/dir t=3,8,20
 ## Extra: from=S:KMH:U starts there, steer=X holds the stick, keys=charge,tuck,brake holds buttons,
-## crash starts with a fall, clean hides the HUD, view=SIDE,UP,BACK,FOV sets a fixed camera around the rider.
+## paused and f1 open those panels, crash starts with a fall, clean hides the HUD, view=SIDE,UP,BACK,FOV sets a fixed camera around the rider.
 
 var _times: Array[float] = []
 var _out := "user://"
@@ -29,7 +29,7 @@ func _ready() -> void:
 			_clean = true
 	_main = (load("res://src/core/main.tscn") as PackedScene).instantiate()
 	add_child(_main)
-	_main._hud.visible = not _clean
+	_main._hud_screen.visible = not _clean
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("steer=") or a.begins_with("keys=") or a == "crash":
 			if not _main.pilot is Held:
@@ -45,6 +45,10 @@ func _ready() -> void:
 		_main.rider.place(_from[0].to_float(), _from[2].to_float() if _from.size() > 2 else 0.0, _from[1].to_float() / 3.6)
 		_main._store()
 		_main._camera.snap(_main.rider, _main.rider.pos)
+	if "paused" in OS.get_cmdline_user_args():
+		_main._set_paused(true)
+	if "f1" in OS.get_cmdline_user_args():
+		_main._hud.show_telemetry = true
 	if "crash" in OS.get_cmdline_user_args():
 		_main.rider._crash(9.0)
 

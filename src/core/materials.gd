@@ -19,3 +19,11 @@ static func prop(glow := 0.0, fill := 0.0) -> ShaderMaterial:
 		m.set_shader_parameter("fill", fill)
 		_cache[key] = m
 	return _cache[key]
+
+
+## A prop with its own painted texture.
+static func textured(tex: Texture2D, fill := 0.0) -> ShaderMaterial:
+	var m := shader("prop")
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("fill", fill)
+	return m

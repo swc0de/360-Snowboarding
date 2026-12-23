@@ -21,7 +21,7 @@ Windows may show a SmartScreen notice because the file is not signed: choose *Mo
 | Spin in the air | Shift + A / D | X + left stick |
 | Brake | S | LT |
 | Restart / pause | R / Esc | View / Start |
-| Retro or HD picture | F2 | |
+| Picture: 720 or 240 lines | F2 | |
 | Fullscreen | F11 | |
 | Telemetry for tuning | F1 | Right-stick click |
 | Quit | Alt+F4, or F10 while paused | |

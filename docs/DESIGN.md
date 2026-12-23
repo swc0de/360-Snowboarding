@@ -70,14 +70,26 @@ tools/       build and capture scripts
 - `RiderPhysics` takes a `RiderControls` (stick, buttons) and a `TerrainField`. The player,
   the AI, a ghost and a test all drive a rider the same way.
 - A course is data: a centreline, a slope profile, a width profile, snow zones, features and a palette.
-- `Main` renders the 3D world into a sub-viewport, which gives 320x240, HD, and later split-screen, from one path.
+- `Main` renders the 3D world into a sub-viewport, which gives both picture modes, and later split-screen, from one path.
+
+## Visual rules
+
+A 64-bit or early 128-bit console game shown at 720 lines. The picture is sharp; what is in it is not.
+
+- Every surface has a painted texture of 16 to 64 pixels a side (signs 128 x 32, the mountain strip 512 x 96).
+  No plain flat-colour surfaces: detail is painted on, not modelled.
+- Textures use three-point filtering (`tex3`), so enlarged texels look soft and slightly diamond-shaped.
+- Trees are crossed cards with cut-out edges. Far mountains are a bitmap.
+- Light is per vertex. No antialiasing, no post effects.
+- The HUD is drawn at 240 lines and enlarged. Bitmap lettering with a colour ramp, bevel and outline;
+  gauges and boxes painted pixel by pixel. No thin lines, no flat translucent panels.
 
 ## Stages
 
 | # | Stage | Status |
 | --- | --- | --- |
 | 1 | Plan and structure | done |
-| 2 | One rider, one test slope, physics tuned | done |
+| 2 | One rider, one test slope, physics tuned | done, awaiting play-test notes |
 | 3 | Tricks, landings, crashes | |
 | 4 | One finished course, final visuals, HUD | |
 | 5 | AI racers, race flow | |

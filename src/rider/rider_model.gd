@@ -22,6 +22,7 @@ var triangle_count := 0
 
 var _rig := Node3D.new()
 var _parts := {}
+var _mats := {}
 var _edge := 0.0     # In board space, so it survives a switch of stance.
 var _low := 0.0
 var _load := 1.0
@@ -163,137 +164,137 @@ func _bone(part: String, from: Vector3, to: Vector3, front: Vector3) -> void:
 
 # --- Geometry ---------------------------------------------------------------
 
-func _add(part: String, kit: MeshKit) -> void:
+func _add(part: String, kit: MeshKit, sheet: String) -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = kit.build()
-	m.material_override = Materials.prop(0.0, 0.8)
+	m.material_override = _mats[sheet]
 	_rig.add_child(m)
 	_parts[part] = m
 	triangle_count += kit.triangles()
 
 
 func _build(c: Dictionary) -> void:
-	_add("board", _board(c))
+	var sheets := RiderTextures.make(c)
+	for key: String in sheets:
+		_mats[key] = Materials.textured(sheets[key], 0.8)
+	var w := Color.WHITE
+	var dim := Color(0.72, 0.72, 0.80)   # baked shade where parts tuck under others
+	_add("board", _board(c), "board")
 
 	var hips := MeshKit.new()
 	hips.loft([
-		[Vector3(0, 0.10, 0), 0.120, 0.150, c.pants],
-		[Vector3(0, 0.00, 0), 0.165, 0.195, c.pants],
-		[Vector3(0, -0.10, 0), 0.120, 0.165, (c.pants as Color).darkened(0.2)],
+		[Vector3(0, 0.10, 0), 0.120, 0.150, dim],
+		[Vector3(0, 0.00, 0), 0.165, 0.195, w],
+		[Vector3(0, -0.10, 0), 0.120, 0.165, dim],
 	], 8)
-	_add("hips", hips)
+	_add("hips", hips, "hips")
 
-	# Oversized shell: flared hem, stripe, contrasting yoke and high collar.
+	# Oversized shell with a flared hem and a high collar.
 	var t := MeshKit.new()
 	t.loft([
-		[Vector3(0.02, 0.535, 0), 0.085, 0.090, c.yoke],
-		[Vector3(0, 0.485, 0), 0.115, 0.165, c.yoke],
-		[Vector3(0, 0.42, 0), 0.165, 0.250, c.yoke],
-		[Vector3(0.01, 0.325, 0), 0.190, 0.262, c.yoke],
-		[Vector3(0.01, 0.324, 0), 0.191, 0.263, c.stripe],
-		[Vector3(0.01, 0.275, 0), 0.192, 0.258, c.stripe],
-		[Vector3(0.01, 0.274, 0), 0.192, 0.258, c.jacket],
-		[Vector3(0.0, 0.10, 0), 0.185, 0.235, c.jacket],
-		[Vector3(-0.01, -0.07, 0), 0.232, 0.275, (c.jacket as Color).darkened(0.12)],
+		[Vector3(0.02, 0.535, 0), 0.085, 0.090, w],
+		[Vector3(0, 0.485, 0), 0.115, 0.165, w],
+		[Vector3(0, 0.42, 0), 0.165, 0.250, w],
+		[Vector3(0.01, 0.30, 0), 0.192, 0.262, w],
+		[Vector3(0.0, 0.10, 0), 0.185, 0.235, w],
+		[Vector3(-0.01, -0.07, 0), 0.232, 0.275, dim.lerp(w, 0.5)],
 	], 8)
-	# Chest number panel and pocket flaps, so the front reads at a distance.
-	t.box(Vector3(0.198, 0.17, 0.0), Vector3(0.02, 0.13, 0.17), Color(0.97, 0.97, 1.0), Basis(Vector3.RIGHT, 0.2))
-	for z: float in [-0.13, 0.13]:
-		t.box(Vector3(0.195, 0.0, z), Vector3(0.03, 0.06, 0.11), (c.jacket as Color).darkened(0.3))
-	_add("torso", t)
+	_add("torso", t, "torso")
 
-	_add("head", _head(c))
+	_add("head", _head(c), "head")
 
 	for s: int in [-1, 1]:
 		var boot := MeshKit.new()
 		boot.loft([
-			[Vector3(-0.02, 0.24, 0), 0.085, 0.075, c.boot],
-			[Vector3(-0.01, 0.10, 0), 0.090, 0.075, c.boot],
-			[Vector3(0.025, 0.055, 0), 0.150, 0.080, (c.boot as Color).darkened(0.1)],
-			[Vector3(0.025, 0.0, 0), 0.155, 0.085, (c.boot as Color).darkened(0.55)],
-		], 6, true, false, 0.5)
+			[Vector3(-0.02, 0.24, 0), 0.085, 0.075, w],
+			[Vector3(-0.01, 0.10, 0), 0.090, 0.075, w],
+			[Vector3(0.025, 0.055, 0), 0.150, 0.080, w],
+			[Vector3(0.025, 0.0, 0), 0.155, 0.085, w],
+		], 6, true, false)
+		boot.uv_rect = RiderTextures.PLAIN
 		boot.box(Vector3(0.05, 0.095, 0), Vector3(0.10, 0.03, 0.17), c.stripe)
 		boot.box(Vector3(-0.10, 0.12, 0), Vector3(0.035, 0.17, 0.12), c.glove)
-		_add("boot%d" % s, boot)
+		_add("boot%d" % s, boot, "boot")
 
-		var pants: Color = c.pants
 		var thigh := MeshKit.new()
 		thigh.loft([
-			[Vector3(0, 0.04, 0), 0.115, 0.115, pants],
-			[Vector3(0, -0.18, 0), 0.112, 0.108, pants],
-			[Vector3(0, -THIGH - 0.02, 0), 0.095, 0.092, pants],
+			[Vector3(0, 0.04, 0), 0.115, 0.115, dim],
+			[Vector3(0, -0.18, 0), 0.112, 0.108, w],
+			[Vector3(0, -THIGH - 0.02, 0), 0.095, 0.092, w],
 		], 6)
-		_add("thigh%d" % s, thigh)
+		_add("thigh%d" % s, thigh, "thigh")
 		var shin := MeshKit.new()
 		shin.loft([
-			[Vector3(0, 0.05, 0), 0.092, 0.090, pants],
-			[Vector3(0, -0.04, 0), 0.100, 0.096, pants.lightened(0.10)],
-			[Vector3(0, -0.24, 0), 0.105, 0.105, pants],
-			[Vector3(0, -SHIN + 0.02, 0), 0.128, 0.122, pants.darkened(0.15)],
+			[Vector3(0, 0.05, 0), 0.092, 0.090, w],
+			[Vector3(0, -0.04, 0), 0.108, 0.096, w],
+			[Vector3(0, -0.24, 0), 0.105, 0.105, w],
+			[Vector3(0, -SHIN + 0.02, 0), 0.128, 0.122, w],
 		], 6)
-		shin.box(Vector3(0.092, -0.02, 0), Vector3(0.05, 0.12, 0.11), c.stripe)
-		_add("shin%d" % s, shin)
+		_add("shin%d" % s, shin, "shin")
 
 		var arm := MeshKit.new()
 		arm.loft([
-			[Vector3(0, 0.07, 0), 0.075, 0.075, c.yoke],
-			[Vector3(0, 0.0, 0), 0.098, 0.098, c.yoke],
-			[Vector3(0, -0.13, 0), 0.092, 0.092, c.yoke],
-			[Vector3(0, -0.131, 0), 0.092, 0.092, c.jacket],
-			[Vector3(0, -UPPER_ARM - 0.02, 0), 0.082, 0.082, c.jacket],
+			[Vector3(0, 0.07, 0), 0.075, 0.075, w],
+			[Vector3(0, 0.0, 0), 0.098, 0.098, w],
+			[Vector3(0, -0.13, 0), 0.092, 0.092, w],
+			[Vector3(0, -UPPER_ARM - 0.02, 0), 0.082, 0.082, w],
 		], 6)
-		_add("arm%d" % s, arm)
+		_add("arm%d" % s, arm, "arm")
 		var fore := MeshKit.new()
+		fore.uv_rect = Rect2(0, 0, 1, 0.49)
 		fore.loft([
-			[Vector3(0, 0.03, 0), 0.080, 0.080, c.jacket],
-			[Vector3(0, -0.17, 0), 0.084, 0.084, c.jacket],
-			[Vector3(0, -0.171, 0), 0.090, 0.090, c.stripe],
-			[Vector3(0, -0.215, 0), 0.090, 0.090, c.stripe],
+			[Vector3(0, 0.03, 0), 0.080, 0.080, w],
+			[Vector3(0, -0.16, 0), 0.084, 0.084, w],
+			[Vector3(0, -0.215, 0), 0.092, 0.092, w],
 		], 6)
 		# Mitten hands, deliberately large.
+		fore.uv_rect = Rect2(0, 0.52, 1, 0.46)
 		fore.loft([
-			[Vector3(0, -0.20, 0), 0.062, 0.070, c.glove],
-			[Vector3(0, -0.27, 0), 0.066, 0.094, c.glove],
-			[Vector3(0.01, -0.36, 0), 0.050, 0.070, c.glove],
+			[Vector3(0, -0.20, 0), 0.062, 0.070, w],
+			[Vector3(0, -0.27, 0), 0.066, 0.094, w],
+			[Vector3(0.01, -0.36, 0), 0.050, 0.070, w],
 		], 6)
-		fore.box(Vector3(0.05, -0.265, 0.04), Vector3(0.05, 0.09, 0.05), c.glove, Basis(Vector3.BACK, 0.5))
-		_add("fore%d" % s, fore)
+		fore.uv_rect = Rect2(0.1, 0.60, 0.1, 0.1)
+		fore.box(Vector3(0.05, -0.265, 0.04), Vector3(0.05, 0.09, 0.05), w, Basis(Vector3.BACK, 0.5))
+		_add("fore%d" % s, fore, "fore")
 
 
 ## Head faces +X. Beanie, goggles and a loose ponytail.
 func _head(c: Dictionary) -> MeshKit:
 	var k := MeshKit.new()
+	var w := Color.WHITE
+	k.uv_rect = Rect2(0, 0, 1, 0.43)
 	k.loft([
-		[Vector3(0.0, 0.26, 0), 0.128, 0.120, c.skin],
-		[Vector3(0.01, 0.16, 0), 0.135, 0.122, c.skin],
-		[Vector3(0.02, 0.07, 0), 0.112, 0.098, c.skin],
-		[Vector3(0.02, 0.01, 0), 0.066, 0.062, (c.skin as Color).darkened(0.18)],
+		[Vector3(0.0, 0.26, 0), 0.128, 0.120, w],
+		[Vector3(0.01, 0.16, 0), 0.135, 0.122, w],
+		[Vector3(0.02, 0.07, 0), 0.112, 0.098, w],
+		[Vector3(0.02, 0.01, 0), 0.066, 0.062, w],
 	], 8, false, true)
-	for i in k.verts.size():
-		if k.verts[i].x < 0.02:
-			k.colors[i] = c.hair
-	k.box(Vector3(0.150, 0.135, 0), Vector3(0.04, 0.05, 0.035), c.skin)
+	k.uv_rect = Rect2(0, 0.45, 1, 0.36)
 	k.loft([
-		[Vector3(-0.03, 0.405, 0), 0.040, 0.040, c.hat],
-		[Vector3(-0.02, 0.375, 0), 0.105, 0.105, c.hat],
-		[Vector3(0, 0.30, 0), 0.150, 0.145, c.hat],
-		[Vector3(0, 0.299, 0), 0.158, 0.152, c.hat_band],
-		[Vector3(0, 0.235, 0), 0.158, 0.152, c.hat_band],
+		[Vector3(-0.03, 0.405, 0), 0.040, 0.040, w],
+		[Vector3(-0.02, 0.375, 0), 0.105, 0.105, w],
+		[Vector3(0, 0.30, 0), 0.152, 0.147, w],
+		[Vector3(0, 0.235, 0), 0.160, 0.154, w],
 	], 8, true, true)
-	k.loft([
-		[Vector3(-0.04, 0.47, 0), 0.03, 0.03, c.hat_band],
-		[Vector3(-0.04, 0.435, 0), 0.055, 0.055, c.hat_band],
-		[Vector3(-0.04, 0.395, 0), 0.03, 0.03, c.hat_band],
-	], 5, true, false)
 	# Goggles wrap round the brow, strap behind.
-	k.box(Vector3(0.128, 0.195, 0), Vector3(0.055, 0.085, 0.20), Color(0.12, 0.12, 0.20))
-	k.box(Vector3(0.152, 0.197, 0), Vector3(0.03, 0.055, 0.165), c.goggles)
+	k.uv_rect = Rect2(0, 0.84, 0.36, 0.13)
+	k.face(Vector3(0.170, 0.228, 0.085), Vector3(0.170, 0.228, -0.085), Vector3(0.166, 0.165, -0.080), Vector3(0.166, 0.165, 0.080), w)
+	k.uv_rect = RiderTextures.PLAIN
+	k.box(Vector3(0.150, 0.135, 0), Vector3(0.04, 0.05, 0.035), c.skin)
+	k.box(Vector3(0.135, 0.195, 0), Vector3(0.062, 0.085, 0.20), Color(0.12, 0.12, 0.20))
 	for z: float in [-0.125, 0.125]:
 		k.box(Vector3(0.02, 0.20, z), Vector3(0.20, 0.035, 0.02), Color(0.12, 0.12, 0.20))
 	k.loft([
-		[Vector3(-0.13, 0.21, 0), 0.040, 0.050, c.hair],
-		[Vector3(-0.19, 0.10, 0), 0.050, 0.060, c.hair],
-		[Vector3(-0.21, -0.06, 0), 0.015, 0.02, c.hair],
+		[Vector3(-0.04, 0.47, 0), 0.03, 0.03, c.hat_band],
+		[Vector3(-0.04, 0.435, 0), 0.055, 0.055, c.hat_band],
+		[Vector3(-0.04, 0.395, 0), 0.03, 0.03, (c.hat_band as Color).darkened(0.3)],
+	], 5, true, false)
+	k.uv_rect = Rect2(0.25, 0.02, 0.5, 0.40)
+	k.loft([
+		[Vector3(-0.13, 0.21, 0), 0.040, 0.050, w],
+		[Vector3(-0.19, 0.10, 0), 0.050, 0.060, w],
+		[Vector3(-0.21, -0.06, 0), 0.015, 0.02, w],
 	], 5)
 	return k
 
@@ -305,6 +306,7 @@ func _board(c: Dictionary) -> MeshKit:
 	var st := [[-0.80, 0.050, 0.110], [-0.755, 0.105, 0.080], [-0.66, 0.140, 0.032], [-0.52, 0.145, 0.004], [-0.18, 0.128, 0.0],
 		[0.18, 0.128, 0.0], [0.52, 0.145, 0.004], [0.66, 0.140, 0.032], [0.755, 0.105, 0.080], [0.80, 0.050, 0.110]]
 	var thick := 0.024
+	var dn := Vector3(0, -thick, 0)
 	for i in st.size() - 1:
 		var a: Array = st[i]
 		var b: Array = st[i + 1]
@@ -312,14 +314,12 @@ func _board(c: Dictionary) -> MeshKit:
 		var ra := Vector3(a[1], a[2] + thick, a[0])
 		var lb := Vector3(-b[1], b[2] + thick, b[0])
 		var rb := Vector3(b[1], b[2] + thick, b[0])
-		var dn := Vector3(0, -thick, 0)
-		# Slanted two-colour graphic: the seam crosses the deck diagonally.
-		var fa := clampf(0.5 + float(a[0]) * 0.75, 0.0, 1.0)
-		var fb := clampf(0.5 + float(b[0]) * 0.75, 0.0, 1.0)
-		var ma := la.lerp(ra, fa)
-		var mb := lb.lerp(rb, fb)
-		k.face(la, ma, mb, lb, c.deck)
-		k.face(ma, ra, rb, mb, c.deck_accent)
+		k.uv_rect = Rect2(0, 0, 1, 1)
+		var top := k.verts.size()
+		k.face(la, ra, rb, lb, Color.WHITE)
+		for q in range(top, top + 4):
+			k.uvs[q] = Vector2(0.5 + k.verts[q].x / 0.31, 0.5 + k.verts[q].z / 1.64)
+		k.uv_rect = RiderTextures.PLAIN
 		k.face(ra + dn, la + dn, lb + dn, rb + dn, c.base)
 		k.face(la + dn, la, lb, lb + dn, c.base)
 		k.face(ra, ra + dn, rb + dn, rb, c.base)

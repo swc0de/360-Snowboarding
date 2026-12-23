@@ -14,13 +14,15 @@ var _phase := Phase.READY
 var _phase_time := 0.0
 var _clock := 0.0
 var _run_time := 0.0
-var _hd := false
+var _low_res := false     ## True for the 320 x 240 picture, otherwise 720 lines.
 var _paused := false
 
 var _world := SubViewport.new()
 var _screen := TextureRect.new()
 var _screen_mat: ShaderMaterial
 var _hud := Hud.new()
+var _hud_view := SubViewport.new()
+var _hud_screen := TextureRect.new()
 var _camera := ChaseCamera.new()
 var _model := RiderModel.new()
 var _fx := SnowFx.new()
@@ -69,7 +71,16 @@ func _ready() -> void:
 	_screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_screen.stretch_mode = TextureRect.STRETCH_SCALE
 	add_child(_screen)
-	add_child(_hud)
+	_hud_view.transparent_bg = true
+	_hud_view.disable_3d = true
+	_hud_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_hud_view)
+	_hud_view.add_child(_hud)
+	_hud_screen.texture = _hud_view.get_texture()
+	_hud_screen.material = Materials.shader("hud")
+	_hud_screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hud_screen.stretch_mode = TextureRect.STRETCH_SCALE
+	add_child(_hud_screen)
 	_hud.rider = rider
 	_hud.controls = input.controls
 	add_child(_audio)
@@ -83,12 +94,12 @@ func _ready() -> void:
 
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
-	_hd = cfg.get_value("video", "hd", false)
+	_low_res = cfg.get_value("video", "low_res", false)
 	var args := OS.get_cmdline_user_args()
 	if "--demo" in args:
 		pilot = Pilot.new()
-	if "--hd" in args:
-		_hd = true
+	if "--240" in args:
+		_low_res = true
 	if cfg.get_value("video", "fullscreen", false) and not pilot:
 		get_window().mode = Window.MODE_FULLSCREEN
 	get_window().size_changed.connect(_layout)
@@ -96,26 +107,23 @@ func _ready() -> void:
 	_restart()
 
 
-## Retro mode is a true 320 x 240 picture; HD fills the window natively.
+## The world is drawn at 720 lines and scaled to the window. The low-resolution
+## option is a true 320 x 240. The HUD is always 240 lines.
 func _layout() -> void:
 	var win := Vector2(get_window().size)
-	var area := Rect2(Vector2.ZERO, win)
-	if _hd:
-		_world.size = Vector2i(win)
-		_world.msaa_3d = Viewport.MSAA_4X
-	else:
-		_world.size = Vector2i(320, 240)
-		_world.msaa_3d = Viewport.MSAA_DISABLED
-		var s := minf(win.x / 4.0, win.y / 3.0)
-		area.size = Vector2(4, 3) * s
-		area.position = ((win - area.size) * 0.5).floor()
-	_screen.position = area.position
-	_screen.size = area.size
-	_screen_mat.set_shader_parameter("dither", 0.0 if _hd else 1.0)
-	_screen_mat.set_shader_parameter("soft", 1.0 if _hd else 0.55)
-	_hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_hud.position = area.position
-	_hud.size = area.size
+	var aspect := 4.0 / 3.0 if _low_res else clampf(win.x / win.y, 4.0 / 3.0, 2.4)
+	var tall := minf(win.y, win.x / aspect)
+	var area := Rect2(Vector2.ZERO, Vector2(tall * aspect, tall).round())
+	area.position = ((win - area.size) * 0.5).floor()
+	var lines := 240 if _low_res else 720
+	_world.size = Vector2i(roundi(lines * aspect), lines)
+	_screen_mat.set_shader_parameter("dither", 1.0 if _low_res else 0.0)
+	_screen_mat.set_shader_parameter("soft", 0.55 if _low_res else 1.0)
+	_hud_view.size = Vector2i(roundi(240 * aspect), 240)
+	_hud.size = _hud_view.size
+	for r: TextureRect in [_screen, _hud_screen]:
+		r.position = area.position
+		r.size = area.size
 
 
 func _restart() -> void:
@@ -160,8 +168,8 @@ func _input(e: InputEvent) -> void:
 		_restart()
 	elif e.is_action_pressed("jump") and _phase == Phase.FINISH and _phase_time > 0.8:
 		_restart()
-	elif e.is_action_pressed("hd"):
-		_hd = not _hd
+	elif e.is_action_pressed("picture"):
+		_low_res = not _low_res
 		_layout()
 		_save_video()
 	elif e.is_action_pressed("fullscreen"):
@@ -191,7 +199,7 @@ func _set_paused(on: bool) -> void:
 func _save_video() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
-	cfg.set_value("video", "hd", _hd)
+	cfg.set_value("video", "low_res", _low_res)
 	cfg.set_value("video", "fullscreen", get_window().mode == Window.MODE_FULLSCREEN)
 	cfg.save(SETTINGS)
 

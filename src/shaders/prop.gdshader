@@ -21,6 +21,6 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = texture(tex, UV).rgb * COLOR.rgb * lit;
+	vec3 c = tex3(tex, UV).rgb * COLOR.rgb * lit;
 	ALBEDO = mix(c, fog_color, fogged);
 }
