@@ -76,13 +76,16 @@ tools/       build and capture scripts
 
 A 64-bit or early 128-bit console game shown at 720 lines. The picture is sharp; what is in it is not.
 
-- Every surface has a painted texture of 16 to 64 pixels a side (signs 128 x 32, the mountain strip 512 x 96).
-  No plain flat-colour surfaces: detail is painted on, not modelled.
+- Palette is overcast and muted: bright snow, near-black forest, brown stone, grey cloud. Colour belongs to riders and signs.
+- Every surface has a painted texture of 16 to 64 pixels a side (signs and tree stands 128 wide, mountains 512 x 96,
+  sky 256 x 128). Textures carry photo-like grain and painted-in shading.
+- Snow is streaked along the direction of travel, which is most of the sense of speed.
 - Textures use three-point filtering (`tex3`), so enlarged texels look soft and slightly diamond-shaped.
-- Trees are crossed cards with cut-out edges. Far mountains are a bitmap.
+- The treeline is rows of cards, each a painted stand of trees. Stone banks and log fences edge the piste. Both are solid.
+- Riders have natural proportions, a painted face and at most 1,000 triangles.
+- The shadow is the rider's own mesh, flattened onto the snow in one flat tone.
 - Light is per vertex. No antialiasing, no post effects.
-- The HUD is drawn at 240 lines and enlarged. Bitmap lettering with a colour ramp, bevel and outline;
-  gauges and boxes painted pixel by pixel. No thin lines, no flat translucent panels.
+- The HUD is drawn at 240 lines and enlarged softly: smoked-grey leaning strips, heavy leaning letters, yellow numbers.
 
 ## Stages
 

@@ -1,14 +1,16 @@
 class_name Hud
 extends Control
 ## In-run display. Lives in its own 240-line picture that is enlarged over the
-## game, so every letter and gauge is made of big, honest pixels.
+## game. Slanted smoked-grey strips carry the numbers; the route runs down the right.
 
 const RED := BitFont.FIRE
 const HOT := BitFont.GOLD
 const SUN := BitFont.GOLD
 const ICE := BitFont.FROST
 const PAPER := BitFont.SNOW
-const INK := Color(0.05, 0.05, 0.20)
+const INK := Color(0.03, 0.03, 0.05)
+const ORANGE := Color(0.94, 0.42, 0.08)
+const BONE := Color(0.90, 0.90, 0.86)
 
 var rider: RiderPhysics
 var controls: RiderControls
@@ -25,12 +27,11 @@ var pad := false
 var _call := ""
 var _call_ramp: Array[Color] = PAPER
 var _call_age := 99.0
-var _dial: ImageTexture
-var _bar: ImageTexture
 var _map: ImageTexture
 var _map_lo := Vector2.ZERO
 var _map_scale := 1.0
-var _boxes := {}
+var _strips := {}
+var _shown := 0.0          ## Damage as drawn; slides towards the real value.
 
 
 func _init() -> void:
@@ -54,6 +55,8 @@ func _process(dt: float) -> void:
 	_call_age += dt
 	card_age += dt
 	hint_age += dt
+	if rider:
+		_shown = lerpf(_shown, rider.damage, 1.0 - exp(-7.0 * dt))
 	queue_redraw()
 
 
@@ -65,90 +68,92 @@ static func clock(t: float) -> String:
 func _draw() -> void:
 	if rider == null:
 		return
-	if _dial == null:
-		_dial = _paint_dial()
-		_bar = _paint_bar()
+	if _map == null:
 		_paint_map()
 	var w := int(size.x)
 	_draw_time()
+	_draw_damage()
+	_draw_power()
 	_draw_speed(w)
 	_draw_map(w)
-	_draw_balance()
 	if hint_age < 9.0 and card == "":
 		_draw_hint(w)
 	_draw_call(w)
 	if countdown > 0 and card == "":
 		var n := str(countdown)
-		BitFont.draw(self, Vector2(w * 0.70, 116), n, BitFont.HUGE, SUN, 0.5)
+		BitFont.draw(self, Vector2(w * 0.70, 130), n, BitFont.HUGE, SUN, 0.5)
 	if card in ["paused", "finish"]:
 		_draw_card(w)
 	if show_telemetry:
 		_draw_telemetry(w)
 
 
+## Smoked-glass strip with one leaning end; the other melts into the picture.
+## Painted once per size.
+func _strip(r: Rect2, flip := false, solid := false) -> void:
+	var key := Vector4i(int(r.size.x), int(r.size.y), int(flip), int(solid))
+	if not _strips.has(key):
+		var img := Image.create(key.x, key.y, false, Image.FORMAT_RGBA8)
+		for y in key.y:
+			for x in key.x:
+				var along := float(key.x - 1 - x if flip else x)
+				var lean := y * 0.45 if not flip else (key.y - y) * 0.45
+				var a := clampf(key.x - lean - along, 0.0, 1.0)
+				if solid:
+					a *= clampf(along - (key.y - y if not flip else y) * 0.45, 0.0, 1.0)
+				else:
+					a *= smoothstep(-0.15, 0.55, along / key.x)
+				var v := lerpf(0.42, 0.16, float(y) / key.y) + (Textures._hash(x, y, 120) - 0.5) * 0.08
+				if y == 0:
+					v = 0.62
+				elif y == key.y - 1:
+					v = 0.06
+				img.set_pixel(x, y, Color(v, v, v * 1.03, a * (0.84 if solid else 0.66)))
+		_strips[key] = ImageTexture.create_from_image(img)
+	draw_texture(_strips[key], r.position.round())
+
+
 func _draw_time() -> void:
-	BitFont.draw(self, Vector2(12, 10), "TIME", BitFont.SMALL, SUN)
-	BitFont.draw(self, Vector2(12, 20), clock(time), BitFont.MED, PAPER)
+	_strip(Rect2(0, 17, 186, 14))
+	BitFont.draw(self, Vector2(26, 18), "TIME", BitFont.MED, PAPER)
+	BitFont.draw(self, Vector2(176, 18), clock(time), BitFont.MED, SUN, 1.0)
 	if best > 0.0:
-		BitFont.draw(self, Vector2(12, 40), "BEST " + clock(best), BitFont.SMALL, ICE)
+		BitFont.draw(self, Vector2(28, 54), "BEST  " + clock(best), BitFont.SMALL, PAPER)
 
 
-# --- Speedometer ------------------------------------------------------------
-
-const DIAL_R := 31
-
-## Round gauge face: steel rim, navy glass, coloured arc and ticks.
-func _paint_dial() -> ImageTexture:
-	var n := DIAL_R * 2 + 3
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	for y in n:
-		for x in n:
-			var v := Vector2(x - DIAL_R - 1, y - DIAL_R - 1)
-			var r := v.length()
-			if r > DIAL_R + 0.5:
-				continue
-			var c := INK
-			if r > DIAL_R - 0.8:
-				c = INK
-			elif r > DIAL_R - 4.0:
-				var shine := clampf(-(v.normalized().dot(Vector2(0.55, 0.83))) * 0.5 + 0.5, 0.0, 1.0)
-				c = Color(0.28, 0.32, 0.48).lerp(Color(0.95, 0.97, 1.0), shine)
-			elif r > DIAL_R - 5.0:
-				c = Color(0.02, 0.02, 0.10)
-			else:
-				c = Color(0.07, 0.10, 0.34).lerp(Color(0.13, 0.24, 0.62), clampf(0.5 - v.y / 50.0, 0.0, 1.0))
-				var t := _dial_t(v)
-				if t >= 0.0 and t <= 1.0:
-					if r > DIAL_R - 9.0:
-						c = BitFont.FROST[1].lerp(BitFont.GOLD[1], minf(t * 1.8, 1.0)).lerp(Color(0.95, 0.12, 0.10), clampf(t * 3.0 - 1.9, 0.0, 1.0))
-						if fposmod(t * 8.0 + 0.06, 1.0) < 0.12:
-							c = Color.WHITE
-			img.set_pixel(x, y, c)
-	return ImageTexture.create_from_image(img)
+## Leaning cells that turn from bone to orange, left to right.
+func _draw_damage() -> void:
+	_strip(Rect2(0, 35, 206, 14))
+	var hurt := rider.wobble > 0.25 or rider.state == RiderPhysics.State.CRASH
+	BitFont.draw(self, Vector2(26, 36), "DAMAGE", BitFont.MED, RED if hurt and fmod(card_age, 0.24) < 0.12 else PAPER)
+	const CELLS := 12
+	for i in CELLS:
+		var fill := clampf(_shown * CELLS - i, 0.0, 1.0)
+		var c := Color(0.50, 0.74, 0.90).lerp(Color(0.95, 0.30, 0.05), fill)
+		for y in 9:
+			var x := 112.0 + i * 7 + (8 - y) * 0.45
+			draw_rect(Rect2(roundf(x), 38 + y, 5, 1), c.lightened(0.25) if y < 2 else c.darkened(0.06 * y))
+			draw_rect(Rect2(roundf(x) + 5, 38 + y, 1, 1), Color(INK, 0.7))
 
 
-## 0 to 1 round the scale, starting lower left.
-static func _dial_t(v: Vector2) -> float:
-	return fposmod(rad_to_deg(v.angle()) - 135.0, 360.0) / 270.0
+## Only on screen while a jump is being charged.
+func _draw_power() -> void:
+	if rider.charge <= 0.01:
+		return
+	_strip(Rect2(0, 208, 152, 14))
+	BitFont.draw(self, Vector2(26, 209), "POP", BitFont.MED, PAPER)
+	var full := rider.charge >= 1.0 and fmod(card_age, 0.2) < 0.1
+	var n := int(70 * clampf(rider.charge, 0.0, 1.0))
+	for y in 6:
+		var x := 72.0 + roundf((5 - y) * 0.45)
+		draw_rect(Rect2(x, 212 + y, 70, 1), Color(INK, 0.7))
+		draw_rect(Rect2(x, 212 + y, n, 1), Color.WHITE if full else Color(0.98, 0.80, 0.20).lerp(ORANGE, y / 6.0))
 
 
 func _draw_speed(w: int) -> void:
-	var kmh := rider.speed * 3.6
-	var c := Vector2(w - 46, 196)
-	draw_texture(_dial, c - Vector2.ONE * (DIAL_R + 1))
-	var a := deg_to_rad(135.0 + 270.0 * clampf(kmh / 160.0, 0.0, 1.0))
-	var d := Vector2(cos(a), sin(a))
-	# Needle stamped as pixels, not a smooth line.
-	for i in range(2, DIAL_R - 6):
-		var p := (c + d * i).round()
-		draw_rect(Rect2(p, Vector2(2, 2)), INK)
-	for i in range(2, DIAL_R - 7):
-		var p := (c + d * i).round()
-		draw_rect(Rect2(p, Vector2(1, 1)), Color(1.0, 0.30, 0.12))
-	draw_rect(Rect2(c - Vector2(2, 2), Vector2(5, 5)), Color(0.85, 0.88, 0.98))
-	draw_rect(Rect2(c - Vector2(1, 1), Vector2(3, 3)), Color(0.45, 0.50, 0.70))
-	BitFont.draw(self, c + Vector2(17, 8), "%d" % roundi(kmh), BitFont.LARGE, PAPER, 1.0)
-	BitFont.draw(self, c + Vector2(0, 30), "KM/H", BitFont.SMALL, SUN, 0.5)
+	_strip(Rect2(w - 150, 206, 150, 18), true)
+	BitFont.draw(self, Vector2(w - 66, 203), "%d" % roundi(rider.speed * 3.6), BitFont.LARGE, SUN, 1.0)
+	BitFont.draw(self, Vector2(w - 60, 211), "KM/H", BitFont.MED, PAPER)
 
 
 # --- Course map -------------------------------------------------------------
@@ -163,63 +168,33 @@ func _paint_map() -> void:
 		hi = hi.max(p)
 	_map_scale = 104.0 / (hi.y - lo.y)
 	_map_lo = lo
-	var img := Image.create(int((hi.x - lo.x) * _map_scale) + 8, 112, false, Image.FORMAT_RGBA8)
-	for size_px: int in [5, 3, 1]:
-		var c: Color = {5: INK, 3: Color(0.62, 0.74, 0.96), 1: Color.WHITE}[size_px]
+	var img := Image.create(int((hi.x - lo.x) * _map_scale) + 10, 112, false, Image.FORMAT_RGBA8)
+	for size_px: int in [6, 4, 2]:
+		var c: Color = {6: INK, 4: Color(0.62, 0.64, 0.66), 2: BONE}[size_px]
 		for p in def.line:
-			var q := Vector2i(((p - lo) * _map_scale).round()) + Vector2i.ONE * (4 - size_px / 2)
+			var q := Vector2i(((p - lo) * _map_scale).round()) + Vector2i.ONE * (4 - size_px / 2 + (1 if size_px < 6 else 0) - 1)
 			img.fill_rect(Rect2i(q, Vector2i.ONE * size_px), c)
-	for s: float in [def.start_s, def.finish_s]:
-		var q := Vector2i(((def.to_world_xz(s, 0) - lo) * _map_scale).round()) + Vector2i(1, 3)
-		img.fill_rect(Rect2i(q, Vector2i(7, 2)), Color(1.0, 0.30, 0.12))
+	# Chequered finish.
+	var end := Vector2i(((def.to_world_xz(def.finish_s, 0) - lo) * _map_scale).round())
+	for y in 4:
+		for x in 10:
+			img.set_pixel(clampi(end.x - 1 + x, 0, img.get_width() - 1), end.y + y + 2, INK if (x / 2 + y / 2) % 2 else Color.WHITE)
 	img.flip_y()  # downhill is -Z: put the start at the top
 	_map = ImageTexture.create_from_image(img)
 
 
 func _draw_map(w: int) -> void:
-	var at := Vector2(w - 14 - _map.get_width(), 14)
+	var at := Vector2(w - 26 - _map.get_width(), 66)
 	draw_texture(_map, at)
 	var p := (Vector2(rider.pos.x, rider.pos.z) - _map_lo) * _map_scale
-	var dot := (at + Vector2(p.x + 4, _map.get_height() - p.y - 5)).round()
-	draw_rect(Rect2(dot - Vector2(3, 3), Vector2(7, 7)), INK)
-	draw_rect(Rect2(dot - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.45, 0.05) if fmod(time, 0.5) < 0.35 else Color(1.0, 0.95, 0.4))
-
-
-# --- Balance meter ----------------------------------------------------------
-
-func _paint_bar() -> ImageTexture:
-	var img := Image.create(82, 13, false, Image.FORMAT_RGBA8)
-	img.fill_rect(Rect2i(1, 0, 80, 13), INK)
-	img.fill_rect(Rect2i(0, 1, 82, 11), INK)
-	img.fill_rect(Rect2i(1, 1, 80, 11), Color(0.60, 0.66, 0.84))
-	img.fill_rect(Rect2i(1, 1, 80, 1), Color(0.96, 0.98, 1.0))
-	img.fill_rect(Rect2i(1, 11, 80, 1), Color(0.28, 0.32, 0.50))
-	img.fill_rect(Rect2i(3, 3, 76, 7), Color(0.03, 0.03, 0.14))
-	return ImageTexture.create_from_image(img)
-
-
-func _meter(at: Vector2, v: float, ramp: Array[Color]) -> void:
-	draw_texture(_bar, at)
-	var n := int(76.0 * clampf(v, 0.0, 1.0))
-	if n <= 0:
-		return
-	for y in 7:
-		var t := y / 6.0
-		var c := ramp[0].lerp(ramp[1], t * 2.0) if t < 0.5 else ramp[1].lerp(ramp[2], t * 2.0 - 1.0)
-		draw_rect(Rect2(at + Vector2(3, 3 + y), Vector2(n, 1)), c)
-	for x in range(7, n, 8):
-		draw_rect(Rect2(at + Vector2(3 + x, 3), Vector2(1, 7)), Color(INK, 0.55))
-
-
-func _draw_balance() -> void:
-	var v := clampf(1.0 - rider.wobble / 1.25, 0.0, 1.0)
-	if rider.state == RiderPhysics.State.CRASH:
-		v = 0.0
-	if rider.charge > 0.01:
-		BitFont.draw(self, Vector2(12, 178), "JUMP", BitFont.SMALL, SUN)
-		_meter(Vector2(11, 188), rider.charge, SUN if rider.charge < 1.0 or fmod(card_age, 0.2) < 0.1 else RED)
-	BitFont.draw(self, Vector2(12, 206), "BALANCE", BitFont.SMALL, PAPER)
-	_meter(Vector2(11, 216), v, ICE if v > 0.66 else (SUN if v > 0.33 else RED))
+	var tip := (at + Vector2(p.x + 3, _map.get_height() - p.y - 5)).round()
+	# Arrow tag pointing at the rider's place on the line.
+	for i in range(-1, 9):
+		var half := mini(i + 1, 5)
+		draw_rect(Rect2(tip.x - 3 - i, tip.y - half, 1, half * 2 + 1), INK)
+	for i in 8:
+		var half := mini(i, 4)
+		draw_rect(Rect2(tip.x - 3 - i, tip.y - half, 1, half * 2 + 1), ORANGE.lightened(0.15 if i < 4 else 0.0))
 
 
 # --- Callouts and boxes -----------------------------------------------------
@@ -228,7 +203,7 @@ func _draw_balance() -> void:
 func _draw_call(w: int) -> void:
 	if _call_age > 1.45:
 		return
-	var y := 160.0 if hint_age < 9.0 else 46.0
+	var y := 66.0
 	var x := w * 0.5 - BitFont.width(_call, BitFont.LARGE) * 0.5
 	for i in _call.length():
 		var ch := _call[i]
@@ -247,59 +222,36 @@ func _draw_call(w: int) -> void:
 		x += BitFont._cell(ch, BitFont.LARGE)
 
 
-## Bevelled blue box with a dithered fade, painted once per size.
-func _box(r: Rect2) -> void:
-	var key := Vector2i(r.size)
-	if not _boxes.has(key):
-		var img := Image.create(key.x, key.y, false, Image.FORMAT_RGBA8)
-		for y in key.y:
-			for x in key.x:
-				var e := mini(mini(x, key.x - 1 - x), mini(y, key.y - 1 - y))
-				if (x == 0 or x == key.x - 1) and (y == 0 or y == key.y - 1):
-					continue
-				var top_left := x + y < key.x - 1 - x + key.y - 1 - y
-				var c := INK
-				if e == 1:
-					c = Color(0.80, 0.88, 1.0) if top_left else Color(0.30, 0.36, 0.62)
-				elif e == 2:
-					c = Color(0.52, 0.62, 0.90) if top_left else Color(0.20, 0.24, 0.48)
-				elif e > 2:
-					# Eight bands of blue, broken up with a checkerboard.
-					var band := floorf(float(y) / key.y * 8.0 + (0.5 if (x + y) % 2 else 0.0)) / 8.0
-					c = Color(Color(0.13, 0.24, 0.66).lerp(Color(0.04, 0.05, 0.28), band), 0.86)
-				img.set_pixel(x, y, c)
-		_boxes[key] = ImageTexture.create_from_image(img)
-	draw_texture(_boxes[key], r.position.round())
-
-
 func _draw_hint(w: int) -> void:
 	var rows: Array[Array]
 	if pad:
-		rows = [["STICK", "CARVE. PUSH FULLY TO DIG"], ["RT / LT", "TUCK / BRAKE"], ["A", "HOLD, RELEASE TO JUMP"], ["UP / DOWN", "PITCH IN THE AIR"], ["X + STICK", "SPIN IN THE AIR"], ["VIEW", "RESTART"]]
+		rows = [["STICK", "CARVE, FULL TO DIG IN"], ["RT / LT", "TUCK / BRAKE"], ["A", "HOLD, LET GO: JUMP"], ["UP / DOWN", "TILT IN THE AIR"], ["X + STICK", "SPIN IN THE AIR"], ["VIEW", "RESTART"]]
 	else:
-		rows = [["A / D", "CARVE"], ["+ SHIFT", "DIG IN. IN THE AIR, SPIN"], ["W", "TUCK. IN THE AIR, NOSE DOWN"], ["S", "BRAKE. IN THE AIR, NOSE UP"], ["SPACE", "HOLD, RELEASE TO JUMP"], ["R", "RESTART"]]
+		rows = [["A / D", "CARVE"], ["+ SHIFT", "DIG IN, SPIN IN AIR"], ["W", "TUCK, NOSE DOWN"], ["S", "BRAKE, NOSE UP"], ["SPACE", "HOLD, LET GO: JUMP"], ["R", "RESTART"]]
+	# Down the left side, clear of the rider.
 	var slide := 0.0
 	if hint_age > 8.6:
 		slide = ease((hint_age - 8.6) / 0.4, 2.5) * w
-	var x := w * 0.5 - 129 - slide
-	_box(Rect2(x, 36, 258, 74))
 	for i in rows.size():
-		BitFont.draw(self, Vector2(x + 72, 43 + i * 11), rows[i][0], BitFont.SMALL, SUN, 1.0)
-		BitFont.draw(self, Vector2(x + 78, 43 + i * 11), rows[i][1], BitFont.SMALL, PAPER)
+		var y := 128 + i * 12
+		_strip(Rect2(-slide, y, 212 - i * 4, 11))
+		BitFont.draw(self, Vector2(66 - slide, y + 1), rows[i][0], BitFont.SMALL, SUN, 1.0)
+		BitFont.draw(self, Vector2(72 - slide, y + 1), rows[i][1], BitFont.SMALL, PAPER)
 
 
 func _draw_card(w: int) -> void:
 	var cx := w * 0.5 + roundf((1.0 - ease(minf(card_age / 0.22, 1.0), 0.35)) * -w)
-	_box(Rect2(cx - 120, 78, 240, 84))
+	_strip(Rect2(cx - 130, 82, 270, 28), false, true)
+	_strip(Rect2(cx - 146, 113, 270, 46), false, true)
 	if card == "paused":
-		BitFont.draw(self, Vector2(cx, 90), "PAUSED", BitFont.LARGE, SUN, 0.5)
-		BitFont.draw(self, Vector2(cx, 120), "START: RIDE ON   VIEW: RESTART" if pad else "ESC: RIDE ON   R: RESTART", BitFont.SMALL, PAPER, 0.5)
-		BitFont.draw(self, Vector2(cx, 133), "F2: PICTURE   F11: FULLSCREEN", BitFont.SMALL, ICE, 0.5)
+		BitFont.draw(self, Vector2(cx, 86), "PAUSED", BitFont.LARGE, SUN, 0.5)
+		BitFont.draw(self, Vector2(cx, 118), "START: RIDE ON   VIEW: RESTART" if pad else "ESC: RIDE ON   R: RESTART", BitFont.SMALL, PAPER, 0.5)
+		BitFont.draw(self, Vector2(cx, 132), "F2: PICTURE   F11: FULLSCREEN", BitFont.SMALL, ICE, 0.5)
 		BitFont.draw(self, Vector2(cx, 146), "F10: QUIT", BitFont.SMALL, ICE, 0.5)
 	else:
-		BitFont.draw(self, Vector2(cx, 90), clock(time), BitFont.LARGE, PAPER, 0.5)
+		BitFont.draw(self, Vector2(cx, 86), clock(time), BitFont.LARGE, PAPER, 0.5)
 		if not new_best or fmod(card_age, 0.6) < 0.42:
-			BitFont.draw(self, Vector2(cx, 121), "NEW BEST TIME!" if new_best else "BEST " + clock(best), BitFont.SMALL, SUN, 0.5)
+			BitFont.draw(self, Vector2(cx, 120), "NEW BEST TIME!" if new_best else "BEST " + clock(best), BitFont.SMALL, SUN, 0.5)
 		BitFont.draw(self, Vector2(cx, 142), "A: RIDE AGAIN" if pad else "SPACE: RIDE AGAIN", BitFont.SMALL, ICE, 0.5)
 
 
@@ -319,6 +271,6 @@ func _draw_telemetry(w: int) -> void:
 		"HIT %d" % roundi(r.land_impact),
 		"SEVERITY %.2f" % r.land_severity,
 	]
-	_box(Rect2(8, 50, 104, 112))
+	draw_rect(Rect2(8, 66, 104, 106), Color(0.12, 0.12, 0.13, 0.7))
 	for i in rows.size():
-		BitFont.draw(self, Vector2(14, 55 + i * 10), rows[i], BitFont.SMALL, PAPER)
+		BitFont.draw(self, Vector2(14, 70 + i * 10), rows[i], BitFont.SMALL, PAPER)

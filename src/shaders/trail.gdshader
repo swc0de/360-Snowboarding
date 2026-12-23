@@ -19,7 +19,7 @@ void fragment() {
 	float x = abs(UV.x * 2.0 - 1.0);
 	float groove = 1.0 - smoothstep(0.55, 0.85, x);
 	float lip = smoothstep(0.6, 0.8, x) * (1.0 - smoothstep(0.85, 1.0, x));
-	vec3 c = mix(shade_color * vec3(0.80, 0.86, 0.96), vec3(1.0, 0.98, 0.95), lip);
+	vec3 c = mix(shade_color * vec3(0.96, 0.98, 1.0), vec3(1.0, 0.98, 0.95), lip);
 	ALBEDO = mix(c, fog_color, fogged);
-	ALPHA = (groove * 0.62 + lip * 0.38) * depth_a * (1.0 - fogged);
+	ALPHA = (groove * 0.46 + lip * 0.38) * depth_a * (1.0 - fogged);
 }

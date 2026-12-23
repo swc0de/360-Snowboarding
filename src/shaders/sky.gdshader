@@ -4,6 +4,8 @@ render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, fog_dis
 
 // Painted dome. COLOR carries the gradient, UV the brush texture.
 uniform sampler2D clouds : filter_linear, repeat_enable;
+uniform sampler2D strip : filter_linear, repeat_enable;
+uniform float overcast = 0.0;
 uniform vec3 cloud_light = vec3(1.0, 0.9, 0.8);
 
 varying vec3 dir;
@@ -31,5 +33,11 @@ void fragment() {
 	vec3 warm = vec3(1.0, 0.82, 0.55);
 	c += warm * (pow(toward, 9.0) * 0.20 + pow(toward, 90.0) * 0.38) * COLOR.a;
 	c = mix(c, vec3(1.0, 0.98, 0.90), smoothstep(0.9965, 0.9985, toward) * COLOR.a);
+	if (overcast > 0.0) {
+		vec2 at = vec2(atan(d.x, -d.z) * 0.31831 + fx_time * 0.0008, 1.0 - clamp(asin(clamp(d.y, 0.0, 1.0)) / 0.95, 0.004, 0.99));
+		vec3 cloud = textureLod(strip, at, 0.0).rgb;
+		cloud = mix(COLOR.rgb, cloud, smoothstep(-0.01, 0.10, d.y));
+		c = mix(c, cloud, overcast);
+	}
 	ALBEDO = c;
 }

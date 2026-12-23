@@ -15,6 +15,12 @@ var ramps: Array[Ramp] = []
 var start_s := 14.0
 var finish_s := 1000.0
 var look: Dictionary = {}
+var banks: Array[Vector4] = []   ## Stone banks: (from s, to s, side, height).
+var fences: Array[Vector3] = []  ## Log fences: (from s, to s, side).
+
+const BANK_OUT := 4.0    ## Metres from the piste edge to the foot of a bank.
+const BANK_DEEP := 2.2
+const FENCE_OUT := 2.4
 
 # Baked centreline.
 var line: PackedVector2Array
@@ -36,6 +42,29 @@ func snow(_s: float, _u: float) -> Vector2:
 
 ## 0 to 1 chance of a tree at a course position. Override.
 func tree_density(_s: float, _u: float) -> float:
+	return 0.0
+
+
+## How far up a stone bank a point is: 0 below or beside it, 1 on top.
+func _bank(s: float, u: float) -> Vector2:
+	for b in banks:
+		if s > b.x and s < b.y and u * b.z > 0.0:
+			var d := absf(u) - key_at(width_keys, s) - BANK_OUT
+			var fade := smoothstep(b.x, b.x + 14.0, s) * (1.0 - smoothstep(b.y - 14.0, b.y, s))
+			return Vector2(smoothstep(0.0, BANK_DEEP, d) * b.w * fade, fade * (1.0 - smoothstep(0.9, 2.4, absf(d - BANK_DEEP * 0.5))))
+	return Vector2.ZERO
+
+
+## 0 to 1 bare stone at a course position.
+func rock(s: float, u: float) -> float:
+	return _bank(s, u).y
+
+
+## Lateral position of a fence beside this point, or 0 if there is none.
+func fence_at(s: float, side: float) -> float:
+	for f in fences:
+		if s > f.x and s < f.y and side * f.z > 0.0:
+			return (key_at(width_keys, s) + FENCE_OUT) * f.z
 	return 0.0
 
 
@@ -152,4 +181,4 @@ func surface(s: float, u: float) -> float:
 	if d > 0.0:
 		var side := 0.8 + 0.35 * sin(s * 0.013 + signf(u) * 1.9)
 		h += side * (0.011 * d * d if d < 22.0 else 0.484 * d - 5.324)
-	return h + shape(s, u)
+	return h + shape(s, u) + _bank(s, u).x

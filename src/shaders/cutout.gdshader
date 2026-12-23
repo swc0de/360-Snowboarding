@@ -12,7 +12,7 @@ varying float dist;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// Lit as a whole, brighter at the top, so crossed cards never show their edges.
-	lit = shade_color * 0.95 + sun_color * mix(0.30, 0.85, 1.0 - UV.y);
+	lit = shade_color * 0.95 + sun_color * mix(0.35, 0.95, 1.0 - UV.y);
 	dist = distance(CAMERA_POSITION_WORLD, w);
 	fogged = fog_amount(dist);
 }

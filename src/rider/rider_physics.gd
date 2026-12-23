@@ -47,6 +47,7 @@ var land_yaw := 0.0          ## Last landing: degrees off the direction of trave
 var land_impact := 0.0       ## Last landing: speed into the snow, m/s.
 var ground := GroundSample.new()
 var progress := Vector2.ZERO ## (s, u) course position.
+var damage := 0.0            ## 0 to 1. Falls and rough landings add up; clean riding heals.
 
 var _probe := GroundSample.new()
 var _index := 0
@@ -104,8 +105,11 @@ func step(c: RiderControls, dt: float) -> void:
 		State.CRASH:
 			_tumble(dt)
 	_collide()
-	speed = vel.length()
+	var was := progress
 	_update_progress()
+	_fence(was)
+	speed = vel.length()
+	damage = maxf(damage - dt * 0.012, 0.0)
 
 
 # --- On the snow ------------------------------------------------------------
@@ -381,6 +385,7 @@ func _land() -> void:
 		var bad := inverse_lerp(tune.clean, 1.0, minf(severity, 1.0))
 		vel *= lerpf(0.93, 0.70, bad)
 		wobble = lerpf(0.45, 1.25, bad)
+		damage = minf(damage + lerpf(0.05, 0.16, bad), 1.0)
 		landed.emit(Landing.SKETCHY, impact)
 	spray = clampf(impact / 9.0, 0.2, 1.0)
 
@@ -395,6 +400,7 @@ func _crash(impact: float) -> void:
 	edge = 0.0
 	braking = 0.0
 	_was_charging = false
+	damage = minf(damage + 0.24, 1.0)
 	vel *= 0.8
 	vel.y += minf(impact * 0.15, 2.5)
 	crashed.emit(impact)
@@ -449,6 +455,32 @@ func _collide() -> void:
 	_hit_wall(away)
 
 
+## Log fences are a line in course space. Stop the rider crossing it, from
+## either side, unless they are above it.
+func _fence(was: Vector2) -> void:
+	var side := signf(progress.y)
+	var line := absf(field.course.fence_at(progress.x, side))
+	if line == 0.0 or was.y * side < 0.0:
+		return
+	var old := absf(was.y)
+	var now := absf(progress.y)
+	var outside := old > line
+	if (now > line - BODY_RADIUS) if not outside else (now < line + BODY_RADIUS):
+		if pos.y - field.height(pos.x, pos.z) > 1.25:
+			return
+		var t := field.course.tangent_at(progress.x)
+		var away := Vector3(-t.y, 0, t.x) * side * (1.0 if outside else -1.0)
+		var xz := field.course.to_world_xz(progress.x, (line + (BODY_RADIUS if outside else -BODY_RADIUS)) * side)
+		pos.x = xz.x
+		pos.z = xz.y
+		if state != State.AIR:
+			field.sample(pos.x, pos.z, _probe)
+			pos.y = _probe.height
+		_update_progress()
+		if vel.dot(away) < -0.6:
+			_hit_wall(away)
+
+
 func _hit_wall(away: Vector3) -> void:
 	var into := -vel.dot(away)
 	if into <= 0.0:
@@ -461,6 +493,7 @@ func _hit_wall(away: Vector3) -> void:
 		_crash(into)
 	else:
 		wobble = maxf(wobble, 0.5)
+		damage = minf(damage + into * 0.008, 1.0)
 		bumped.emit(into)
 
 

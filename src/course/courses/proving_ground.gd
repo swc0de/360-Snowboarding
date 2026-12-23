@@ -31,18 +31,25 @@ func _init() -> void:
 	]
 	start_s = 24.0
 	finish_s = 1262.0
+	banks = [Vector4(84, 236, 1, 3.4), Vector4(372, 548, -1, 3.8), Vector4(596, 806, 1, 3.4),
+		Vector4(846, 1024, -1, 3.6), Vector4(1064, 1236, 1, 3.4)]
+	fences = [Vector3(44, 340, -1), Vector3(388, 548, 1), Vector3(596, 840, -1),
+		Vector3(850, 1040, 1), Vector3(1060, 1250, -1)]
+	# Overcast afternoon: flat bright snow, black forest, cold grey distance.
 	look = {
-		sun_dir = Vector3(-0.62, 0.36, -0.70),
-		sun_color = Color(0.80, 0.59, 0.34),
-		shade_color = Color(0.34, 0.46, 0.76),
-		fog_color = Color(0.93, 0.80, 0.74),
-		sky_low = Color(0.99, 0.82, 0.66),
-		sky_mid = Color(0.56, 0.68, 0.88),
-		sky_high = Color(0.21, 0.36, 0.68),
-		ridge_far = Color(0.62, 0.60, 0.78),
-		ridge_near = Color(0.34, 0.41, 0.66),
-		fog_near = 90.0,
-		fog_far = 430.0,
+		sun_dir = Vector3(-0.55, 0.72, 0.30),
+		sun_color = Color(0.42, 0.40, 0.36),
+		shade_color = Color(0.62, 0.66, 0.72),
+		fog_color = Color(0.63, 0.68, 0.70),
+		sky_low = Color(0.80, 0.80, 0.77),
+		sky_mid = Color(0.58, 0.60, 0.62),
+		sky_high = Color(0.66, 0.67, 0.68),
+		ridge_far = Color(0.52, 0.58, 0.62),
+		ridge_near = Color(0.27, 0.33, 0.37),
+		ridge_light = Color(0.86, 0.87, 0.86),
+		overcast = 1.0,
+		fog_near = 130.0,
+		fog_far = 520.0,
 	}
 
 

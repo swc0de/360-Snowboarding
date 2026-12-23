@@ -11,6 +11,7 @@ var _dist := 5.0
 var _height := 2.0
 var _target := Vector3.ZERO
 var _roll := 0.0
+var _rise := 0.0     ## Height above the snow, smoothed: keeps the landing shadow in view.
 var _shake := 0.0
 var _dip := 0.0
 var _dip_v := 0.0
@@ -32,6 +33,7 @@ func snap(p: RiderPhysics, at: Vector3) -> void:
 	_dip = 0.0
 	_dip_v = 0.0
 	_roll = 0.0
+	_rise = 0.0
 	follow(p, at, 1.0)
 
 
@@ -52,11 +54,13 @@ func follow(p: RiderPhysics, at: Vector3, dt: float) -> void:
 	_pitch = lerpf(_pitch, _slope_pitch(p), _k(2.6, dt))
 
 	var air := 1.0 if p.state == RiderPhysics.State.AIR else 0.0
-	_dist = lerpf(_dist, lerpf(4.1, 5.3, pace) + 0.9 * air, _k(2.5, dt))
-	_height = lerpf(_height, lerpf(1.8, 2.3, pace) + 0.45 * air - 0.25 * p.low, _k(3.0, dt))
+	var up := clampf(at.y - field.height(at.x, at.z), 0.0, 7.0) if field else 0.0
+	_rise = lerpf(_rise, up * air, _k(4.0, dt))
+	_dist = lerpf(_dist, lerpf(3.0, 3.7, pace) + 0.5 * air + 0.42 * _rise, _k(2.5, dt))
+	_height = lerpf(_height, lerpf(1.35, 1.5, pace) + 0.3 * air + 0.40 * _rise - 0.25 * p.low, _k(3.0, dt))
 	_target = at + (_target - at) * (1.0 - _k(16.0, dt))
-	fov = lerpf(fov, lerpf(58.0, 84.0, pace * pace * 0.4 + pace * 0.6) + 2.0 * p.low * pace, _k(3.0, dt))
-	_roll = lerpf(_roll, -p.edge * 0.075 * pace, _k(4.0, dt))
+	fov = lerpf(fov, lerpf(56.0, 80.0, pace * pace * 0.4 + pace * 0.6) + 2.0 * p.low * pace, _k(3.0, dt))
+	_roll = lerpf(_roll, -p.edge * 0.15 * pace, _k(4.0, dt))
 
 	# A sprung dip on landing, plus a short rattle.
 	_dip_v += (-_dip * 130.0 - _dip_v * 15.0) * minf(dt, 0.03)
@@ -69,7 +73,7 @@ func follow(p: RiderPhysics, at: Vector3, dt: float) -> void:
 	var eye := _target + back * _dist * cos(_pitch) + Vector3.UP * (_height + _dist * sin(_pitch) * 0.85 + _dip)
 	if field:
 		eye.y = maxf(eye.y, field.height(eye.x, eye.z) + 0.75)
-	var aim := _target + Vector3.UP * (0.95 + _dip * 0.5) - back * 2.5 * cos(_pitch) + Vector3.DOWN * 2.5 * sin(_pitch)
+	var aim := _target + Vector3.UP * (0.95 + _dip * 0.5 - 0.42 * _rise) - back * 2.5 * cos(_pitch) + Vector3.DOWN * 2.5 * sin(_pitch)
 	look_at_from_position(eye, aim, Vector3.UP)
 	rotate_object_local(Vector3.BACK, _roll + jitter.x * 0.2)
 	global_position += global_basis * jitter

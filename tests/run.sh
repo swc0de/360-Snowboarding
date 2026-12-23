@@ -5,14 +5,14 @@ cd "$(dirname "$0")/.." || exit 1
 "$G" --headless --path . --import >/dev/null 2>&1
 O=$(mktemp -d)
 go() { name=$1; shift; ("$G" --headless --path . "$@" >"$O/$name" 2>&1; echo $? >"$O/$name.code") & }
-for s in speeds carving jumping landing slope; do go "$s" --script res://tests/measure.gd -- $s; done
+for s in speeds carving jumping landing slope solid; do go "$s" --script res://tests/measure.gd -- $s; done
 go play --fixed-fps 60 res://tests/play.tscn
 go novice --script res://tests/novice.gd
 go soak0 --script res://tests/soak.gd -- 0
 go soak5 --script res://tests/soak.gd -- 5
 wait
 bad=0
-for s in speeds carving jumping landing slope play novice soak0 soak5; do
+for s in speeds carving jumping landing slope solid play novice soak0 soak5; do
 	echo "== $s"
 	grep -vE '^(Godot Engine|WARNING|ERROR: .*still in use|   at:|$)' "$O/$s"
 	[ "$(cat "$O/$s.code")" = 0 ] || bad=1

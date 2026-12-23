@@ -24,8 +24,10 @@ func setup(terrain: TerrainField) -> void:
 	for r in course.ramps:
 		_make_ramp(r)
 	_make_trees(trees)
+	_make_forest()
 	_make_markers()
-	_make_gate(course.start_s + 6.0, Color(0.10, 0.62, 0.60), Color(1.0, 0.48, 0.10), "START")
+	_make_fences()
+	_make_gate(course.start_s + 6.0, Color(0.15, 0.16, 0.20), Color(0.88, 0.38, 0.08), "START")
 	_make_gate(course.finish_s, Color(0.95, 0.20, 0.28), Color(1.0, 0.85, 0.15), "FINISH")
 	_make_boards()
 	_make_rocks()
@@ -115,6 +117,7 @@ func _make_terrain() -> void:
 	mat.set_shader_parameter("packed_tex", Textures.get_tex("packed"))
 	mat.set_shader_parameter("powder_tex", Textures.get_tex("powder"))
 	mat.set_shader_parameter("ice_tex", Textures.get_tex("ice"))
+	mat.set_shader_parameter("rock_tex", Textures.get_tex("cliff"))
 	for cj in range(1, field.nz - 2, CHUNK):
 		for ci in range(1, field.nx - 2, CHUNK):
 			var mesh := _chunk(ci, cj)
@@ -167,7 +170,7 @@ func _chunk(ci: int, cj: int) -> ArrayMesh:
 			# Hollows gather blue, crests catch light.
 			var bend := field.heights[k] * 4.0 - field.heights[k - 1] - field.heights[k + 1] - field.heights[k - nx] - field.heights[k + nx]
 			var ao := clampf(1.0 + bend * 0.14, 0.80, 1.06)
-			col[q] = Color(ao, lerpf(ao, 1.0, 0.25), lerpf(ao, 1.0, 0.5), _sun_seen[k])
+			col[q] = Color(clampf((ao - 0.80) / 0.20, 0.0, 1.0), course.rock(field.course_s[k], field.course_u[k]), 0.0, _sun_seen[k])
 			uv[q] = Vector2(field.course_u[k], field.course_s[k])
 			uv2[q] = Vector2(field.ice[k], field.powder[k])
 			q += 1
@@ -232,7 +235,7 @@ func _scatter_trees() -> Array[Transform3D]:
 			while u < course.band - 5.0:
 				var ju := (u + _rng.randf_range(-2.4, 2.4)) * side
 				var js := s + _rng.randf_range(-3.0, 3.0)
-				if _rng.randf() < course.tree_density(js, ju) * 0.62:
+				if _rng.randf() < course.tree_density(js, ju) * 0.55:
 					var xz := course.to_world_xz(maxf(js, 0.0), ju)
 					# On the inside of bends the band folds over; keep the piste clear.
 					var here := course.to_course(xz, course.nearest_index_global(xz))
@@ -308,6 +311,9 @@ func _make_markers() -> void:
 		while s < course.finish_s:
 			var u := (CourseDef.key_at(course.width_keys, s) + 1.0) * (1.0 if side == 1 else -1.0)
 			var xz := course.to_world_xz(s, u)
+			if course.fence_at(s, signf(u)) != 0.0:
+				s += 12.0
+				continue
 			spots.append(Transform3D(Basis(Vector3.FORWARD, 0.06 * (side * 2 - 1)), Vector3(xz.x, field.height(xz.x, xz.y), xz.y)))
 			s += 12.0
 		var mm := MultiMesh.new()
@@ -326,6 +332,93 @@ func _place(kit: MeshKit, mat: Material, xf: Transform3D) -> void:
 	m.transform = xf
 	m.visibility_range_end = course.look.fog_far + 90.0
 	add_child(m)
+
+
+## Solid treeline on both sides: rows of wide cards set in a zigzag, so they
+## look full from up the hill as well as from across it.
+func _make_forest() -> void:
+	var spots: Array[Transform3D] = []
+	var s := 6.0
+	var n := 0
+	while s < course.length - 8.0:
+		var w := CourseDef.key_at(course.width_keys, s)
+		for side: float in [-1.0, 1.0]:
+			for row in 4:
+				var u := (w + 21.0 + row * 9.0 + _rng.randf_range(-2.0, 2.0)) * side
+				if absf(u) > course.band - 5.0:
+					continue
+				var xz := course.to_world_xz(s + row * 2.0, u)
+				var here := course.to_course(xz, course.nearest_index_global(xz))
+				if absf(here.y) < CourseDef.key_at(course.width_keys, here.x) + 14.0:
+					continue
+				var t := course.tangent_at(s)
+				var turn := atan2(-t.x, -t.y) + (0.75 if (n + row) % 2 else -0.75) + _rng.randf_range(-0.2, 0.2)
+				var tall := _rng.randf_range(0.85, 1.25)
+				var b := Basis(Vector3.UP, turn).scaled(Vector3(1.0, tall, 1.0))
+				spots.append(Transform3D(b, Vector3(xz.x, field.height(xz.x, xz.y) - 0.7, xz.y)))
+				for k: float in [-4.0, 0.0, 4.0]:
+					field.add_obstacle(xz.x + b.x.x * k, xz.y + b.x.z * k, 0.4)
+		n += 1
+		s += 7.0
+	var kit := MeshKit.new()
+	kit.face(Vector3(-6.5, 8.6, 0), Vector3(6.5, 8.6, 0), Vector3(6.5, 0, 0), Vector3(-6.5, 0, 0), Color.WHITE)
+	var mesh := kit.build()
+	var mat := Materials.shader("cutout")
+	mat.set_shader_parameter("tex", Textures.get_tex("forest"))
+	var bins := {}
+	for t in spots:
+		var key := Vector2i(floori(t.origin.x / 96.0), floori(t.origin.z / 96.0))
+		if not bins.has(key):
+			bins[key] = []
+		bins[key].append(t)
+	for key: Vector2i in bins:
+		var list: Array = bins[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+			var v := _rng.randf_range(0.80, 1.10)
+			mm.set_instance_color(i, Color(v, v, v))
+		_add_multi(mm, mat)
+
+
+## Two-rail log fences. Physics treats the same line as solid (CourseDef.fence_at).
+func _make_fences() -> void:
+	var mat := Materials.textured(Textures.get_tex("fence"))
+	for f in course.fences:
+		var s := f.x + 1.0
+		while s < f.y - 1.0:
+			var kit := MeshKit.new()
+			var stop := minf(s + 48.0, f.y - 1.0)
+			var last := Vector3.INF
+			var at := s
+			while at <= stop + 0.01:
+				var xz := course.to_world_xz(at, course.fence_at(at, f.z))
+				var p := Vector3(xz.x, field.height(xz.x, xz.y), xz.y)
+				var t := course.tangent_at(at)
+				kit.uv_rect = Rect2(0, 0, 0.6, 1)
+				kit.box(p + Vector3(0, 0.45, 0), Vector3(0.24, 1.75, 0.24), Color(0.85, 0.85, 0.85), Basis(Vector3.UP, atan2(-t.x, -t.y)))
+				if last != Vector3.INF:
+					kit.uv_rect = Rect2(0, 0, 1, 1)
+					for y: float in [0.52, 1.02]:
+						_rail(kit, last + Vector3(0, y, 0), p + Vector3(0, y, 0), 0.085)
+				last = p
+				at += 3.0
+			_place(kit, mat, Transform3D.IDENTITY)
+			s = at - 3.0
+			if stop >= f.y - 1.01:
+				break
+
+
+static func _rail(kit: MeshKit, a: Vector3, b: Vector3, r: float) -> void:
+	var out := (b - a).cross(Vector3.UP).normalized() * r
+	var up := Vector3.UP * r
+	kit.face(a + up - out, b + up - out, b + up + out, a + up + out, Color(1.25, 1.25, 1.25))
+	kit.face(b + up - out, a + up - out, a - up - out, b - up - out, Color.WHITE)
+	kit.face(a + up + out, b + up + out, b - up + out, a - up + out, Color.WHITE)
 
 
 ## Upright frame on the snow at a course position: +X across, +Z back uphill.
@@ -370,7 +463,7 @@ func _make_boards() -> void:
 	for b: Array in brands:
 		mats.append(Materials.textured(Textures.sign_tex(b[0], b[1], b[2], b[3]), 0.35))
 	var n := 0
-	var s := course.start_s + 100.0  # none near the start, where beginners wander
+	var s := course.start_s + 330.0  # none near the start, where beginners wander
 	while s < course.finish_s:
 		var side := 1.0 if n % 2 == 0 else -1.0
 		var u := (CourseDef.key_at(course.width_keys, s) + 5.0) * side
@@ -387,7 +480,7 @@ func _make_boards() -> void:
 			var q := xf * Vector3(x, 0, 0)
 			field.add_obstacle(q.x, q.z, 0.35)
 		n += 1
-		s += 92.0
+		s += 260.0
 
 
 ## Snow-capped boulders among the trees.
@@ -462,6 +555,9 @@ func _make_sky() -> void:
 	kit.loft(rings, 20, false, false)
 	var mat := Materials.shader("sky")
 	mat.set_shader_parameter("clouds", Textures.get_tex("clouds"))
+	if k.get("overcast", 0.0) > 0.0:
+		mat.set_shader_parameter("overcast", k.overcast)
+		mat.set_shader_parameter("strip", Textures.overcast(k))
 	mat.render_priority = -100
 	var m := MeshInstance3D.new()
 	m.mesh = kit.build()
@@ -473,8 +569,8 @@ func _make_sky() -> void:
 ## The painted mountain strip, bent round the horizon.
 func _make_backdrop() -> void:
 	const STEPS := 32
-	const LOW := -4.0
-	const HIGH := 15.0
+	const LOW := -6.5
+	const HIGH := 8.0
 	var kit := MeshKit.new()
 	for i in STEPS + 1:
 		var az := TAU * i / STEPS

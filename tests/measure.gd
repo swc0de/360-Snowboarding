@@ -1,6 +1,6 @@
 extends SceneTree
 ## Physics checks. Run: godot --headless --path . --script res://tests/measure.gd
-## One section only: add `-- carving` (speeds, carving, jumping, landing, slope).
+## One section only: add `-- carving` (speeds, carving, jumping, landing, slope, solid).
 ## Prints the numbers behind the feel and fails if one leaves its intended range.
 
 const DT := 1.0 / 120.0
@@ -9,7 +9,7 @@ var fields := {}
 
 
 func _initialize() -> void:
-	var sections := {"speeds": speeds, "carving": carving, "jumping": jumping, "landing": landing_rules, "slope": slope_run}
+	var sections := {"speeds": speeds, "carving": carving, "jumping": jumping, "landing": landing_rules, "slope": slope_run, "solid": solid}
 	var only := OS.get_cmdline_user_args()
 	for key: String in sections:
 		if only.is_empty() or key in only:
@@ -270,3 +270,53 @@ func slope_run() -> void:
 		check("widest point from the line, m", n.off, 0, 38)
 		check("crashes", n.crash, 0, 0)
 	print("  physics cost %.1f us per rider step" % (float(used) / steps))
+
+
+## Fences hold from both sides at any speed and angle; falls fill the damage
+## meter and clean riding empties it.
+func solid() -> void:
+	print("\nFences and damage")
+	var course := ProvingGround.new()
+	course.bake()
+	var f := TerrainField.new()
+	f.build(course)
+	var through := 0
+	var tries := 0
+	var stuck := 0
+	for fence in course.fences:
+		for outside: bool in [false, true]:
+			for kmh: float in [15.0, 45.0, 80.0, 120.0]:
+				for deg: float in [8.0, 30.0, 70.0]:
+					var s := (fence.x + fence.y) * 0.5
+					var line := absf(course.fence_at(s, fence.z))
+					var r := RiderPhysics.new(f)
+					r.place(s, (line + (2.0 if outside else -2.0)) * fence.z, 0.0)
+					var toward := -1.0 if outside else 1.0
+					# Positive u is to the right of travel; turn that way or the other.
+					r.fwd = r.fwd.rotated(r.up, -deg_to_rad(deg) * fence.z * toward)
+					r.vel = r.fwd * kmh / 3.6
+					r.speed = r.vel.length()
+					var c := RiderControls.new()
+					tries += 1
+					for i in int(2.0 / DT):
+						r.step(c, DT)
+						var at := absf(course.fence_at(r.progress.x, fence.z))
+						if at == 0.0:
+							break
+						var beyond := (absf(r.progress.y) - at) * toward
+						if beyond > 0.1 and r.pos.y - f.height(r.pos.x, r.pos.z) < 1.0:
+							through += 1
+							break
+					run(r, c, 6.0)
+					if r.speed < 1.0:
+						stuck += 1
+	print("  %d approaches" % tries)
+	check("riders through a fence", through, 0, 0)
+	check("riders left standing against a fence", stuck, 0, 0)
+	var r2 := RiderPhysics.new(f)
+	r2.place(60, 0, 15)
+	r2._crash(9.0)
+	var hurt := r2.damage
+	check("damage from one fall", hurt, 0.15, 0.35)
+	run(r2, RiderControls.new(), 10.0)
+	check("damage healed by 10 s of riding", hurt - r2.damage, 0.08, 0.2)

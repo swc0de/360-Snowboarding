@@ -2,35 +2,40 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled;
 #include "res://src/shaders/common.gdshaderinc"
 
-// COLOR.rgb = tint, COLOR.a = sunlight reaching this point.
+// COLOR = (hollow shading, bare rock, unused, sunlight reaching this point).
 // UV = course (across, along) in metres. UV2 = (ice, powder).
 uniform sampler2D packed_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D powder_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D ice_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_tex : filter_linear_mipmap, repeat_enable;
 
 varying vec3 lit;
-varying vec2 ground;
+varying vec3 world;
 varying float fogged;
 varying float shine;
 
 void vertex() {
-	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec3 n = NORMAL;
-	lit = sunlit(n, COLOR.a);
-	ground = w.xz;
-	vec3 to_eye = normalize(CAMERA_POSITION_WORLD - w);
-	fogged = fog_amount(distance(CAMERA_POSITION_WORLD, w));
-	// Low sun skating off ice.
-	shine = pow(max(dot(reflect(-sun_dir, n), to_eye), 0.0), 14.0) * UV2.x * COLOR.a;
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lit = sunlit(NORMAL, COLOR.a) * mix(vec3(0.80, 0.86, 0.96), vec3(1.0), clamp(COLOR.r, 0.0, 1.0));
+	vec3 to_eye = normalize(CAMERA_POSITION_WORLD - world);
+	fogged = fog_amount(distance(CAMERA_POSITION_WORLD, world));
+	shine = pow(max(dot(reflect(-sun_dir, NORMAL), to_eye), 0.0), 10.0) * UV2.x * COLOR.a;
 }
 
 void fragment() {
-	vec3 packed = tex3(packed_tex, UV * vec2(0.20, 0.10)).rgb;
-	vec3 soft = tex3(powder_tex, ground * 0.13).rgb;
-	vec3 hard = tex3(ice_tex, UV * vec2(0.09, 0.05)).rgb;
-	vec3 c = mix(packed, soft, UV2.y);
-	c = mix(c, hard, UV2.x);
-	c *= COLOR.rgb * lit;
-	c += sun_color * shine * 0.9;
+	// Streaks run with the piste, so speed smears the snow. A fine copy gives
+	// grain underfoot and a broad one breaks up the repeat.
+	float fine = tex3(packed_tex, UV * vec2(0.31, 0.105)).g;
+	float broad = tex3(packed_tex, UV * vec2(0.055, 0.017) + 0.37).g;
+	vec3 c = vec3(0.965, 0.98, 1.0) * (0.16 + 0.60 * fine + 0.26 * broad);
+	c = mix(c, tex3(powder_tex, world.xz * 0.115).rgb, UV2.y);
+	c = mix(c, tex3(ice_tex, UV * vec2(0.09, 0.035)).rgb, UV2.x);
+	c = min(c * 1.06, vec3(1.0)) * lit + sun_color * shine * 0.7;
+	// Stone shows where the bank is steep, with a ragged edge under the snow.
+	if (COLOR.g > 0.02) {
+		vec3 r = tex3(rock_tex, vec2(UV.y * 0.16, -world.y * 0.20)).rgb;
+		float ragged = COLOR.g + (r.r - 0.35) * 0.55;
+		c = mix(c, r * lit * 1.12, smoothstep(0.44, 0.56, ragged));
+	}
 	ALBEDO = mix(c, fog_color, fogged);
 }

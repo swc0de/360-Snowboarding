@@ -9,13 +9,13 @@ const UPPER_ARM := 0.27
 const FOREARM := 0.27
 const STANCE_Z := 0.27
 
-## Bold original outfit: tangerine shell, teal yoke, navy trousers.
+## Cobalt shell with bone sleeves, charcoal trousers, burnt-orange trim.
 const DEFAULT_LOOK := {
-	jacket = Color(1.0, 0.42, 0.06), yoke = Color(0.04, 0.58, 0.60), stripe = Color(1.0, 0.90, 0.25),
-	pants = Color(0.14, 0.17, 0.42), glove = Color(0.10, 0.10, 0.16), boot = Color(0.86, 0.86, 0.92),
-	skin = Color(0.86, 0.60, 0.44), hat = Color(0.04, 0.58, 0.60), hat_band = Color(1.0, 0.90, 0.25),
-	hair = Color(0.32, 0.14, 0.10), goggles = Color(0.98, 0.60, 0.12),
-	deck = Color(0.92, 0.14, 0.42), deck_accent = Color(1.0, 0.88, 0.20), base = Color(0.10, 0.12, 0.30),
+	jacket = Color(0.09, 0.24, 0.66), sleeve = Color(0.86, 0.85, 0.80), stripe = Color(0.93, 0.40, 0.07),
+	pants = Color(0.21, 0.22, 0.27), glove = Color(0.11, 0.11, 0.14), boot = Color(0.78, 0.78, 0.76),
+	skin = Color(0.87, 0.64, 0.50), hat = Color(0.17, 0.18, 0.24), hair = Color(0.30, 0.18, 0.11),
+	goggles = Color(0.80, 0.42, 0.12), deck = Color(0.10, 0.10, 0.13), deck_accent = Color(0.93, 0.40, 0.07),
+	base = Color(0.07, 0.07, 0.09),
 }
 
 var triangle_count := 0
@@ -23,6 +23,7 @@ var triangle_count := 0
 var _rig := Node3D.new()
 var _parts := {}
 var _mats := {}
+var shadow_mat := Materials.shader("shadow")
 var _edge := 0.0     # In board space, so it survives a switch of stance.
 var _low := 0.0
 var _load := 1.0
@@ -84,7 +85,7 @@ func pose(p: RiderPhysics, lean: float, dt: float) -> void:
 	# which end of the board counts as the front.
 	var crouch := clampf(_low * 0.85 + (_load - 1.0) * 0.16 + _land * 0.75 + _brake * 0.3 + absf(_edge) * 0.22, -0.12, 1.15)
 	crouch = lerpf(crouch, 0.42 + _low * 0.5, _air)
-	var hip_y := lerpf(0.83, 0.42, crouch)
+	var hip_y := lerpf(0.76, 0.42, crouch)
 	var hip := Vector3(-0.05 - 0.17 * crouch, hip_y, 0.04 * side)
 	hip.z += _lean * -0.10 * side * _air
 	if skid != 0.0:
@@ -170,6 +171,12 @@ func _add(part: String, kit: MeshKit, sheet: String) -> void:
 	m.material_override = _mats[sheet]
 	_rig.add_child(m)
 	_parts[part] = m
+	# The same mesh again, flattened onto the snow by the shadow shader.
+	var cast := MeshInstance3D.new()
+	cast.mesh = m.mesh
+	cast.material_override = shadow_mat
+	cast.extra_cull_margin = 60.0
+	m.add_child(cast)
 	triangle_count += kit.triangles()
 
 
@@ -183,22 +190,23 @@ func _build(c: Dictionary) -> void:
 
 	var hips := MeshKit.new()
 	hips.loft([
-		[Vector3(0, 0.10, 0), 0.120, 0.150, dim],
-		[Vector3(0, 0.00, 0), 0.165, 0.195, w],
-		[Vector3(0, -0.10, 0), 0.120, 0.165, dim],
-	], 8)
+		[Vector3(0, 0.10, 0), 0.115, 0.145, dim],
+		[Vector3(0, 0.00, 0), 0.142, 0.178, w],
+		[Vector3(0, -0.12, 0), 0.115, 0.160, dim],
+	], 8, false, true)
 	_add("hips", hips, "hips")
 
-	# Oversized shell with a flared hem and a high collar.
+	# Loose jacket: natural shoulders, blouson hem, stand-up collar.
 	var t := MeshKit.new()
 	t.loft([
-		[Vector3(0.02, 0.535, 0), 0.085, 0.090, w],
-		[Vector3(0, 0.485, 0), 0.115, 0.165, w],
-		[Vector3(0, 0.42, 0), 0.165, 0.250, w],
-		[Vector3(0.01, 0.30, 0), 0.192, 0.262, w],
-		[Vector3(0.0, 0.10, 0), 0.185, 0.235, w],
-		[Vector3(-0.01, -0.07, 0), 0.232, 0.275, dim.lerp(w, 0.5)],
-	], 8)
+		[Vector3(0.015, 0.555, 0), 0.072, 0.070, dim],
+		[Vector3(0.01, 0.495, 0), 0.082, 0.088, w],
+		[Vector3(0, 0.455, 0), 0.105, 0.185, w],
+		[Vector3(0, 0.37, 0), 0.135, 0.222, w],
+		[Vector3(0.01, 0.23, 0), 0.142, 0.205, w],
+		[Vector3(0.0, 0.05, 0), 0.158, 0.200, w],
+		[Vector3(-0.01, -0.07, 0), 0.150, 0.188, dim],
+	], 9)
 	_add("torso", t, "torso")
 
 	_add("head", _head(c), "head")
@@ -206,96 +214,117 @@ func _build(c: Dictionary) -> void:
 	for s: int in [-1, 1]:
 		var boot := MeshKit.new()
 		boot.loft([
-			[Vector3(-0.02, 0.24, 0), 0.085, 0.075, w],
-			[Vector3(-0.01, 0.10, 0), 0.090, 0.075, w],
-			[Vector3(0.025, 0.055, 0), 0.150, 0.080, w],
-			[Vector3(0.025, 0.0, 0), 0.155, 0.085, w],
+			[Vector3(-0.02, 0.24, 0), 0.075, 0.066, w],
+			[Vector3(-0.01, 0.10, 0), 0.080, 0.066, w],
+			[Vector3(0.025, 0.055, 0), 0.142, 0.068, w],
+			[Vector3(0.025, 0.0, 0), 0.148, 0.074, w],
 		], 6, true, false)
 		boot.uv_rect = RiderTextures.PLAIN
-		boot.box(Vector3(0.05, 0.095, 0), Vector3(0.10, 0.03, 0.17), c.stripe)
-		boot.box(Vector3(-0.10, 0.12, 0), Vector3(0.035, 0.17, 0.12), c.glove)
+		boot.box(Vector3(0.05, 0.095, 0), Vector3(0.10, 0.03, 0.155), c.glove)
+		boot.box(Vector3(-0.10, 0.12, 0), Vector3(0.035, 0.17, 0.11), c.glove)
 		_add("boot%d" % s, boot, "boot")
 
+		# Baggy trousers that bunch over the boot.
 		var thigh := MeshKit.new()
 		thigh.loft([
-			[Vector3(0, 0.04, 0), 0.115, 0.115, dim],
-			[Vector3(0, -0.18, 0), 0.112, 0.108, w],
-			[Vector3(0, -THIGH - 0.02, 0), 0.095, 0.092, w],
-		], 6)
+			[Vector3(0, 0.05, 0), 0.105, 0.105, dim],
+			[Vector3(0, -0.14, 0), 0.112, 0.106, w],
+			[Vector3(0.008, -0.31, 0), 0.098, 0.094, w],
+			[Vector3(0.012, -THIGH - 0.03, 0), 0.090, 0.088, w],
+		], 6, false, false)
 		_add("thigh%d" % s, thigh, "thigh")
 		var shin := MeshKit.new()
 		shin.loft([
-			[Vector3(0, 0.05, 0), 0.092, 0.090, w],
-			[Vector3(0, -0.04, 0), 0.108, 0.096, w],
-			[Vector3(0, -0.24, 0), 0.105, 0.105, w],
-			[Vector3(0, -SHIN + 0.02, 0), 0.128, 0.122, w],
-		], 6)
+			[Vector3(0.008, 0.05, 0), 0.086, 0.086, w],
+			[Vector3(0, -0.08, 0), 0.098, 0.092, w],
+			[Vector3(-0.01, -0.24, 0), 0.106, 0.102, w],
+			[Vector3(0, -SHIN + 0.05, 0), 0.122, 0.112, w],
+			[Vector3(0.01, -SHIN - 0.01, 0), 0.112, 0.100, dim],
+		], 6, false, true)
 		_add("shin%d" % s, shin, "shin")
 
 		var arm := MeshKit.new()
 		arm.loft([
-			[Vector3(0, 0.07, 0), 0.075, 0.075, w],
-			[Vector3(0, 0.0, 0), 0.098, 0.098, w],
-			[Vector3(0, -0.13, 0), 0.092, 0.092, w],
-			[Vector3(0, -UPPER_ARM - 0.02, 0), 0.082, 0.082, w],
-		], 6)
+			[Vector3(0, 0.065, 0), 0.055, 0.055, w],
+			[Vector3(0, 0.01, 0), 0.088, 0.086, w],
+			[Vector3(0, -0.13, 0), 0.078, 0.076, w],
+			[Vector3(0, -UPPER_ARM - 0.02, 0), 0.068, 0.068, w],
+		], 6, true, false)
 		_add("arm%d" % s, arm, "arm")
 		var fore := MeshKit.new()
 		fore.uv_rect = Rect2(0, 0, 1, 0.49)
 		fore.loft([
-			[Vector3(0, 0.03, 0), 0.080, 0.080, w],
-			[Vector3(0, -0.16, 0), 0.084, 0.084, w],
-			[Vector3(0, -0.215, 0), 0.092, 0.092, w],
-		], 6)
-		# Mitten hands, deliberately large.
-		fore.uv_rect = Rect2(0, 0.52, 1, 0.46)
+			[Vector3(0, 0.03, 0), 0.067, 0.067, w],
+			[Vector3(0, -0.12, 0), 0.068, 0.068, w],
+			[Vector3(0, -0.20, 0), 0.056, 0.056, w],
+		], 6, false, false)
+		# Gauntlet cuff, then a gloved hand curled a little inwards.
+		fore.uv_rect = Rect2(0, 0.51, 1, 0.46)
 		fore.loft([
-			[Vector3(0, -0.20, 0), 0.062, 0.070, w],
-			[Vector3(0, -0.27, 0), 0.066, 0.094, w],
-			[Vector3(0.01, -0.36, 0), 0.050, 0.070, w],
+			[Vector3(0, -0.175, 0), 0.066, 0.068, w],
+			[Vector3(0, -0.235, 0), 0.052, 0.056, w],
+			[Vector3(0.005, -0.295, 0), 0.036, 0.058, w],
+			[Vector3(0.022, -0.365, 0), 0.026, 0.044, w],
 		], 6)
-		fore.uv_rect = Rect2(0.1, 0.60, 0.1, 0.1)
-		fore.box(Vector3(0.05, -0.265, 0.04), Vector3(0.05, 0.09, 0.05), w, Basis(Vector3.BACK, 0.5))
+		fore.uv_rect = Rect2(0.1, 0.72, 0.1, 0.05)
+		fore.box(Vector3(0.038, -0.275, 0.034), Vector3(0.032, 0.075, 0.032), w, Basis(Vector3.BACK, 0.5))
 		_add("fore%d" % s, fore, "fore")
 
 
-## Head faces +X. Beanie, goggles and a loose ponytail.
+## Head faces +X. Natural size, painted face, beanie with goggles pushed up.
 func _head(c: Dictionary) -> MeshKit:
 	var k := MeshKit.new()
 	var w := Color.WHITE
-	k.uv_rect = Rect2(0, 0, 1, 0.43)
+	k.uv_rect = Rect2(0, 0, 1, 0.59)
 	k.loft([
-		[Vector3(0.0, 0.26, 0), 0.128, 0.120, w],
-		[Vector3(0.01, 0.16, 0), 0.135, 0.122, w],
-		[Vector3(0.02, 0.07, 0), 0.112, 0.098, w],
-		[Vector3(0.02, 0.01, 0), 0.066, 0.062, w],
-	], 8, false, true)
-	k.uv_rect = Rect2(0, 0.45, 1, 0.36)
+		[Vector3(0.0, 0.235, 0), 0.096, 0.078, w],
+		[Vector3(0.002, 0.165, 0), 0.103, 0.081, w],
+		[Vector3(0.006, 0.105, 0), 0.099, 0.079, w],
+		[Vector3(0.016, 0.055, 0), 0.090, 0.066, w],
+		[Vector3(0.030, 0.012, 0), 0.066, 0.040, w],
+	], 12, false, true)
+	# Give the front half three quarters of the texture's width.
+	for i in k.uvs.size():
+		var u := k.uvs[i].x
+		var m := minf(u, 1.0 - u)
+		m = m * 1.5 if m < 0.25 else 0.375 + (m - 0.25) * 0.5
+		k.uvs[i].x = m if u <= 0.5 else 1.0 - m
+	# Nose wedge, sampled from the painted bridge.
+	var tip := Vector3(0.128, 0.098, 0)
+	for z: float in [-1.0, 1.0]:
+		k.uv_rect = Rect2(0.005, 0.23, 0.0, 0.0) if z < 0.0 else Rect2(0.03, 0.27, 0.0, 0.0)
+		var shade := w if z < 0.0 else Color(0.84, 0.80, 0.78)
+		var a := k.vert(Vector3(0.102, 0.145, 0), shade)
+		var b := k.vert(tip, shade)
+		var d := k.vert(Vector3(0.095, 0.090, 0.018 * z), shade)
+		if z < 0.0:
+			k.tri(a, b, d)
+		else:
+			k.tri(a, d, b)
+	# Neck.
+	k.uv_rect = Rect2(0.10, 0.42, 0.0, 0.0)
 	k.loft([
-		[Vector3(-0.03, 0.405, 0), 0.040, 0.040, w],
-		[Vector3(-0.02, 0.375, 0), 0.105, 0.105, w],
-		[Vector3(0, 0.30, 0), 0.152, 0.147, w],
-		[Vector3(0, 0.235, 0), 0.160, 0.154, w],
-	], 8, true, true)
-	# Goggles wrap round the brow, strap behind.
-	k.uv_rect = Rect2(0, 0.84, 0.36, 0.13)
-	k.face(Vector3(0.170, 0.228, 0.085), Vector3(0.170, 0.228, -0.085), Vector3(0.166, 0.165, -0.080), Vector3(0.166, 0.165, 0.080), w)
-	k.uv_rect = RiderTextures.PLAIN
-	k.box(Vector3(0.150, 0.135, 0), Vector3(0.04, 0.05, 0.035), c.skin)
-	k.box(Vector3(0.135, 0.195, 0), Vector3(0.062, 0.085, 0.20), Color(0.12, 0.12, 0.20))
-	for z: float in [-0.125, 0.125]:
-		k.box(Vector3(0.02, 0.20, z), Vector3(0.20, 0.035, 0.02), Color(0.12, 0.12, 0.20))
+		[Vector3(-0.012, 0.07, 0), 0.052, 0.050, Color(0.72, 0.66, 0.64)],
+		[Vector3(-0.015, -0.05, 0), 0.056, 0.056, Color(0.55, 0.50, 0.50)],
+	], 6, false, false)
+	k.uv_rect = Rect2(0, 0.60, 1, 0.26)
 	k.loft([
-		[Vector3(-0.04, 0.47, 0), 0.03, 0.03, c.hat_band],
-		[Vector3(-0.04, 0.435, 0), 0.055, 0.055, c.hat_band],
-		[Vector3(-0.04, 0.395, 0), 0.03, 0.03, (c.hat_band as Color).darkened(0.3)],
-	], 5, true, false)
-	k.uv_rect = Rect2(0.25, 0.02, 0.5, 0.40)
-	k.loft([
-		[Vector3(-0.13, 0.21, 0), 0.040, 0.050, w],
-		[Vector3(-0.19, 0.10, 0), 0.050, 0.060, w],
-		[Vector3(-0.21, -0.06, 0), 0.015, 0.02, w],
-	], 5)
+		[Vector3(-0.022, 0.318, 0), 0.028, 0.026, w],
+		[Vector3(-0.012, 0.296, 0), 0.074, 0.064, w],
+		[Vector3(-0.002, 0.240, 0), 0.106, 0.090, w],
+		[Vector3(0.0, 0.165, 0), 0.113, 0.093, w],
+	], 10, true, true)
+	# Goggles pushed up on the beanie.
+	for i in 4:
+		var a0 := deg_to_rad(-56.0 + i * 28.0)
+		var a1 := a0 + deg_to_rad(28.0)
+		var p := func(a: float, y: float, r: float) -> Vector3: return Vector3(cos(a) * (0.108 + r), y, sin(a) * (0.090 + r))
+		k.uv_rect = Rect2(0.36 * (3 - i) / 4.0, 0.885, 0.09, 0.105)
+		k.face(p.call(a1, 0.262, 0.020), p.call(a0, 0.262, 0.020), p.call(a0, 0.212, 0.026), p.call(a1, 0.212, 0.026), w)
+		k.uv_rect = RiderTextures.PLAIN
+		var rim := Color(0.09, 0.09, 0.11)
+		k.face(p.call(a0, 0.262, 0.020), p.call(a1, 0.262, 0.020), p.call(a1, 0.272, -0.012), p.call(a0, 0.272, -0.012), rim)
+		k.face(p.call(a1, 0.212, 0.026), p.call(a0, 0.212, 0.026), p.call(a0, 0.202, -0.004), p.call(a1, 0.202, -0.004), rim)
 	return k
 
 

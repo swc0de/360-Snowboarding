@@ -1,7 +1,7 @@
 class_name SnowFx
 extends Node3D
 ## Everything snow does around one rider: spray, landing bursts, the carved
-## trail and the soft shadow. Pools are fixed in size and never reallocate.
+## trail and where the shadow falls. Pools are fixed in size and never reallocate.
 
 const PUFFS := 720
 const TRAIL := 700
@@ -17,8 +17,7 @@ var _trail_next := 0
 var _last := Vector3.INF
 var _wide := 0.3
 var _bias := 0.0
-var _shadow := MeshInstance3D.new()
-var _shadow_mat: ShaderMaterial
+var shadow_mat: ShaderMaterial   ## The rider's silhouette shadow (RiderModel.shadow_mat).
 var _g := GroundSample.new()
 
 
@@ -42,13 +41,6 @@ func setup(terrain: TerrainField) -> void:
 	_trail.instance_count = TRAIL
 	_add(_trail, Materials.shader("trail"), 1)
 	clear()
-
-	_shadow_mat = Materials.shader("shadow")
-	_shadow_mat.set_shader_parameter("puff", Textures.get_tex("puff"))
-	_shadow_mat.render_priority = 2
-	_shadow.mesh = strip.build()
-	_shadow.material_override = _shadow_mat
-	add_child(_shadow)
 
 
 func _add(mm: MultiMesh, mat: ShaderMaterial, order: int) -> void:
@@ -113,14 +105,10 @@ func update(p: RiderPhysics, at: Vector3, dt: float, now: float) -> void:
 	field.sample(at.x, at.z, _g)
 	var up := clampf(at.y - _g.height, 0.0, 30.0)
 	var sun: Vector3 = field.course.look.sun_dir
-	var drift := Vector3(-sun.x, 0, -sun.z).normalized()
-	var sx := at.x + drift.x * (0.28 + up * 0.10)
-	var sz := at.z + drift.z * (0.28 + up * 0.10)
-	field.sample(sx, sz, _g)
-	var ahead := (drift - _g.normal * drift.dot(_g.normal)).normalized()
-	var wide := 1.35 + up * 0.10
-	_shadow.global_transform = Transform3D(Basis(ahead.cross(_g.normal) * -wide, _g.normal, -ahead * wide * 1.9), Vector3(sx, _g.height + 0.04, sz))
-	_shadow_mat.set_shader_parameter("strength", 0.72 / (1.0 + up * 0.13))
+	var drift := Vector3(-sun.x, 0, -sun.z).normalized() * (0.62 / (1.0 + up * 0.45))
+	shadow_mat.set_shader_parameter("cast", Vector3(drift.x, -1.0, drift.z))
+	shadow_mat.set_shader_parameter("plane_point", Vector3(at.x, _g.height + 0.02, at.z))
+	shadow_mat.set_shader_parameter("plane_normal", _g.normal)
 
 
 func _lay_trail(p: RiderPhysics, at: Vector3, right: Vector3) -> void:

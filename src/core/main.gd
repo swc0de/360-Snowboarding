@@ -60,6 +60,7 @@ func _ready() -> void:
 	_world.add_child(_model)
 	_world.add_child(_fx)
 	_fx.setup(field)
+	_fx.shadow_mat = _model.shadow_mat
 	_world.add_child(_snow)
 	_camera.field = field
 	_world.add_child(_camera)
@@ -132,6 +133,7 @@ func _restart() -> void:
 	_run_time = 0.0
 	rider.place(field.course.start_s, 0.0)
 	rider.locked = true
+	rider.damage = 0.0
 	_fx.clear()
 	_store()
 	_model.start_tumble()

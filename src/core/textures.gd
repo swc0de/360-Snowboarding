@@ -16,6 +16,9 @@ static func get_tex(name: String) -> ImageTexture:
 			"clouds": img = _clouds()
 			"pine": img = _pine(0)
 			"pine_thin": img = _pine(1)
+			"forest": img = _forest()
+			"cliff": img = _cliff()
+			"fence": img = _fence()
 			"rock": img = _rock()
 			"logs": img = _logs()
 			"roof": img = _roof()
@@ -52,44 +55,49 @@ static func _new(w: int, h: int) -> Image:
 	return Image.create(w, h, false, Image.FORMAT_RGB8)
 
 
-## Groomed corduroy: broad ridges, scuffs and dents. Texels are 15 cm wide.
+## Photo-like grain: three scales of noise plus single-pixel speckle.
+static func _grain(x: int, y: int, w: int, h: int, sd: int) -> float:
+	var n := tile_noise(x / 8.0, y / 8.0, w / 8, h / 8, sd) * 0.42
+	n += tile_noise(x / 3.2, y / 3.2, int(w / 3.2), int(h / 3.2), sd + 1) * 0.30
+	return n + _hash(x, y, sd + 2) * 0.28
+
+
+## Ridden snow: white, streaked grey along the direction of travel.
 static func _packed() -> Image:
-	var img := _new(32, 64)
+	var img := _new(64, 64)
 	for y in 64:
-		for x in 32:
-			var ridge := 1.0 if x % 4 < 2 else 0.0
-			var scuff := tile_noise(x / 6.4, y / 8.0, 5, 8, 3) * 0.6 + tile_noise(x / 2.0, y / 2.0, 16, 32, 4) * 0.4
-			var v := 0.78 + 0.13 * ridge * (1.0 - smoothstep(0.50, 0.72, scuff)) + 0.16 * scuff
-			if _hash(x, y, 5) > 0.97:
-				v += 0.10
-			img.set_pixel(x, y, Color(v * 0.95, v * 0.985, v * 1.04))
+		for x in 64:
+			var streak := tile_noise(x / 2.0, y / 21.4, 32, 3, 3) * 0.5 + tile_noise(x / 6.4, y / 32.0, 10, 2, 4) * 0.5
+			var v := 0.99 - 0.30 * smoothstep(0.52, 0.86, streak) - 0.10 * _grain(x, y, 64, 64, 5)
+			if tile_noise(x / 1.6, y / 12.8, 40, 5, 6) > 0.86:
+				v = 1.0
+			img.set_pixel(x, y, Color(v * 0.965, v * 0.985, v))
 	return img
 
 
-## Untouched powder: soft lumps, blue hollows and the odd bright crystal.
+## Untouched powder: rounded lumps with cool hollows and sparkle.
 static func _powder() -> Image:
-	var img := _new(32, 32)
-	for y in 32:
-		for x in 32:
-			var n := tile_noise(x / 8.0, y / 8.0, 4, 4, 11) * 0.6 + tile_noise(x / 3.2, y / 3.2, 10, 10, 12) * 0.4
-			var c := Color(0.72, 0.81, 0.97).lerp(Color(1.0, 1.0, 1.0), smoothstep(0.25, 0.70, n))
-			if _hash(x, y, 14) > 0.975:
-				c = Color.WHITE
-			img.set_pixel(x, y, c)
+	var img := _new(64, 64)
+	for y in 64:
+		for x in 64:
+			var n := tile_noise(x / 12.8, y / 12.8, 5, 5, 11) * 0.6 + tile_noise(x / 5.3, y / 5.3, 12, 12, 12) * 0.4
+			var c := Color(0.70, 0.76, 0.84).lerp(Color.WHITE, smoothstep(0.22, 0.62, n))
+			c = c.darkened(0.12 * _hash(x, y, 13))
+			img.set_pixel(x, y, Color.WHITE if _hash(x, y, 14) > 0.98 else c)
 	return img
 
 
-## Polished ice: cold blue, long scratches, pale fracture lines.
+## Old ice: grey-green, cloudy, scored along the piste and cracked across it.
 static func _ice() -> Image:
-	var img := _new(32, 32)
-	for y in 32:
-		for x in 32:
-			var body := tile_noise(x / 8.0, y / 10.7, 4, 3, 21)
-			var scratch := tile_noise(x / 1.4, y / 16.0, 23, 2, 22)
-			var crack := absf(tile_noise(x / 6.4, y / 6.4, 5, 5, 23) - 0.5)
-			var c := Color(0.42, 0.70, 0.92).lerp(Color(0.72, 0.92, 1.0), body)
-			c = c.lerp(Color(0.94, 0.99, 1.0), smoothstep(0.70, 0.95, scratch) * 0.6)
-			c = c.lerp(Color(0.97, 1.0, 1.0), (1.0 - smoothstep(0.0, 0.05, crack)) * 0.75)
+	var img := _new(64, 64)
+	for y in 64:
+		for x in 64:
+			var body := tile_noise(x / 16.0, y / 21.4, 4, 3, 21) * 0.6 + _grain(x, y, 64, 64, 25) * 0.4
+			var score := tile_noise(x / 1.4, y / 32.0, 46, 2, 22)
+			var crack := absf(tile_noise(x / 12.8, y / 12.8, 5, 5, 23) - 0.5)
+			var c := Color(0.36, 0.54, 0.62).lerp(Color(0.76, 0.88, 0.92), body)
+			c = c.lerp(Color(0.95, 0.98, 1.0), smoothstep(0.68, 0.92, score) * 0.7)
+			c = c.lerp(Color(0.97, 1.0, 1.0), (1.0 - smoothstep(0.0, 0.03, crack)) * 0.8)
 			img.set_pixel(x, y, c)
 	return img
 
@@ -118,45 +126,105 @@ static func _clouds() -> Image:
 	return img
 
 
-## Snow-laden conifer card. Ragged tiers of drooping branches.
-static func _pine(kind: int) -> Image:
-	var p := Paint.new(64, 64, Color(0.10, 0.20, 0.22, 0.0), 60 + kind)
-	var tier := 9.0 if kind == 0 else 7.0
-	var spread := 27.0 if kind == 0 else 17.0
-	p.rect(30, 52, 4, 12, Color(0.30, 0.20, 0.16))
-	p.rect(30, 52, 1, 12, Color(0.45, 0.32, 0.25))
-	for y in range(1, 58):
-		var phase := fmod(y, tier) / tier
-		var grow := pow(y / 57.0, 0.85)
-		var half := spread * grow * (0.55 + 0.45 * phase) + 0.8
-		for x in range(-31, 32):
-			# Tips droop, so the edge of each tier is a row of points.
-			var edge := half + (_hash(x + 40, int(y / 2.0), 61 + kind) - 0.5) * 5.0 * grow
-			if absf(x) > edge:
+## One dark spruce painted into `p`, rooted at (cx, foot). Nearly black, with
+## snow caught on the branch tips as grey speckle.
+static func _spruce(p: Paint, cx: int, foot: int, tall: int, spread: float, sd: int, shade: float) -> void:
+	for y in tall:
+		var t := float(y) / tall
+		var tier := fmod(y + sd, 5.0) / 5.0
+		var half := spread * pow(t, 0.8) * (0.55 + 0.45 * tier) + 0.7
+		for x in range(-int(spread) - 3, int(spread) + 4):
+			if absf(x) > half + (_hash(x + 90, y + sd * 7, sd) - 0.5) * (1.5 + 4.0 * t):
 				continue
-			var n := _hash(x + 40, y, 62 + kind)
-			var deep := phase * 0.55 + n * 0.45
-			var c := Color(0.07, 0.17, 0.20).lerp(Color(0.20, 0.42, 0.34), deep)
-			var load := 1.0 - smoothstep(0.30, 0.62, phase + (n - 0.5) * 0.5 + absf(x) / 90.0)
-			if load > 0.45:
-				c = Color(0.72, 0.82, 0.96).lerp(Color(1.0, 1.0, 1.0), clampf(1.2 - phase * 2.0 - (0.25 if x > 3 else 0.0), 0.0, 1.0))
-			c = c.darkened(0.22) if x > 5 else c
-			p.dot(32 + x, y, c)
+			var n := _hash(x + 90, y, sd + 1)
+			var c := Color(0.035, 0.05, 0.06).lerp(Color(0.17, 0.21, 0.20), n * 0.55 + tier * 0.35)
+			var snow := (1.0 - tier) * 0.5 + _hash(x + 90, y, sd + 2) * 0.6 + (0.10 if x < 0 else -0.08)
+			if snow > 0.80:
+				c = Color(0.46, 0.50, 0.54).lerp(Color(0.88, 0.91, 0.94), n)
+			p.dot(cx + x, foot - tall + y, c.darkened(shade))
+
+
+## Single tree card.
+static func _pine(kind: int) -> Image:
+	var p := Paint.new(64, 64, Color(0.08, 0.10, 0.10, 0.0), 60 + kind)
+	p.rect(31, 54, 3, 10, Color(0.16, 0.12, 0.10))
+	_spruce(p, 32, 60, 59, 19.0 if kind == 0 else 12.0, 61 + kind * 9, 0.0)
 	return p.img
 
 
+## A stand of trees on one card, so the hillside reads as solid forest.
+static func _forest() -> Image:
+	var p := Paint.new(128, 64, Color(0.08, 0.10, 0.10, 0.0), 65)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	for row in 2:
+		for i in 9:
+			var tall := rng.randi_range(44, 60) if row == 0 else rng.randi_range(30, 46)
+			_spruce(p, i * 14 + rng.randi_range(0, 7), 64, tall, tall * 0.17, 70 + i + row * 20, 0.35 if row == 0 else 0.0)
+	return p.img
+
+
+## Loose boulder, snow on top.
 static func _rock() -> Image:
-	var img := _new(32, 32)
-	for y in 32:
-		for x in 32:
-			var n := tile_noise(x / 5.3, y / 4.0, 6, 8, 71) * 0.6 + tile_noise(x / 2.0, y / 2.0, 16, 16, 72) * 0.4
-			var c := Color(0.26, 0.27, 0.36).lerp(Color(0.60, 0.58, 0.64), n)
-			var strata := tile_noise(x / 16.0, y / 2.0, 2, 16, 73)
-			c = c.darkened(0.30 * smoothstep(0.6, 0.8, strata))
-			if y < 9 + int(5.0 * tile_noise(x / 4.0, 3.0, 8, 8, 74)):
-				c = Color(0.93, 0.96, 1.0).darkened(0.08 * n)
+	var img := _cliff()
+	for y in 64:
+		for x in 64:
+			if y < 16 + int(12.0 * tile_noise(x / 8.0, 3.0, 8, 8, 74)):
+				var v := 0.98 - 0.16 * _grain(x, y, 64, 64, 75)
+				img.set_pixel(x, y, Color(v * 0.97, v * 0.985, v))
+	return img
+
+
+## Rubble-stone bank: irregular brown and grey stones, dark joints, dusted ledges.
+static func _cliff() -> Image:
+	var img := _new(64, 64)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 33
+	var seeds: Array[Vector3] = []
+	for gy in 9:
+		for gx in 8:
+			seeds.append(Vector3(gx * 8 + rng.randf_range(1, 7), gy * 7.1 + rng.randf_range(1, 6), rng.randf()))
+	for y in 64:
+		for x in 64:
+			var d1 := 1e9
+			var d2 := 1e9
+			var tone := 0.0
+			var top := 0.0
+			for q in seeds:
+				var dx := absf(x - q.x)
+				dx = minf(dx, 64.0 - dx)
+				var dy := absf(y - q.y)
+				dy = minf(dy, 64.0 - dy)
+				var d := dx * dx * 0.7 + dy * dy * 1.4
+				if d < d1:
+					d2 = d1
+					d1 = d
+					tone = q.z
+					top = q.y - y
+				elif d < d2:
+					d2 = d
+			var joint := sqrt(d2) - sqrt(d1)
+			var c := Color(0.30, 0.25, 0.20).lerp(Color(0.56, 0.49, 0.40), tone)
+			if tone > 0.7:
+				c = Color(0.44, 0.44, 0.43)
+			c = c.lightened(clampf(top * 0.05, -0.1, 0.22)) if top > 0.0 else c.darkened(clampf(-top * 0.09, 0.0, 0.4))
+			c = c.darkened(0.45 * (_grain(x, y, 64, 64, 76) - 0.2))
+			c = c.lerp(Color(0.07, 0.06, 0.06), 1.0 - smoothstep(0.3, 1.4, joint))
+			if top > 1.8 and _hash(x, y, 77) > 0.45:
+				c = c.lerp(Color(0.90, 0.93, 0.96), 0.75)
 			img.set_pixel(x, y, c)
 	return img
+
+
+## Weathered log, snow lying along the top edge.
+static func _fence() -> Image:
+	var p := Paint.new(32, 16, Color(0.42, 0.29, 0.15), 78)
+	for y in 16:
+		p.rect(0, y, 32, 1, Color(0.62, 0.45, 0.24).lerp(Color(0.13, 0.08, 0.05), absf(y - 5) / 10.0))
+	p.grime(0, 0, 32, 16, Vector2(8, 1), 0.9)
+	for x: int in [7, 21]:
+		p.rect(x, 7, 3, 2, Color(0.12, 0.07, 0.05))
+	return p.img
 
 
 ## Log wall with a lit window.
@@ -183,16 +251,16 @@ static func _roof() -> Image:
 
 ## Ramp face: blue dye edges and chevrons pointing at the lip (top of the image).
 static func _ramp() -> Image:
-	var p := Paint.new(32, 64, Color(0.95, 0.97, 1.0), 77)
-	var dye := Color(0.12, 0.36, 0.92)
-	for c in 3:
+	var p := Paint.new(32, 64, Color(0.93, 0.95, 0.97), 77)
+	for y in 64:
 		for x in 32:
-			var y := 12 + c * 17 + int(absf(x - 15.5) * 0.55)
-			p.rect(x, y, 1, 4, dye, 0.55)
-	p.rect(0, 0, 3, 64, dye, 0.85)
-	p.rect(29, 0, 3, 64, dye, 0.85)
-	p.rect(0, 0, 32, 5, dye)
-	p.grime(0, 0, 32, 64, Vector2(4, 4), 0.22)
+			p.dot(x, y, Color(0.96, 0.98, 1.0).darkened(0.26 * tile_noise(x / 2.0, y / 16.0, 16, 4, 79) + 0.10 * _hash(x, y, 80)))
+	# Timber edges and a burnt-orange lip, so the take-off reads from far away.
+	for x: int in [0, 1, 2, 29, 30, 31]:
+		for y in 64:
+			p.dot(x, y, Color(0.34, 0.25, 0.17).darkened(0.35 * _hash(x, y / 7, 81)))
+	p.rect(0, 0, 32, 4, Color(0.88, 0.36, 0.08))
+	p.rect(0, 4, 32, 1, Color(0.30, 0.16, 0.10))
 	return p.img
 
 
@@ -249,11 +317,36 @@ static func mountains(look: Dictionary) -> ImageTexture:
 				spur += (tops[(x + 5) % W] - tops[posmod(x - 5, W)]) * -0.012
 				var sunny := smoothstep(-0.10, 0.12, -spur)
 				var snowy := smoothstep(0.20, 0.55, 1.0 - d / 46.0 + (tile_noise(x / 3.2, y / 3.0, 160, 32, sd + 5) - 0.5) * 0.9)
-				var rock := col.darkened(0.28).lerp(col.lerp(Color(0.85, 0.68, 0.60), 0.45), sunny)
-				var snow := col.lerp(Color(0.80, 0.86, 1.0), 0.45).lerp(Color(1.0, 0.95, 0.88), sunny)
+				var rock := col.darkened(0.28).lerp(col.lerp(look.ridge_light, 0.35), sunny)
+				var snow := col.lerp(Color(0.80, 0.86, 0.94), 0.30).lerp(look.ridge_light, sunny)
 				var c := rock.lerp(snow, snowy)
 				if layer == 1 and y > 70 + int(tile_noise(x / 2.0, 9.5, 256, 16, sd + 6) * 7.0):
 					c = col.darkened(0.35)
 				c = c.lerp(haze, minf(smoothstep(0.45, 0.93, float(y) / H) + (0.16 if layer == 0 else 0.0), 1.0))
 				img.set_pixel(x, y, Color(c, 1.0))
+	return ImageTexture.create_from_image(img)
+
+
+## Overcast sky: heavy layered cloud, pale breaks near the horizon. The layers
+## tighten towards the horizon, which is what makes a flat bitmap read as depth.
+static func overcast(look: Dictionary) -> ImageTexture:
+	const W := 256
+	const H := 128
+	var img := _new(W, H)
+	var low: Color = look.sky_low
+	var mid: Color = look.sky_mid
+	var high: Color = look.sky_high
+	for y in H:
+		var up := 1.0 - float(y) / H        # 1 at the top
+		var far := 1.0 / (0.12 + up)         # cloud layers squeeze together with distance
+		for x in W:
+			var warp := tile_noise(x / 32.0, far * 2.0, 8, 64, 200) * 1.6
+			var n := tile_noise(x / 32.0, far * 1.9 + warp, 8, 64, 201) * 0.48
+			n += tile_noise(x / 12.8, far * 4.6 + warp, 20, 64, 202) * 0.28
+			n += tile_noise(x / 5.12, far * 9.0 + warp, 50, 64, 203) * 0.16
+			n += _hash(x, y, 204) * 0.08
+			var c := low.lerp(mid, smoothstep(0.02, 0.35, up)).lerp(high, smoothstep(0.35, 1.0, up))
+			c = c.darkened(0.42 * smoothstep(0.50, 0.72, n)).lightened(0.55 * smoothstep(0.46, 0.24, n))
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
