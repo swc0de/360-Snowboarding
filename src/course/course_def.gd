@@ -8,6 +8,7 @@ const STEP := 2.0
 var title := "UNTITLED"
 var subtitle := ""
 var practice := false            ## No rivals here.
+var park := false                ## Built for tricks: no races here.
 var seed_value := 1
 var band := 92.0             ## Half-width of generated mountain around the line.
 var control: PackedVector2Array  ## Centreline control points, world XZ.
@@ -21,6 +22,20 @@ var finish_s := 1000.0
 var look: Dictionary = {}
 var banks: Array[Vector4] = []   ## Stone banks: (from s, to s, side, height).
 var fences: Array[Vector3] = []  ## Log fences: (from s, to s, side).
+
+var drops: Array[Vector2] = []   ## Sheer steps down the whole width: (s, metres).
+var pipe := Vector4.ZERO         ## Half-pipe: (from s, to s, half-width, wall height).
+var par := 75.0                  ## A decent time in seconds. Sets the trick clock.
+var clear: Array[Vector2] = []   ## Stretches of s where no challenge gates may stand.
+
+# What CourseView puts beside the piste unless a course says otherwise.
+var forest_rows := 4
+var forest_out := 21.0
+var hoardings := true
+var boulders := true
+var lodge := true
+var pole_gap := 12.0
+var pole_colors: Array[Color] = [Color(1.0, 0.42, 0.08), Color(0.12, 0.40, 0.95)]
 
 const BANK_OUT := 4.0    ## Metres from the piste edge to the foot of a bank.
 const BANK_DEEP := 2.2
@@ -104,6 +119,23 @@ func _bank(s: float, u: float) -> Vector2:
 	return Vector2.ZERO
 
 
+## Height of the ground beside the piste, `d` metres past its edge. Override.
+func flank(s: float, d: float, side: float) -> float:
+	var lie := 0.8 + 0.35 * sin(s * 0.013 + side * 1.9)
+	return lie * (0.011 * d * d if d < 22.0 else 0.484 * d - 5.324)
+
+
+## Cross-section of the half-pipe: flat floor, curved walls, decks behind.
+func pipe_shape(s: float, u: float) -> float:
+	if s <= pipe.x or s >= pipe.y:
+		return 0.0
+	var a := absf(u)
+	var fade := smoothstep(pipe.x, pipe.x + 16.0, s) * (1.0 - smoothstep(pipe.y - 16.0, pipe.y, s))
+	var flat := pipe.z * 0.40
+	var t := clampf((a - flat) / (pipe.z - flat), 0.0, 1.0) * 0.985
+	return pipe.w * fade * (1.0 - sqrt(1.0 - t * t)) / 0.8274 * (1.0 - smoothstep(pipe.z + 5.0, pipe.z + 17.0, a))
+
+
 ## 0 to 1 bare stone at a course position.
 func rock(s: float, u: float) -> float:
 	return _bank(s, u).y
@@ -139,6 +171,9 @@ func bake() -> void:
 	for i in count:
 		base_height[i] = h
 		h -= tan(deg_to_rad(key_at(slope_keys, i * STEP))) * STEP
+		for drop in drops:
+			if drop.x >= i * STEP and drop.x < (i + 1) * STEP:
+				h -= drop.y
 		# Averaged over 24 m so banking eases in and out of bends.
 		var a := tangent[maxi(i - 6, 0)]
 		var b := tangent[mini(i + 6, count - 1)]
@@ -228,9 +263,10 @@ func surface(s: float, u: float) -> float:
 	var h := height_at(s) - hold * clampf(curvature_at(s) * 14.0, -0.24, 0.24)
 	var d := a - w
 	if d > 0.0:
-		var side := 0.8 + 0.35 * sin(s * 0.013 + signf(u) * 1.9)
-		h += side * (0.011 * d * d if d < 22.0 else 0.484 * d - 5.324)
+		h += flank(s, d, signf(u))
 	h += _bank(s, u).x + shape(s, u)
+	if pipe.w > 0.0:
+		h += pipe_shape(s, u)
 	for t in trails:
 		var k := t.weight(s, u)
 		if k > 0.0:

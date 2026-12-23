@@ -1,12 +1,12 @@
 extends SceneTree
-## A tidy rider takes the main line, then every shortcut, on the first course.
-## godot --headless --path . --script res://tests/route.gd
+## A tidy rider takes the main line, then every shortcut.
+## godot --headless --path . --script res://tests/route.gd -- COURSE
 
 const DT := 1.0 / 120.0
 
 
 func _initialize() -> void:
-	var course := Courses.make("emberwood")
+	var course := Courses.make(OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() else "emberwood")
 	var field := TerrainField.new()
 	field.build(course)
 	var view := CourseView.new()
@@ -14,7 +14,7 @@ func _initialize() -> void:
 	view.setup(field)
 	var bad := 0
 	var times := []
-	for shortcuts: bool in [false, true]:
+	for shortcuts: bool in ([false, true] if course.trails.size() else [false]):
 		for u: float in [-3.0, 0.0, 3.0]:
 			var r := RiderPhysics.new(field)
 			r.place(course.start_s, u)
@@ -46,6 +46,10 @@ func _initialize() -> void:
 			var ok: bool = t < 110.0 and stats.falls == 0
 			bad += 0 if ok else 1
 			print("  %s %s u=%+d  %.1f s  splits %s  falls %d  bumps %d  longest air %.1f s  top %d km/h  %s" % ["ok  " if ok else "FAIL", "shortcut " if shortcuts else "main line", u, t, marks, stats.falls, stats.bumps, stats.air, stats.top, log])
+	if course.trails.is_empty():
+		print("RESULT: ", "PASS" if bad == 0 else "FAILED")
+		quit(1 if bad else 0)
+		return
 	var gain: float = times[1] - times[4]
 	var fair := gain > 0.8 and gain < 5.0
 	bad += 0 if fair else 1

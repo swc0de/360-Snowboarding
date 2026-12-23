@@ -145,10 +145,13 @@ func height(x: float, z: float) -> float:
 
 
 func add_obstacle(x: float, z: float, radius: float) -> void:
-	var key := Vector2i(floori(x / BIN), floori(z / BIN))
-	if not obstacles.has(key):
-		obstacles[key] = []
-	obstacles[key].append(Vector3(x, z, radius))
+	# Filed under every bin it touches, so big things are solid all over.
+	for i in range(floori((x - radius) / BIN), floori((x + radius) / BIN) + 1):
+		for j in range(floori((z - radius) / BIN), floori((z + radius) / BIN) + 1):
+			var key := Vector2i(i, j)
+			if not obstacles.has(key):
+				obstacles[key] = []
+			obstacles[key].append(Vector3(x, z, radius))
 
 
 ## First obstacle overlapping a circle, or Vector3.ZERO.

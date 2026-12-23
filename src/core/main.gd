@@ -28,7 +28,7 @@ var _hud_screen := TextureRect.new()
 var _camera := ChaseCamera.new()
 var _views: Array[RiderView] = []   ## Entry order; the player first.
 var _model: RiderModel    ## The player's own.
-var _snow := Snowfall.new()
+var _snow: Snowfall
 var _glare := SunGlare.new()
 var _splits: Array[float] = []       ## This run, then the best run, at each split.
 var _best_splits: Array[float] = []
@@ -51,7 +51,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	_rivals = cfg.get_value("game", "rivals", true) and not "--solo" in args
 	var against: Array[Dictionary] = []
-	if _rivals and not course.practice:
+	if _rivals and not course.practice and not course.park:
 		against = Roster.LIST.slice(1)
 	race = Race.new(field, Roster.LIST[0], against)
 	rider = race.entries[0].rider
@@ -73,8 +73,10 @@ func _ready() -> void:
 		_world.add_child(v)
 		_views.append(v)
 	_model = _views[0].model
+	_snow = Snowfall.new(int(420 * course.look.get("flakes", 1.0)))
+	_snow.set_wind(course.look.get("wind", Vector3(0.8, -1.7, 0.4)))
+	_snow.set_size(course.look.get("flake_size", 1.0))
 	_world.add_child(_snow)
-	_snow.multimesh.visible_instance_count = int(_snow.multimesh.instance_count * course.look.get("flakes", 1.0))
 	_glare.camera = _camera
 	_glare.field = field
 	_glare.strength = course.look.get("glare", 0.0)

@@ -39,16 +39,20 @@ func setup(terrain: TerrainField) -> void:
 	_make_fences()
 	_make_gate(course.start_s + 6.0, Color(0.15, 0.16, 0.20), Color(0.88, 0.38, 0.08), "START")
 	_make_gate(course.finish_s, Color(0.95, 0.20, 0.28), Color(1.0, 0.85, 0.15), "FINISH")
-	_make_boards()
-	_make_rocks()
-	_make_lodge()
+	if course.hoardings:
+		_make_boards()
+	if course.boulders:
+		_make_rocks()
+	if course.lodge:
+		_make_lodge()
 	for at in course.splits:
 		_make_split(at)
 	course.decorate(self)
 	for id: int in jobs:
 		WorkerThreadPool.wait_for_task_completion(id)
 	_make_sky()
-	_make_backdrop()
+	if not course.look.get("whiteout", false):
+		_make_backdrop()
 
 
 func _apply_look() -> void:
@@ -58,6 +62,8 @@ func _apply_look() -> void:
 	for p: String in ["sun_color", "shade_color", "fog_color"]:
 		var c: Color = k[p]
 		rs.global_shader_parameter_set(p, Vector3(c.r, c.g, c.b))
+	var fill: Color = k.get("fill", Color.WHITE)
+	rs.global_shader_parameter_set("fill_tint", Vector3(fill.r, fill.g, fill.b))
 	rs.global_shader_parameter_set("fog_near", k.fog_near)
 	rs.global_shader_parameter_set("fog_far", k.fog_far)
 
@@ -143,6 +149,9 @@ func _make_terrain() -> void:
 	mat.set_shader_parameter("powder_tex", Textures.get_tex("powder"))
 	mat.set_shader_parameter("ice_tex", Textures.get_tex("ice"))
 	mat.set_shader_parameter("rock_tex", Textures.get_tex("cliff"))
+	var lamp: Color = course.look.get("glow_light", Color(1.30, 0.84, 0.52))
+	mat.set_shader_parameter("glow_light", Vector3(lamp.r, lamp.g, lamp.b))
+	mat.set_shader_parameter("glow_flicker", course.look.get("glow_flicker", 0.10))
 	for cj in range(1, field.nz - 2, CHUNK):
 		for ci in range(1, field.nx - 2, CHUNK):
 			var mesh := _chunk(ci, cj)
@@ -324,7 +333,7 @@ func add_multi(mm: MultiMesh, mat: Material = null) -> void:
 ## Edge poles. Their even spacing is what the eye reads speed from.
 func _make_markers() -> void:
 	var kits: Array[MeshKit] = []
-	for col: Color in [Color(1.0, 0.42, 0.08), Color(0.12, 0.40, 0.95)]:
+	for col: Color in course.pole_colors:
 		var kit := MeshKit.new()
 		kit.loft([[Vector3(0, 1.7, 0), 0.07, 0.07, col], [Vector3(0, 1.0, 0), 0.07, 0.07, col],
 			[Vector3(0, 0.99, 0), 0.07, 0.07, Color.WHITE], [Vector3(0, 0.6, 0), 0.07, 0.07, Color.WHITE],
@@ -337,10 +346,10 @@ func _make_markers() -> void:
 			var u := (CourseDef.key_at(course.width_keys, s) + 1.0) * (1.0 if side == 1 else -1.0)
 			var xz := course.to_world_xz(s, u)
 			if course.fence_at(s, signf(u)) != 0.0 or course.on_trail(s, u, 2.0):
-				s += 12.0
+				s += course.pole_gap
 				continue
 			spots.append(Transform3D(Basis(Vector3.FORWARD, 0.06 * (side * 2 - 1)), Vector3(xz.x, field.height(xz.x, xz.y), xz.y)))
-			s += 12.0
+			s += course.pole_gap
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = kits[side].build()
@@ -368,8 +377,8 @@ func _plan_forest() -> Array[Transform3D]:
 	while s < course.length - 8.0:
 		var w := CourseDef.key_at(course.width_keys, s)
 		for side: float in [-1.0, 1.0]:
-			for row in 4:
-				var u := (w + 21.0 + row * 9.0 + _rng.randf_range(-2.0, 2.0)) * side
+			for row in course.forest_rows:
+				var u := (w + course.forest_out + row * 9.0 + _rng.randf_range(-2.0, 2.0)) * side
 				if absf(u) > course.band - 5.0:
 					continue
 				var xz := course.to_world_xz(s + row * 2.0, u)
@@ -602,6 +611,8 @@ func _make_sky() -> void:
 	kit.loft(rings, 20, false, false)
 	var mat := Materials.shader("sky")
 	mat.set_shader_parameter("clouds", Textures.get_tex("clouds"))
+	mat.set_shader_parameter("stars", k.get("stars", 0.0))
+	mat.set_shader_parameter("sun_disc", k.get("sun_disc", 1.0))
 	var mist: Color = k.get("mist", haze)
 	mat.set_shader_parameter("mist", Vector3(mist.r, mist.g, mist.b))
 	if k.get("overcast", 0.0) > 0.0:

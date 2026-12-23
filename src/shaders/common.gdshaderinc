@@ -5,6 +5,7 @@ global uniform vec3 sun_dir;
 global uniform vec3 sun_color;
 global uniform vec3 shade_color;
 global uniform vec3 fog_color;
+global uniform vec3 fill_tint;
 global uniform float fog_near;
 global uniform float fog_far;
 global uniform float fx_time;

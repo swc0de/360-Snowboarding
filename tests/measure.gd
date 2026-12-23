@@ -272,7 +272,8 @@ func slope_run() -> void:
 	print("  physics cost %.1f us per rider step" % (float(used) / steps))
 
 
-## Fences hold from both sides at any speed and angle; falls fill the damage
+## Nobody gets out through a fence at any speed or angle, and nobody is trapped
+## behind one. Falls fill the damage
 ## meter and clean riding empties it.
 func solid() -> void:
 	print("\nFences and damage")
@@ -304,7 +305,7 @@ func solid() -> void:
 						if at == 0.0:
 							break
 						var beyond := (absf(r.progress.y) - at) * toward
-						if beyond > 0.1 and r.pos.y - f.height(r.pos.x, r.pos.z) < 1.0:
+						if not outside and beyond > 0.1 and r.pos.y - f.height(r.pos.x, r.pos.z) < 1.0:
 							through += 1
 							break
 					run(r, c, 6.0)

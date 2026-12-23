@@ -15,7 +15,7 @@ void vertex() {
 	vec3 n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	lit = sunlit(n, 1.0);
 	float facing = max(dot(n, normalize(CAMERA_POSITION_WORLD - w)), 0.0);
-	lit = mix(lit, vec3(0.62, 0.62, 0.68) + 0.48 * facing + 0.30 * sun_color * max(dot(n, sun_dir), 0.0), fill);
+	lit = mix(lit, (vec3(0.62, 0.62, 0.68) + 0.48 * facing) * fill_tint + 0.30 * sun_color * max(dot(n, sun_dir), 0.0), fill);
 	lit = mix(lit, vec3(1.0), glow);
 	fogged = fog_amount(distance(CAMERA_POSITION_WORLD, w));
 }

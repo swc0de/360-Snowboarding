@@ -48,6 +48,22 @@ func line_at(r: RiderPhysics, s: float) -> float:
 	return line_u
 
 
+## How sharply the chosen line itself bends, for side trails that cut across.
+func _bend(r: RiderPhysics, s: float) -> float:
+	var course := r.field.course
+	var trail: Trail
+	if shortcuts:
+		for t in course.trails:
+			if s - 14.0 > t.from_s() and s + 14.0 < t.to_s():
+				trail = t
+	if trail == null:
+		return course.curvature_at(s)
+	var a := course.to_world_xz(s - 14.0, line_at(r, s - 14.0))
+	var b := course.to_world_xz(s, line_at(r, s))
+	var c := course.to_world_xz(s + 14.0, line_at(r, s + 14.0))
+	return 0.6 * (b - a).angle_to(c - b) / 14.0   # a side trail is wide enough to cut a little
+
+
 ## Fastest speed that still holds the bends coming up, allowing for ice.
 func corner_speed(r: RiderPhysics) -> float:
 	var course := r.field.course
@@ -56,7 +72,7 @@ func corner_speed(r: RiderPhysics) -> float:
 	var d := 5.0
 	while d < reach:
 		var s := r.progress.x + d
-		var k := absf(course.curvature_at(s))
+		var k := absf(_bend(r, s))
 		if k > 0.001:
 			var snow := course.snow(s, line_u)
 			var grip := lerpf(r.tune.grip_packed, r.tune.grip_ice, snow.x) * 0.62

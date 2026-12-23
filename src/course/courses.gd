@@ -2,14 +2,22 @@ class_name Courses
 extends RefCounted
 ## Every course by name. The first is the default.
 
-const NAMES: Array[String] = ["emberwood", "proving"]
+const NAMES: Array[String] = ["emberwood", "lanternfall", "glassthroat", "kilowatt", "whiteroom", "scrapyard", "proving"]
+const RACES: Array[String] = ["emberwood", "lanternfall", "glassthroat", "kilowatt", "whiteroom"]
 
 static var current := NAMES[0]
 static var chosen := false      ## True once the command line has been read.
 
 
 static func _new(name: String) -> CourseDef:
-	return ProvingGround.new() as CourseDef if name == "proving" else Emberwood.new() as CourseDef
+	match name:
+		"lanternfall": return Lanternfall.new()
+		"glassthroat": return Glassthroat.new()
+		"kilowatt": return Kilowatt.new()
+		"whiteroom": return WhiteRoom.new()
+		"scrapyard": return Scrapyard.new()
+		"proving": return ProvingGround.new()
+	return Emberwood.new()
 
 
 static func next(name: String) -> String:

@@ -6,6 +6,8 @@ render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, fog_dis
 uniform sampler2D clouds : filter_linear, repeat_enable;
 uniform sampler2D strip : filter_linear, repeat_enable;
 uniform float overcast = 0.0;
+uniform float stars = 0.0;
+uniform float sun_disc = 1.0;
 uniform vec3 mist = vec3(0.7);
 uniform vec3 cloud_light = vec3(1.0, 0.9, 0.8);
 
@@ -31,9 +33,17 @@ void fragment() {
 	float toward = max(dot(d, sun_dir), 0.0);
 	c = mix(c, mix(cloud_light * 0.93, vec3(1.0, 0.97, 0.88), toward), stroke * 0.72);
 	// Sun: hot core, soft disc, wide warm haze.
-	vec3 warm = vec3(1.0, 0.82, 0.55);
+	vec3 warm = vec3(1.0, 0.82, 0.55) * sun_disc;
 	c += warm * (pow(toward, 9.0) * 0.20 + pow(toward, 90.0) * 0.38) * COLOR.a;
 	c = mix(c, vec3(1.0, 0.98, 0.90), smoothstep(0.9965, 0.9985, toward) * COLOR.a);
+	if (stars > 0.0 && d.y > 0.02) {
+		vec2 grid = vec2(atan(d.x, -d.z) * 34.0, d.y * 46.0);
+		vec2 cell = floor(grid);
+		float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5);
+		vec2 spot = vec2(fract(h * 17.0), fract(h * 41.0)) * 0.6 + 0.2;
+		float star = smoothstep(0.13, 0.03, length(fract(grid) - spot)) * step(0.80, h);
+		c += vec3(0.85, 0.90, 1.0) * star * stars * (0.4 + 0.6 * fract(h * 91.0)) * smoothstep(0.02, 0.2, d.y);
+	}
 	if (overcast > 0.0) {
 		vec2 at = vec2(atan(d.x, -d.z) * 0.31831 + fx_time * 0.0008, 1.0 - clamp(asin(clamp(d.y, 0.0, 1.0)) / 0.95, 0.004, 0.99));
 		vec3 cloud = textureLod(strip, at, 0.0).rgb;

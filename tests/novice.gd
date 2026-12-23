@@ -6,7 +6,7 @@ const DT := 1.0 / 120.0
 
 
 func _initialize() -> void:
-	var course := Courses.make("emberwood" if "emberwood" in OS.get_cmdline_user_args() else "proving")
+	var course := Courses.make(OS.get_cmdline_user_args()[-1] if OS.get_cmdline_user_args().size() and OS.get_cmdline_user_args()[-1] in Courses.NAMES else "proving")
 	var field := TerrainField.new()
 	field.build(course)
 	var view := CourseView.new()

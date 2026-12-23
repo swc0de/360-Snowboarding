@@ -287,6 +287,22 @@ func _take_off() -> void:
 	wind = wound
 	spin_rate = wound * 3.4
 	took_off_switch = stance < 0
+	_leave_pipe()
+
+
+## Real pipe walls end upright. This one leans, so send the rider up rather
+## than out over the deck, and down again onto the same wall.
+func _leave_pipe() -> void:
+	var pipe := field.course.pipe
+	if pipe.w == 0.0 or progress.x < pipe.x + 10.0 or progress.x > pipe.y - 10.0:
+		return
+	if absf(progress.y) < pipe.z * 0.72 or absf(progress.y) > pipe.z + 1.5:
+		return
+	var t := field.course.tangent_at(progress.x)
+	var out := Vector3(-t.y, 0, t.x) * signf(progress.y)
+	var going := vel.dot(out)
+	if going > 0.8:
+		vel += out * (-0.7 - going) + Vector3.UP * going * 0.45
 
 
 func _reset_trick() -> void:
@@ -558,22 +574,21 @@ func _collide() -> void:
 	_hit_wall(away)
 
 
-## Log fences are a line in course space. Stop the rider crossing it, from
-## either side, unless they are above it.
+## Log fences are a line in course space. Stop the rider leaving the
+## piste through one, unless they are above it. Anyone who ends up behind one is
+## let back in: a fence must never be a trap.
 func _fence(was: Vector2) -> void:
 	var side := signf(progress.y)
 	var line := absf(field.course.fence_at(progress.x, side))
-	if line == 0.0 or was.y * side < 0.0:
+	if line == 0.0 or was.y * side < 0.0 or absf(was.y) > line:
 		return
-	var old := absf(was.y)
 	var now := absf(progress.y)
-	var outside := old > line
-	if (now > line - BODY_RADIUS) if not outside else (now < line + BODY_RADIUS):
+	if now > line - BODY_RADIUS:
 		if pos.y - field.height(pos.x, pos.z) > 1.25:
 			return
 		var t := field.course.tangent_at(progress.x)
-		var away := Vector3(-t.y, 0, t.x) * side * (1.0 if outside else -1.0)
-		var xz := field.course.to_world_xz(progress.x, (line + (BODY_RADIUS if outside else -BODY_RADIUS)) * side)
+		var away := Vector3(-t.y, 0, t.x) * -side
+		var xz := field.course.to_world_xz(progress.x, (line - BODY_RADIUS) * side)
 		pos.x = xz.x
 		pos.z = xz.y
 		if state != State.AIR:
