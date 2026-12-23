@@ -24,9 +24,11 @@ func _init() -> void:
 		Vector2(760, 25), Vector2(860, 29), Vector2(1000, 24), Vector2(1280, 26), Vector2(1400, 30),
 	])
 	ramps = [
+		Ramp.new(150, -10.0, 10.0, 8.0, 1.8),  # early side kicker, to learn tricks on
 		Ramp.new(232, 0.0, 9.0, 9.0, 1.3),     # small, on the straight
 		Ramp.new(905, -9.0, 11.0, 8.0, 2.3),   # medium line
 		Ramp.new(905, 8.0, 14.0, 8.0, 3.6),    # large line, side by side
+		Ramp.new(1020, 9.0, 11.0, 8.0, 2.2),   # one more before the finale
 		Ramp.new(1120, 0.0, 12.0, 12.0, 2.5),  # finale
 	]
 	start_s = 24.0

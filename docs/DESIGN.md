@@ -92,8 +92,8 @@ A 64-bit or early 128-bit console game shown at 520 lines. The picture is sharp;
 | # | Stage | Status |
 | --- | --- | --- |
 | 1 | Plan and structure | done |
-| 2 | One rider, one test slope, physics tuned | done, awaiting play-test notes |
-| 3 | Tricks, landings, crashes | |
+| 2 | One rider, one test slope, physics tuned | done |
+| 3 | Tricks, landings, crashes | done, awaiting play-test notes |
 | 4 | One finished course, final visuals, HUD | |
 | 5 | AI racers, race flow | |
 | 6 | Remaining courses, riders, boards, modes | |

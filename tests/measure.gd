@@ -1,6 +1,6 @@
 extends SceneTree
 ## Physics checks. Run: godot --headless --path . --script res://tests/measure.gd
-## One section only: add `-- carving` (speeds, carving, jumping, landing, slope, solid).
+## One section only: add `-- carving` (speeds, carving, jumping, landing, slope, solid, tricks, falls).
 ## Prints the numbers behind the feel and fails if one leaves its intended range.
 
 const DT := 1.0 / 120.0
@@ -9,7 +9,7 @@ var fields := {}
 
 
 func _initialize() -> void:
-	var sections := {"speeds": speeds, "carving": carving, "jumping": jumping, "landing": landing_rules, "slope": slope_run, "solid": solid}
+	var sections := {"speeds": speeds, "carving": carving, "jumping": jumping, "landing": landing_rules, "slope": slope_run, "solid": solid, "tricks": tricks, "falls": falls}
 	var only := OS.get_cmdline_user_args()
 	for key: String in sections:
 		if only.is_empty() or key in only:
@@ -320,3 +320,149 @@ func solid() -> void:
 	check("damage from one fall", hurt, 0.15, 0.35)
 	run(r2, RiderControls.new(), 10.0)
 	check("damage healed by 10 s of riding", hurt - r2.damage, 0.08, 0.2)
+
+
+## Rides one jump with the test pilot doing a trick. Returns the outcome.
+func trick(kmh: float, ramp: Ramp, spin: int, grab: String, wind_up: bool, hold_on := false) -> Dictionary:
+	var r := rider(plane(14, Vector2.ZERO, ramp), kmh / 3.6, 60)
+	var c := RiderControls.new()
+	var p := Pilot.new()
+	p.trick_spin = spin
+	p.trick_grab = grab
+	var score := TrickScore.new(r)
+	var out := {quality = 0, air = 0.0, name = "", points = 0, rider = r}
+	score.scored.connect(func(n: String, pts: int, _q: String) -> void:
+		out.name = n
+		out.points = pts)
+	r.landed.connect(func(q: int, _i: float) -> void: out.quality = q)
+	r.crashed.connect(func(_i: float) -> void: out.quality = 3)
+	var flew := false
+	var lip := 100 + ramp.length - 0.6 if ramp else 100.0
+	for i in 1500:
+		p.drive(r, c)
+		c.tuck = false
+		if r.state == RiderPhysics.State.AIR:
+			flew = true
+			out.air += DT
+			if hold_on:
+				c.grab = Grabs.LIST[grab].hand
+				if r.grab == "": c.lean = Grabs.LIST[grab].lean
+		elif flew:
+			break
+		else:
+			c.steer = 0.0
+			c.brake = false
+			c.charge = r.progress.x > lip - 20.0 and r.progress.x < lip
+			if c.charge and wind_up and spin != 0:
+				c.spin = true
+				c.steer = signf(spin)
+		r.step(c, DT)
+	return out
+
+
+func tricks() -> void:
+	print("\nTricks, ridden by the test pilot")
+	var jumps := {
+		"flat, 60": [60.0, null], "small, 80": [80.0, Ramp.new(100, 0, 9, 14, 1.3)],
+		"medium, 80": [80.0, Ramp.new(100, 0, 11, 14, 2.3)], "large, 100": [100.0, Ramp.new(100, 0, 14, 14, 3.6)],
+	}
+	var most := {}
+	for key: String in jumps:
+		for wound: bool in [false, true]:
+			var line := ""
+			for deg: int in [180, 360, 540, 720, 900, 1080]:
+				var o := trick(jumps[key][0], jumps[key][1], deg, "", wound)
+				line += "  %d %s" % [deg, ["-", "CLEAN", "sketchy", "CRASH"][o.quality]]
+				if o.quality == 1 and o.name == str(deg):
+					most[key + (" wound" if wound else "")] = deg
+			print("    %-11s wind-up %-5s %s" % [key, wound, line])
+	check("flat ground, biggest clean spin", most.get("flat, 60", 0), 180, 180)
+	check("flat ground wound up", most.get("flat, 60 wound", 0), 180, 360)
+	check("small ramp wound up", most.get("small, 80 wound", 0), 360, 720)
+	check("large ramp without winding up", most.get("large, 100", 0), 360, 720)
+	check("large ramp wound up", most.get("large, 100 wound", 0), 1080, 1080)
+	var o1 := trick(80, jumps["small, 80"][1], 1080, "", true)
+	check("1080 off a small ramp falls", o1.quality, 3, 3)
+	var left := trick(80, jumps["small, 80"][1], -360, "", true)
+	check("spins go left as well", left.rider.spin_total, -7.0, -5.6)
+
+	var worst := 0
+	var line2 := ""
+	for id: String in Grabs.LIST:
+		var g := trick(80, jumps["medium, 80"][1], 0, id, false)
+		worst = maxi(worst, g.quality)
+		line2 += "  %s %d (%s)" % [id, g.points, ["-", "clean", "sketchy", "crash"][g.quality]]
+		check("%s is named" % id, 1.0 if g.name == id else 0.0, 1, 1)
+	print("   %s" % line2)
+	check("grabs let go in time land, worst result", worst, 1, 1)
+	var held := trick(80, jumps["medium, 80"][1], 0, "INDY", false, true)
+	check("holding a grab into the snow is not clean", held.quality, 2, 3)
+	var both := trick(100, jumps["large, 100"][1], 540, "INDY", true)
+	print("    540 with a grab: %s, %d points, %s" % [both.name, both.points, ["-", "clean", "sketchy", "crash"][both.quality]])
+	check("spin and grab together, points", both.points, 900, 3000)
+
+	# Scoring: repeats fade, falls score nothing.
+	var r := rider(plane(14), 15)
+	var s := TrickScore.new(r)
+	var got: Array[int] = []
+	s.scored.connect(func(_n: String, pts: int, _q: String) -> void: got.append(pts))
+	for i in 3:
+		r._reset_trick()
+		r.spin_total = PI
+		r.landed.emit(RiderPhysics.Landing.CLEAN, 5.0)
+	check("second 180 is worth less, ratio", float(got[1]) / got[0], 0.6, 0.8)
+	r._crash(9.0)
+	check("a fall adds nothing", s.total, got[0] + got[1] + got[2], got[0] + got[1] + got[2])
+
+
+func falls() -> void:
+	print("\nFalls")
+	# Board error at a fixed drop decides the kind of fall.
+	for t: Array in [["sideways", 0, 90, RiderPhysics.Fall.EDGE], ["nose first", -65, 0, RiderPhysics.Fall.NOSE], ["tail first", 65, 0, RiderPhysics.Fall.TAIL]]:
+		var r := rider(plane(14), 19.4)
+		r._take_off()
+		r.pos.y += 1.0
+		r.tune.air_assist = 0.0
+		r.tune.air_straighten = 0.0
+		var right := r.fwd.cross(r.up)
+		r.fwd = r.fwd.rotated(right, deg_to_rad(t[1])).rotated(r.up, deg_to_rad(t[2]))
+		r.up = r.up.rotated(right, deg_to_rad(t[1]))
+		var c := RiderControls.new()
+		for i in 600:
+			r.step(c, DT)
+			if r.state != RiderPhysics.State.AIR:
+				break
+		check("%s falls as %s" % [t[0], RiderPhysics.Fall.keys()[t[3]]], r.fall if r.state == RiderPhysics.State.CRASH else -1, t[3], t[3])
+	var down := func(tapping: bool, hurt: float) -> Array:
+		var r := rider(plane(14), 20)
+		r.damage = hurt
+		r._crash(9.0)
+		var out := r.knocked_out
+		var c := RiderControls.new()
+		var t := 0.0
+		while r.state == RiderPhysics.State.CRASH and t < 9.0:
+			c.charge = tapping and fmod(t, 0.2) < 0.1
+			r.step(c, DT)
+			t += DT
+		return [t, out, r.damage]
+	var idle: Array = down.call(false, 0.0)
+	var quick: Array = down.call(true, 0.0)
+	var ko: Array = down.call(false, 0.9)
+	check("seconds down", idle[0], 1.3, 2.6)
+	check("seconds saved by tapping jump", idle[0] - quick[0], 0.4, 1.6)
+	check("seconds down when knocked out", ko[0], idle[0] + 0.5, 4.0)
+	check("knock-out only at full damage", 1.0 if ko[1] and not idle[1] else 0.0, 1, 1)
+	check("damage after a knock-out", ko[2], 0.4, 0.6)
+	var sev := func(hurt: float) -> float:
+		var r := rider(plane(14), 19.4)
+		r._take_off()
+		r.pos.y += 1.0
+		r.damage = hurt
+		var right := r.fwd.cross(r.up)
+		r.fwd = r.fwd.rotated(right, deg_to_rad(28.0))
+		r.up = r.up.rotated(right, deg_to_rad(28.0))
+		var c := RiderControls.new()
+		while r.state == RiderPhysics.State.AIR:
+			r.step(c, DT)
+		return r.land_severity
+	check("same landing when badly hurt, severity ratio", sev.call(1.0) / sev.call(0.0), 1.15, 1.5)

@@ -6,6 +6,8 @@ extends RefCounted
 var line_u := 0.0
 var look_time := 0.9
 var tuck_limit := 0.25
+var trick_spin := 0        ## Degrees to turn on the next jump. Negative is to the left.
+var trick_grab := ""       ## Grabs.LIST name to hold on the next jump.
 
 
 func drive(r: RiderPhysics, c: RiderControls) -> void:
@@ -15,11 +17,20 @@ func drive(r: RiderPhysics, c: RiderControls) -> void:
 	var to := Vector3(goal.x - r.pos.x, 0, goal.y - r.pos.z).normalized()
 	var flat := Vector3(r.fwd.x, 0, r.fwd.z).normalized()
 	if r.state == RiderPhysics.State.AIR:
-		# Fly straight: point the board where the rider is going, pitch to the slope.
 		var going := Vector3(r.vel.x, 0, r.vel.z).normalized()
-		c.steer = clampf(-flat.signed_angle_to(going, Vector3.UP) * 1.5, -0.6, 0.6)
-		var err := (r.up - r.land_normal).dot(r.fwd)
+		var left := deg_to_rad(absi(trick_spin)) - r.spin_total * signf(trick_spin)
+		if left > r.spin_rate * r.spin_rate / (2.0 * r.tune.air_yaw_stop) + 0.05:
+			c.spin = true
+			c.steer = signf(trick_spin)
+		elif trick_spin == 0:
+			# Fly straight: point the board where the rider is going.
+			c.steer = clampf(-flat.signed_angle_to(going, Vector3.UP) * 1.5, -0.6, 0.6)
+		var err := (r.up - r.land_normal).dot(going)
 		c.lean = clampf(-err * 4.0, -1.0, 1.0)
+		if trick_grab != "" and (r.land_time < 0.0 or r.land_time > 0.65) and not (r.grab == "" and r.land_time > 0.0 and r.land_time < 1.0):
+			c.grab = Grabs.LIST[trick_grab].hand
+			if r.grab == "":
+				c.lean = Grabs.LIST[trick_grab].lean
 		return
 	var turn := -flat.signed_angle_to(to, Vector3.UP)
 	c.steer = clampf(turn * 3.0, -0.8, 0.8)

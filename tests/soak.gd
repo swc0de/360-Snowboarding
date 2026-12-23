@@ -40,6 +40,8 @@ func _initialize() -> void:
 				c.tuck = rng.randf() < 0.4
 				c.charge = rng.randf() < 0.35
 				c.brake = rng.randf() < 0.08
+				c.spin = rng.randf() < 0.3
+				c.grab = rng.randi_range(0, 2) if rng.randf() < 0.4 else 0
 			r.step(c, DT)
 			t += DT
 			if not (is_finite(r.pos.length()) and is_finite(r.vel.length()) and is_finite(r.fwd.length())):

@@ -5,6 +5,8 @@ extends RefCounted
 
 enum State { GROUND, AIR, CRASH }
 enum Landing { NONE, CLEAN, SKETCHY, CRASH }
+## How a fall started: hit something, caught an edge, over the nose, off the tail.
+enum Fall { WALL, EDGE, NOSE, TAIL }
 
 signal jumped(power: float)
 signal landed(quality: Landing, impact: float)
@@ -48,6 +50,16 @@ var land_impact := 0.0       ## Last landing: speed into the snow, m/s.
 var ground := GroundSample.new()
 var progress := Vector2.ZERO ## (s, u) course position.
 var damage := 0.0            ## 0 to 1. Falls and rough landings add up; clean riding heals.
+var fall := Fall.WALL
+var knocked_out := false     ## This fall filled the damage meter: a slow recovery.
+
+# Tricks. These keep their values after landing, until the next take-off.
+var wind := 0.0              ## -1 to 1, shoulders wound up for a spin.
+var spin_total := 0.0        ## Radians turned since take-off, signed.
+var grab := ""               ## Grab in progress (Grabs.LIST), or "".
+var grab_reach := 0.0        ## 0 to 1, hand on the board at 1.
+var grabs_held := {}         ## Grab name to seconds held.
+var took_off_switch := false
 
 var _probe := GroundSample.new()
 var _index := 0
@@ -56,6 +68,9 @@ var _was_charging := false
 var _jumped := false
 var _kick := 0.0             # Nose-up rotation still carried from the lip, rad/s.
 var _wobble_phase := 0.0
+var _kick_axis := Vector3.RIGHT
+var _spun := false           # Spin button used in this jump.
+var _taps := 0               # Jump presses while down, to get up sooner.
 
 
 func _init(terrain: TerrainField, tuning: RiderTuning = null) -> void:
@@ -85,6 +100,8 @@ func place(s: float, u: float, start_speed := 0.0) -> void:
 	spin_rate = 0.0
 	safe_time = 0.0
 	land_time = -1.0
+	knocked_out = false
+	_reset_trick()
 	_was_charging = false
 	_index = field.course.nearest_index_global(xz)
 	_update_progress()
@@ -103,7 +120,7 @@ func step(c: RiderControls, dt: float) -> void:
 		State.AIR:
 			_air(c, dt)
 		State.CRASH:
-			_tumble(dt)
+			_tumble(c, dt)
 	_collide()
 	var was := progress
 	_update_progress()
@@ -128,6 +145,9 @@ func _ground(c: RiderControls, dt: float) -> void:
 		_jump(n)
 		return
 	_was_charging = c.charge
+	var winding := c.charge and c.spin and absf(c.steer) > 0.3
+	wind = move_toward(wind, signf(c.steer) if winding else 0.0, dt / tune.wind_time)
+	grab_reach = move_toward(grab_reach, 0.0, dt * 6.0)
 	var is_low := c.charge or c.tuck
 	low = move_toward(low, 1.0 if is_low else 0.0, dt * 6.0)
 	braking = move_toward(braking, 1.0 if c.brake else 0.0, dt * 6.0)
@@ -137,7 +157,8 @@ func _ground(c: RiderControls, dt: float) -> void:
 	var unsteady := clampf(wobble * 1.4, 0.0, 1.0)
 
 	# Edge follows the stick with some weight behind it. Letting go is quicker.
-	var want := c.steer
+	# Winding up is done with the shoulders, so it does not dig the edge in.
+	var want := c.steer * (0.25 if winding else 1.0)
 	if unsteady > 0.0:
 		_wobble_phase += dt * 15.0
 		want = clampf(want * (1.0 - 0.45 * unsteady) + sin(_wobble_phase) * 0.42 * unsteady, -1.0, 1.0)
@@ -226,7 +247,7 @@ func _follow(dt: float, g_n: float) -> void:
 	if v_n > -2.5 and vel.length_squared() > 0.01:
 		vel *= before_speed / vel.length()  # smooth ground redirects, it does not brake
 	elif v_n < -tune.crash_impact:
-		_crash(-v_n)
+		_crash(-v_n, Fall.TAIL)
 		return
 	var g_load := clampf(1.0 - v_n / (dt * maxf(g_n, 1.0)), 0.0, 5.0)
 	load = lerpf(load, g_load, minf(dt * 12.0, 1.0))
@@ -249,6 +270,21 @@ func _take_off() -> void:
 	land_time = -1.0
 	_kick = -1.0
 	_jumped = false
+	var wound := wind
+	_reset_trick()
+	wind = wound
+	spin_rate = wound * 3.4
+	took_off_switch = stance < 0
+
+
+func _reset_trick() -> void:
+	wind = 0.0
+	spin_total = 0.0
+	grab = ""
+	grab_reach = 0.0
+	grabs_held = {}
+	took_off_switch = false
+	_spun = false
 
 
 # --- In the air -------------------------------------------------------------
@@ -276,9 +312,14 @@ func _air(c: RiderControls, dt: float) -> void:
 		# A lip that throws the board up also starts it rotating backwards.
 		# Leaning forward cancels it; ignoring it means landing on the tail.
 		_kick = maxf((land_normal - up).dot(fwd), 0.0) * tune.air_kick
+		_kick_axis = fwd.cross(up).normalized()
+	_reach(c, dt)
+	var free := 1.0 - grab_reach   # A hand on the board cannot help with balance.
 
 	# Turn and pitch are the rider's job. Self-levelling only gets part way.
-	var spin := c.steer * tune.air_yaw * tune.stat_turn
+	var wound := maxf(wind * signf(c.steer), 0.0)
+	var spin := c.steer * (tune.air_yaw + tune.air_yaw_wound * wound) * tune.stat_turn
+	_spun = _spun or (c.spin and absf(c.steer) > 0.3)
 	if not c.spin:
 		# Plain steering only angles the board. Spinning has to be asked for,
 		# otherwise every hop out of a turn would end sideways.
@@ -286,29 +327,38 @@ func _air(c: RiderControls, dt: float) -> void:
 		if going.dot(fwd) < 0.0:
 			going = -going
 		var off := fwd.signed_angle_to(going, up)
-		spin = clampf((c.steer * tune.air_steer - off) * 5.0, -tune.air_straighten, tune.air_straighten)
-	spin_rate = move_toward(spin_rate, spin, tune.air_yaw_acc * dt)
+		var most := tune.air_spot if _spun else tune.air_straighten
+		spin = clampf((c.steer * tune.air_steer - off) * 5.0, -most, most)
+	spin_rate = move_toward(spin_rate, spin, (tune.air_yaw_acc if c.spin else tune.air_yaw_stop) * dt)
+	spin_total += spin_rate * dt
 	fwd = fwd.rotated(up, -spin_rate * dt)
-	var right := fwd.cross(up).normalized()
-	if absf(c.lean) > 0.05:
-		var tilt := -c.lean * tune.air_pitch * dt
+	# Leaning is towards or away from the direction of flight, wherever the
+	# board happens to be pointing.
+	var right := _on_plane(vel, up).cross(up).normalized()
+	var lean := c.lean if grab == "" else 0.0  # the stick is choosing the grab
+	if absf(lean) > 0.05:
+		var tilt := -lean * tune.air_pitch * dt
 		up = up.rotated(right, tilt)
 		fwd = fwd.rotated(right, tilt)
 	if _kick > 0.0:
-		up = up.rotated(right, _kick * dt)
-		fwd = fwd.rotated(right, _kick * dt)
-		_kick *= 1.0 - minf(dt * (1.0 + 4.0 * absf(c.lean)), 1.0)
+		up = up.rotated(_kick_axis, _kick * dt)
+		fwd = fwd.rotated(_kick_axis, _kick * dt)
+		_kick *= 1.0 - minf(dt * (1.0 + 4.0 * absf(lean)), 1.0)
 	var axis := up.cross(land_normal)
 	if axis.length_squared() > 1e-6:
 		var full := up.angle_to(land_normal)
-		var help := tune.air_assist * tune.stat_balance * (1.0 - 0.8 * absf(c.lean))
+		var help := tune.air_assist * tune.stat_balance * (1.0 - 0.8 * absf(lean)) * (0.4 + 0.6 * free)
 		var angle := minf(full, full * help * dt)
 		up = up.rotated(axis.normalized(), angle).normalized()
 		fwd = fwd.rotated(axis.normalized(), angle)
 	fwd = _on_plane(fwd, up)
-	# There is no roll control, so a sideways tilt always levels itself out.
+	# There is no roll control, so a sideways tilt levels itself out, except in
+	# mid-spin, where it would quietly cancel a mistake in pitch.
+	var settle := 6.0 * (1.0 - clampf(absf(spin_rate) / 3.0, 0.0, 1.0))
 	var level := _on_plane(land_normal, fwd)
-	up = up.slerp(level, minf(dt * 6.0, 1.0)).normalized() if up.dot(level) > -0.9 else level
+	if up.dot(level) > -0.9:
+		up = up.slerp(level, minf(dt * settle, 1.0)).normalized()
+	fwd = _on_plane(fwd, up)
 
 	pos += vel * dt
 	field.sample(pos.x, pos.z, _probe)
@@ -318,6 +368,25 @@ func _air(c: RiderControls, dt: float) -> void:
 			_hit_wall(-Vector3(vel.x, 0, vel.z).normalized())
 			return
 		_land()
+
+
+## Hand to board and back. The stick picks the grab as the button goes down;
+## changing grab means letting go first.
+func _reach(c: RiderControls, dt: float) -> void:
+	if c.grab and grab == "" and air_time > 0.05:
+		grab = Grabs.pick(c.grab, c.lean)
+	if grab == "":
+		return
+	var g: Dictionary = Grabs.LIST[grab]
+	if c.grab == g.hand:
+		grab_reach = minf(grab_reach + dt / (g.reach / tune.stat_balance), 1.0)
+		if grab_reach >= 1.0:
+			grabs_held[grab] = grabs_held.get(grab, 0.0) + dt
+	else:
+		grab_reach -= dt / 0.18
+		if grab_reach <= 0.0:
+			grab_reach = 0.0
+			grab = ""
 
 
 ## March the flight path to find when and on what slope the board comes down.
@@ -350,11 +419,12 @@ func _land() -> void:
 	if backwards:
 		yaw = 180.0 - yaw
 
-	var give := tune.stat_balance
+	var give := tune.stat_balance * (1.0 - tune.damage_cost * damage)
 	# Board angle is the skill. A harder impact makes the same mistake cost more,
 	# and only a truly huge drop hurts when the angle is right.
 	var mistake := maxf(tilt / tune.crash_tilt_deg, yaw / tune.crash_yaw_deg)
 	mistake *= 0.75 + 0.5 * impact / tune.heavy_impact
+	mistake += maxf(absf(spin_rate) - tune.air_spot, 0.0) * tune.spin_cost + grab_reach * tune.grab_cost
 	var severity := maxf(mistake, impact / tune.crash_impact) / give
 	land_severity = severity
 	land_tilt = tilt
@@ -368,7 +438,12 @@ func _land() -> void:
 	load = 1.0 + impact * 0.35
 	if severity >= 1.0 and safe_time <= 0.0:
 		vel = along
-		_crash(impact)
+		var kind := Fall.TAIL
+		if yaw / tune.crash_yaw_deg > tilt / tune.crash_tilt_deg:
+			kind = Fall.EDGE
+		elif up.dot(along) > 0.0:
+			kind = Fall.NOSE
+		_crash(impact, kind)
 		return
 	fwd = flat
 	up = n
@@ -392,8 +467,13 @@ func _land() -> void:
 
 # --- Going wrong ------------------------------------------------------------
 
-func _crash(impact: float) -> void:
+func _crash(impact: float, kind := Fall.WALL) -> void:
 	state = State.CRASH
+	fall = kind
+	_taps = 0
+	grab = ""
+	grab_reach = 0.0
+	wind = 0.0
 	crash_time = 0.0
 	wobble = 0.0
 	charge = 0.0
@@ -401,13 +481,17 @@ func _crash(impact: float) -> void:
 	braking = 0.0
 	_was_charging = false
 	damage = minf(damage + 0.24, 1.0)
+	knocked_out = damage >= 0.999
 	vel *= 0.8
 	vel.y += minf(impact * 0.15, 2.5)
 	crashed.emit(impact)
 
 
-func _tumble(dt: float) -> void:
+func _tumble(c: RiderControls, dt: float) -> void:
 	crash_time += dt
+	if c.charge and not _was_charging:
+		_taps += 1
+	_was_charging = c.charge
 	vel.y -= tune.gravity * dt
 	pos += vel * dt
 	field.sample(pos.x, pos.z, ground)
@@ -427,13 +511,20 @@ func _tumble(dt: float) -> void:
 			vel -= vel / v * minf(8.5 * dt, v)
 		spray = clampf(v / 14.0, 0.0, 1.0)
 		up = up.lerp(n, minf(dt * 5.0, 1.0)).normalized()
-		if (crash_time > 1.3 and v < 6.0) or crash_time > 2.4:
+		# Tapping jump gets the rider up sooner. A knock-out takes its time.
+		var rested := crash_time + 0.16 * mini(_taps, 6) - (1.9 if knocked_out else 0.0)
+		if crash_time > 0.8 and ((rested > 1.3 and v < 6.0) or rested > 2.4):
 			_stand_up(n)
 
 
 func _stand_up(n: Vector3) -> void:
 	state = State.GROUND
 	safe_time = 1.2
+	_was_charging = false
+	charge = 0.0
+	if knocked_out:
+		knocked_out = false
+		damage = 0.5
 	up = n
 	var t := field.course.tangent_at(progress.x)
 	fwd = _on_plane(Vector3(t.x, 0, t.y), n)

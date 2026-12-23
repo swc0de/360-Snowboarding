@@ -2,6 +2,7 @@ extends Node
 ## Dev only. Saves window pictures at chosen moments of the demo ride.
 ## godot --path . --fixed-fps 30 res://tools/capture.tscn -- --demo out=/dir t=3,8,20
 ## Extra: from=S:KMH:U starts there, steer=X holds the stick, keys=charge,tuck,brake holds buttons,
+## trick=DEGREES:GRAB lets the demo rider do one on every jump, air starts 5 m up, spin and grab=NAME do tricks,
 ## paused and f1 open those panels, crash starts with a fall, clean hides the HUD, view=SIDE,UP,BACK,FOV sets a fixed camera around the rider.
 
 var _times: Array[float] = []
@@ -31,13 +32,21 @@ func _ready() -> void:
 	add_child(_main)
 	_main._hud_screen.visible = not _clean
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("steer=") or a.begins_with("keys=") or a == "crash":
+		if a.begins_with("steer=") or a.begins_with("keys=") or a == "crash" or a.begins_with("grab=") or a == "spin":
 			if not _main.pilot is Held:
 				_main.pilot = Held.new()
 			if a.begins_with("steer="):
 				_main.pilot.steer = a.substr(6).to_float()
 			elif a.begins_with("keys="):
 				_main.pilot.keys = a.substr(5).split(",")
+			elif a.begins_with("grab="):
+				_main.pilot.grab = a.substr(5)
+			elif a == "spin":
+				_main.pilot.spin = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("trick="):
+			_main.pilot.trick_spin = a.substr(6).get_slice(":", 0).to_int()
+			_main.pilot.trick_grab = a.get_slice(":", 1)
 	if not _from.is_empty():
 		_main._phase = 1
 		_main._hud.hint_age = 99.0
@@ -45,6 +54,13 @@ func _ready() -> void:
 		_main.rider.place(_from[0].to_float(), _from[2].to_float() if _from.size() > 2 else 0.0, _from[1].to_float() / 3.6)
 		_main._store()
 		_main._camera.snap(_main.rider, _main.rider.pos)
+	if "air" in OS.get_cmdline_user_args():
+		_main.rider.pos.y += 5.0
+		_main.rider._take_off()
+		_main._store()
+	for kind: String in RiderPhysics.Fall.keys():
+		if "fall=" + kind in OS.get_cmdline_user_args():
+			_main.rider._crash(9.0, RiderPhysics.Fall[kind])
 	if "paused" in OS.get_cmdline_user_args():
 		_main._set_paused(true)
 	if "f1" in OS.get_cmdline_user_args():
@@ -57,6 +73,8 @@ func _ready() -> void:
 class Held extends Pilot:
 	var steer := 0.0
 	var keys := PackedStringArray()
+	var grab := ""
+	var spin := false
 
 	func drive(_r: RiderPhysics, c: RiderControls) -> void:
 		c.clear()
@@ -64,6 +82,10 @@ class Held extends Pilot:
 		c.charge = "charge" in keys
 		c.tuck = "tuck" in keys
 		c.brake = "brake" in keys
+		c.spin = spin
+		if grab != "":
+			c.grab = Grabs.LIST[grab].hand
+			c.lean = Grabs.LIST[grab].lean
 
 
 func _process(dt: float) -> void:

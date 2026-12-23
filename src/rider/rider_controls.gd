@@ -7,7 +7,8 @@ var lean := 0.0      ## -1 back (nose up) to 1 forward (nose down). Used in the 
 var tuck := false    ## Low stance without charging a jump.
 var charge := false  ## Hold to crouch and load, release to jump.
 var brake := false
-var spin := false    ## In the air, turns steering into rotation.
+var spin := false    ## In the air, turns steering into rotation. While charging, winds it up.
+var grab := 0        ## Grabs.REAR or Grabs.FRONT hand reaching for the board, 0 for neither.
 
 
 func clear() -> void:
@@ -17,3 +18,4 @@ func clear() -> void:
 	charge = false
 	brake = false
 	spin = false
+	grab = 0

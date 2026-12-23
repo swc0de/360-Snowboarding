@@ -33,4 +33,5 @@ func read(dt: float) -> RiderControls:
 	controls.brake = Input.get_action_strength("brake") > 0.35
 	controls.charge = Input.is_action_pressed("jump")
 	controls.spin = Input.is_action_pressed("dig")
+	controls.grab = Grabs.REAR if Input.is_action_pressed("grab_rear") else (Grabs.FRONT if Input.is_action_pressed("grab_front") else 0)
 	return controls

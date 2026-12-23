@@ -7,7 +7,8 @@ const PATH := "user://settings.cfg"
 
 const LABELS := {
 	steer_left = "Steer left", steer_right = "Steer right", lean_forward = "Nose down (air)",
-	lean_back = "Nose up (air)", dig = "Dig edge / spin (air)", tuck = "Tuck", brake = "Brake",
+	lean_back = "Nose up (air)", dig = "Dig edge / spin (air)",
+	grab_rear = "Grab, back hand", grab_front = "Grab, front hand", tuck = "Tuck", brake = "Brake",
 	jump = "Crouch / jump", restart = "Restart", pause = "Pause", picture = "Picture: 520 or 240 lines",
 	fullscreen = "Fullscreen", telemetry = "Telemetry",
 }
@@ -19,6 +20,8 @@ const DEFAULTS := {
 	lean_forward = ["k:W", "k:Up", "a:1-", "b:11"],
 	lean_back = ["k:S", "k:Down", "a:1+", "b:12"],
 	dig = ["k:Shift", "b:2"],
+	grab_rear = ["k:K", "k:E", "b:10"],
+	grab_front = ["k:J", "k:Q", "b:9"],
 	tuck = ["k:W", "k:Up", "a:5+"],
 	brake = ["k:S", "k:Down", "a:4+"],
 	jump = ["k:Space", "b:0"],

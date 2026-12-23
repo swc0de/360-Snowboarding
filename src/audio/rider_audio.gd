@@ -16,6 +16,8 @@ func _ready() -> void:
 	_shot("jump", Synth.thud(0.22, 210.0, 22.0, 1.1, 0.5))
 	_shot("crash", Synth.thud(0.9, 95.0, 7.0, 1.8, 0.16))
 	_shot("bump", Synth.thud(0.25, 260.0, 30.0, 0.7, 0.6))
+	_shot("grab", Synth.thud(0.13, 420.0, 40.0, 1.6, 0.35))
+	_shot("score", Synth.blip(1175.0, 0.28))
 	_shot("beep", Synth.blip(440.0, 0.22))
 	_shot("go", Synth.blip(880.0, 0.55))
 
@@ -63,7 +65,10 @@ func update(r: RiderPhysics, dt: float) -> void:
 	_mix("powder", on * powder * (0.22 + 0.45 * bite + 0.2 * pace), 0.75 + 0.5 * pace, dt)
 	_mix("ice", on * ice * (0.10 + 0.35 * bite + 0.1 * pace), 0.7 + 0.4 * pace + 0.25 * absf(sin(r.slip)), dt)
 	var air := 0.10 if r.state == RiderPhysics.State.AIR else 0.0
-	_mix("wind", 0.03 + 0.62 * pace * pace + air, 0.6 + 0.75 * pace, dt)
+	# A spin chops the wind, once for every half turn.
+	var whirl := clampf(absf(r.spin_rate) / 9.0, 0.0, 1.0) if air > 0.0 else 0.0
+	var chop := whirl * absf(sin(r.spin_total))
+	_mix("wind", 0.03 + 0.62 * pace * pace + air + 0.45 * chop, 0.6 + 0.75 * pace + 0.5 * chop, dt)
 
 
 func silence() -> void:

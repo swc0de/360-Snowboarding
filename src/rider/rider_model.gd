@@ -36,6 +36,10 @@ var _land := 0.0
 var _time := 0.0
 var _tumble := 0.0
 var _down := 0.0
+var _throw := 1.0    # Which way a caught edge throws the rider, in board space.
+var _wind := 0.0
+var _grab := {}      # Last grab, kept while the hand lets go.
+var _hold := 0.0
 
 
 func _init(look: Dictionary = DEFAULT_LOOK) -> void:
@@ -50,9 +54,15 @@ func absorb(amount: float) -> void:
 	_land = maxf(_land, amount)
 
 
-func start_tumble() -> void:
+func start_tumble(p: RiderPhysics) -> void:
 	_tumble = 0.0
 	_down = 1.0
+	_throw = 1.0 if p.vel.dot(p.fwd.cross(p.up)) * p.stance >= 0.0 else -1.0
+
+
+func stand() -> void:
+	_tumble = 0.0
+	_down = 0.0
 
 
 func pose(p: RiderPhysics, lean: float, dt: float) -> void:
@@ -68,6 +78,11 @@ func pose(p: RiderPhysics, lean: float, dt: float) -> void:
 	_lean = lerpf(_lean, lean, k.call(8.0))
 	_spin = lerpf(_spin, p.spin_rate / 3.0, k.call(8.0))
 	_land = maxf(_land - dt * 2.6, 0.0)
+	_wind = lerpf(_wind, p.wind if p.state == RiderPhysics.State.GROUND else 0.0, k.call(12.0))
+	if p.grab != "":
+		_grab = Grabs.LIST[p.grab]
+	_hold = move_toward(_hold, smoothstep(0.0, 1.0, p.grab_reach), dt * 9.0)
+	var hold := _hold if not _grab.is_empty() else 0.0
 	var crashed := p.state == RiderPhysics.State.CRASH
 	_down = move_toward(_down, 1.0 if crashed else 0.0, dt * (6.0 if crashed else 2.2))
 
@@ -86,13 +101,23 @@ func pose(p: RiderPhysics, lean: float, dt: float) -> void:
 	var crouch := clampf(_low * 0.85 + (_load - 1.0) * 0.16 + _land * 0.75 + _brake * 0.3 + absf(_edge) * 0.22, -0.12, 1.15)
 	crouch = lerpf(crouch, 0.42 + _low * 0.5, _air)
 	var hip_y := lerpf(0.76, 0.42, crouch)
+	if hold > 0.0:
+		hip_y = lerpf(hip_y, 0.42 + _grab.lift * 0.45, hold)
 	var hip := Vector3(-0.05 - 0.17 * crouch, hip_y, 0.04 * side)
 	hip.z += _lean * -0.10 * side * _air
 	if skid != 0.0:
 		hip.x -= 0.10 * _brake
 	var bend := lerpf(0.22, 0.95, crouch) + 0.12 * _brake
-	var chest_yaw := (0.45 + _spin * 0.5) * side
-	var torso := Basis(Vector3.UP, chest_yaw) * Basis(Vector3.BACK, -bend)
+	# Shoulders wind up against the coming spin, then lead it.
+	var chest_yaw := 0.45 * side - clampf(_spin, -1.5, 1.5) * 0.30 + _wind * 0.85
+	var tilt := 0.0
+	var gear := Transform3D.IDENTITY     # Feet and board, pulled about by a grab.
+	if hold > 0.0:
+		bend = lerpf(bend, _grab.bend, hold)
+		chest_yaw += _grab.twist * side * hold
+		tilt = -_grab.side * side * hold
+		gear = Transform3D(Basis(Vector3.BACK, _grab.tip * hold), Vector3(-_grab.back, _grab.lift, 0) * hold)
+	var torso := Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, chest_yaw) * Basis(Vector3.BACK, -bend)
 	torso = Basis(Vector3.BACK, -roll * 0.30) * torso   # shoulders stay nearer level
 	var chest := hip + torso * Vector3(0, 0.44, 0)
 	_place("hips", hip, Basis(Vector3.UP, chest_yaw * 0.4) * Basis(Vector3.BACK, -bend * 0.35))
@@ -105,10 +130,10 @@ func pose(p: RiderPhysics, lean: float, dt: float) -> void:
 	_place("head", neck, look)
 
 	for s: int in [-1, 1]:
-		var foot := Vector3(0.0, 0.055, STANCE_Z * s)
-		var toe := Basis(Vector3.UP, -0.22 * s)
+		var foot := gear * Vector3(0.0, 0.055, STANCE_Z * s)
+		var toe := gear.basis * Basis(Vector3.UP, -0.22 * s)
 		_place("boot%d" % s, foot, toe)
-		var ankle := foot + Vector3(-0.02, 0.17, 0)
+		var ankle := foot + gear.basis * Vector3(-0.02, 0.17, 0)
 		var socket := hip + Vector3(0, -0.02, 0.10 * s)
 		_limb("thigh%d" % s, "shin%d" % s, socket, ankle, Vector3(1.0, 0.1, 0.55 * s), THIGH, SHIN)
 
@@ -121,21 +146,40 @@ func pose(p: RiderPhysics, lean: float, dt: float) -> void:
 		hand += Vector3(_edge * 0.18, -absf(_edge) * (0.16 if ahead else -0.12), 0)
 		hand = hand.lerp(Vector3(0.12, hip_y + 0.52, 0.60 * s), _air * (0.75 - 0.5 * _low))
 		hand.y += _brake * 0.15
+		hand = Basis(Vector3.UP, _wind * 0.75) * hand
+		# Arms come in to spin fast.
+		hand = hand.lerp(Vector3(0.24, hip_y + 0.34, 0.24 * s), clampf(absf(_spin) - 0.6, 0.0, 1.0) * 0.8 * _air)
+		if hold > 0.0:
+			if (_grab.hand == Grabs.FRONT) == ahead:
+				hand = hand.lerp(gear * Vector3(_grab.at.x, _grab.at.y, _grab.at.z * -side), hold)
+			else:
+				hand = hand.lerp(chest + Vector3(-0.10, 0.34, 0.42 * s), hold * 0.9)
 		var flap := maxf(_wobble, _down)
 		hand += Vector3(sin(_time * 17.0 + s), sin(_time * 14.0 + s * 2.0) * 1.3, cos(_time * 15.0 + s)) * 0.22 * flap
 		_limb("arm%d" % s, "fore%d" % s, shoulder, hand, Vector3(-0.7, -0.7, 0.5 * s), UPPER_ARM, FOREARM)
-	_place("board", Vector3.ZERO, Basis(Vector3.BACK, -_edge * 0.16 * (1.0 - _air)))
+	_place("board", gear.origin, gear.basis * Basis(Vector3.BACK, -_edge * 0.16 * (1.0 - _air)))
 
 
-## Cartwheel, then slide to rest on one side, then get up.
+## Thrown according to how the fall began, then laid out on one side, then up.
 func _tumble_xf(p: RiderPhysics, dt: float) -> Transform3D:
-	var rate := clampf(p.speed * 0.85, 0.0, 12.0) if p.state == RiderPhysics.State.CRASH else 0.0
-	_tumble += rate * dt
-	var rest := roundf(_tumble / TAU) * TAU + 0.0
+	var crashed := p.state == RiderPhysics.State.CRASH
+	var rate := clampf(p.speed * 0.85, 0.0, 12.0) if crashed else 0.0
+	var rolls := p.fall == RiderPhysics.Fall.NOSE or p.fall == RiderPhysics.Fall.EDGE
+	_tumble += rate * (1.0 if rolls else 0.45) * dt
 	if rate < 5.0:
-		_tumble = lerpf(_tumble, rest, 1.0 - exp(-4.0 * dt))
+		_tumble = lerpf(_tumble, roundf(_tumble / TAU) * TAU, 1.0 - exp(-4.0 * dt))
 	var laid := smoothstep(0.0, 1.0, _down)
-	var spin := Basis(Vector3.RIGHT, -_tumble) * Basis(Vector3.BACK, 1.25 * laid * sin(minf(p.crash_time * 3.0, PI * 0.5)))
+	var over := 1.25 * laid * sin(minf(p.crash_time * 3.0, PI * 0.5))
+	var spin: Basis
+	match p.fall:
+		RiderPhysics.Fall.NOSE:    # head first over the front of the board
+			spin = Basis(Vector3.RIGHT, -_tumble * p.stance) * Basis(Vector3.BACK, over)
+		RiderPhysics.Fall.EDGE:    # flipped sideways over the edge that caught
+			spin = Basis(Vector3.BACK, -_tumble * _throw - over * _throw)
+		RiderPhysics.Fall.TAIL:    # down on the back, turning slowly as it slides
+			spin = Basis(Vector3.UP, _tumble) * Basis(Vector3.BACK, over * 1.1)
+		_:                         # bounced off something, onto the front
+			spin = Basis(Vector3.UP, -_tumble * 1.0) * Basis(Vector3.BACK, -over * 1.1)
 	var pivot := Vector3(0, 0.55, 0)
 	return Transform3D(spin, pivot * lerpf(1.0, 0.75, laid) - spin * pivot)
 

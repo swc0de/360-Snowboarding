@@ -23,9 +23,12 @@ var hint_age := 0.0
 var countdown := 0
 var new_best := false
 var pad := false
+var score: TrickScore
 
 var _call := ""
 var _call_ramp: Array[Color] = PAPER
+var _call_sub := ""
+var _points := 0.0         ## Score as drawn; counts up to the real value.
 var _call_age := 99.0
 var _map: ImageTexture
 var _map_lo := Vector2.ZERO
@@ -39,8 +42,9 @@ func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-func shout(text: String, ramp: Array[Color]) -> void:
+func shout(text: String, ramp: Array[Color], sub := "") -> void:
 	_call = text
+	_call_sub = sub
 	_call_ramp = ramp
 	_call_age = 0.0
 
@@ -56,6 +60,8 @@ func _process(dt: float) -> void:
 	card_age += dt
 	hint_age += dt
 	if rider:
+		if score:
+			_points = move_toward(_points, score.total, maxf(absf(score.total - _points) * 4.0, 60.0) * dt)
 		_shown = lerpf(_shown, rider.damage, 1.0 - exp(-7.0 * dt))
 	queue_redraw()
 
@@ -73,7 +79,9 @@ func _draw() -> void:
 	var w := int(size.x)
 	_draw_time()
 	_draw_damage()
+	_draw_score()
 	_draw_power()
+	_draw_trick(w)
 	_draw_speed(w)
 	_draw_map(w)
 	if hint_age < 9.0 and card == "":
@@ -118,7 +126,7 @@ func _draw_time() -> void:
 	BitFont.draw(self, Vector2(26, 18), "TIME", BitFont.MED, PAPER)
 	BitFont.draw(self, Vector2(176, 18), clock(time), BitFont.MED, SUN, 1.0)
 	if best > 0.0:
-		BitFont.draw(self, Vector2(28, 54), "BEST  " + clock(best), BitFont.SMALL, PAPER)
+		BitFont.draw(self, Vector2(28, 72), "BEST  " + clock(best), BitFont.SMALL, PAPER)
 
 
 ## Leaning cells that turn from bone to orange, left to right.
@@ -136,6 +144,27 @@ func _draw_damage() -> void:
 			draw_rect(Rect2(roundf(x) + 5, 38 + y, 1, 1), Color(INK, 0.7))
 
 
+func _draw_score() -> void:
+	_strip(Rect2(0, 53, 176, 14))
+	BitFont.draw(self, Vector2(26, 54), "TRICKS", BitFont.MED, PAPER)
+	BitFont.draw(self, Vector2(166, 54), str(roundi(_points)), BitFont.MED, SUN, 1.0)
+
+
+## Names the trick while it is still in the air. Turns blue when the board is
+## square enough to land.
+func _draw_trick(w: int) -> void:
+	if rider.state != RiderPhysics.State.AIR:
+		return
+	var text := TrickScore.name_of(rider)
+	if text == "":
+		return
+	var off := fposmod(absf(rider.spin_total) + PI * 0.5, PI) - PI * 0.5
+	var square := absf(off) < 0.42 and rider.up.angle_to(rider.land_normal) < 0.33 and rider.grab_reach <= 0.0
+	var wide := BitFont.width(text, BitFont.MED) + 40
+	_strip(Rect2((w - wide) / 2, 184, wide, 14), false, true)
+	BitFont.draw(self, Vector2(w * 0.5, 185), text, BitFont.MED, ICE if square else SUN, 0.5)
+
+
 ## Only on screen while a jump is being charged.
 func _draw_power() -> void:
 	if rider.charge <= 0.01:
@@ -148,6 +177,10 @@ func _draw_power() -> void:
 		var x := 72.0 + roundf((5 - y) * 0.45)
 		draw_rect(Rect2(x, 212 + y, 70, 1), Color(INK, 0.7))
 		draw_rect(Rect2(x, 212 + y, n, 1), Color.WHITE if full else Color(0.98, 0.80, 0.20).lerp(ORANGE, y / 6.0))
+	# Shoulders wound up for a spin, and which way.
+	var arrows := ceili(absf(rider.wind) * 3.0)
+	if arrows > 0:
+		BitFont.draw(self, Vector2(156, 209), (">" if rider.wind > 0.0 else "<").repeat(arrows), BitFont.MED, SUN if absf(rider.wind) >= 1.0 else PAPER)
 
 
 func _draw_speed(w: int) -> void:
@@ -203,7 +236,7 @@ func _draw_map(w: int) -> void:
 func _draw_call(w: int) -> void:
 	if _call_age > 1.45:
 		return
-	var y := 66.0
+	var y := 84.0
 	var x := w * 0.5 - BitFont.width(_call, BitFont.LARGE) * 0.5
 	for i in _call.length():
 		var ch := _call[i]
@@ -220,20 +253,22 @@ func _draw_call(w: int) -> void:
 		if off > -200.0:
 			BitFont.draw(self, Vector2(x, y + roundf(off)), ch, BitFont.LARGE, _call_ramp)
 		x += BitFont._cell(ch, BitFont.LARGE)
+	if _call_sub != "" and _call_age > 0.25 and _call_age < 1.4:
+		BitFont.draw(self, Vector2(w * 0.5, y + 27), _call_sub, BitFont.MED, PAPER, 0.5)
 
 
 func _draw_hint(w: int) -> void:
 	var rows: Array[Array]
 	if pad:
-		rows = [["STICK", "CARVE, FULL TO DIG IN"], ["RT / LT", "TUCK / BRAKE"], ["A", "HOLD, LET GO: JUMP"], ["UP / DOWN", "TILT IN THE AIR"], ["X + STICK", "SPIN IN THE AIR"], ["VIEW", "RESTART"]]
+		rows = [["STICK", "CARVE, FULL TO DIG IN"], ["RT / LT", "TUCK / BRAKE"], ["A", "HOLD, LET GO: JUMP"], ["UP / DOWN", "TILT IN THE AIR"], ["X + STICK", "SPIN IN THE AIR"], ["LB / RB", "GRAB IN THE AIR"], ["VIEW", "RESTART"]]
 	else:
-		rows = [["A / D", "CARVE"], ["+ SHIFT", "DIG IN, SPIN IN AIR"], ["W", "TUCK, NOSE DOWN"], ["S", "BRAKE, NOSE UP"], ["SPACE", "HOLD, LET GO: JUMP"], ["R", "RESTART"]]
+		rows = [["A / D", "CARVE"], ["+ SHIFT", "DIG IN, SPIN IN AIR"], ["W", "TUCK, NOSE DOWN"], ["S", "BRAKE, NOSE UP"], ["SPACE", "HOLD, LET GO: JUMP"], ["J / K", "GRAB IN THE AIR"], ["R", "RESTART"]]
 	# Down the left side, clear of the rider.
 	var slide := 0.0
 	if hint_age > 8.6:
 		slide = ease((hint_age - 8.6) / 0.4, 2.5) * w
 	for i in rows.size():
-		var y := 128 + i * 12
+		var y := 122 + i * 12
 		_strip(Rect2(-slide, y, 212 - i * 4, 11))
 		BitFont.draw(self, Vector2(66 - slide, y + 1), rows[i][0], BitFont.SMALL, SUN, 1.0)
 		BitFont.draw(self, Vector2(72 - slide, y + 1), rows[i][1], BitFont.SMALL, PAPER)
@@ -251,8 +286,13 @@ func _draw_card(w: int) -> void:
 	else:
 		BitFont.draw(self, Vector2(cx, 86), clock(time), BitFont.LARGE, PAPER, 0.5)
 		if not new_best or fmod(card_age, 0.6) < 0.42:
-			BitFont.draw(self, Vector2(cx, 120), "NEW BEST TIME!" if new_best else "BEST " + clock(best), BitFont.SMALL, SUN, 0.5)
-		BitFont.draw(self, Vector2(cx, 142), "A: RIDE AGAIN" if pad else "SPACE: RIDE AGAIN", BitFont.SMALL, ICE, 0.5)
+			BitFont.draw(self, Vector2(cx, 118), "NEW BEST TIME!" if new_best else "BEST " + clock(best), BitFont.SMALL, SUN, 0.5)
+		if score:
+			var line := "TRICKS %d" % score.total
+			if score.best_name != "":
+				line += "   BEST " + score.best_name
+			BitFont.draw(self, Vector2(cx, 132), line, BitFont.SMALL, PAPER, 0.5)
+		BitFont.draw(self, Vector2(cx, 146), "A: RIDE AGAIN" if pad else "SPACE: RIDE AGAIN", BitFont.SMALL, ICE, 0.5)
 
 
 ## F1. Numbers for tuning by feel.
@@ -271,6 +311,6 @@ func _draw_telemetry(w: int) -> void:
 		"HIT %d" % roundi(r.land_impact),
 		"SEVERITY %.2f" % r.land_severity,
 	]
-	draw_rect(Rect2(8, 66, 104, 106), Color(0.12, 0.12, 0.13, 0.7))
+	draw_rect(Rect2(8, 84, 104, 106), Color(0.12, 0.12, 0.13, 0.7))
 	for i in rows.size():
-		BitFont.draw(self, Vector2(14, 70 + i * 10), rows[i], BitFont.SMALL, PAPER)
+		BitFont.draw(self, Vector2(14, 88 + i * 10), rows[i], BitFont.SMALL, PAPER)

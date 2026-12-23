@@ -28,6 +28,8 @@ var _model := RiderModel.new()
 var _fx := SnowFx.new()
 var _snow := Snowfall.new()
 var _audio := RiderAudio.new()
+var _score: TrickScore
+var _held := false        # A grab is on, so its sound has played.
 var _prev_pos := Vector3.ZERO
 var _prev_basis := Basis.IDENTITY
 var _prev_vel := Vector3.ZERO
@@ -84,6 +86,9 @@ func _ready() -> void:
 	add_child(_hud_screen)
 	_hud.rider = rider
 	_hud.controls = input.controls
+	_score = TrickScore.new(rider)   # listens before _on_landed, so tricks are named first
+	_score.scored.connect(_on_scored)
+	_hud.score = _score
 	add_child(_audio)
 
 	rider.landed.connect(_on_landed)
@@ -136,8 +141,8 @@ func _restart() -> void:
 	rider.damage = 0.0
 	_fx.clear()
 	_store()
-	_model.start_tumble()
-	_model._down = 0.0
+	_model.stand()
+	_score.reset()
 	_camera.snap(rider, rider.pos)
 	_hud.set_card("")
 	_hud.hint_age = 0.0
@@ -277,6 +282,9 @@ func _process(dt: float) -> void:
 	_fx.update(rider, at, dt, _clock)
 	_snow.set_view_velocity(rider.vel)
 	_audio.update(rider, dt)
+	if rider.grab_reach >= 1.0 and not _held:
+		_audio.play("grab", 0.6)
+	_held = rider.grab_reach >= 1.0
 	_hud.time = _run_time
 
 
@@ -286,7 +294,9 @@ func _on_landed(q: RiderPhysics.Landing, impact: float) -> void:
 		_audio.play("land", clampf(impact / 13.0, 0.15, 1.0), 1.15 - impact * 0.02)
 		_camera.kick(impact)
 		_fx.burst(rider, rider.pos, clampf(impact / 14.0, 0.1, 1.0), _clock)
-	if q == RiderPhysics.Landing.CLEAN and rider.airtime_last > 0.55:
+	if TrickScore.name_of(rider) != "":
+		pass   # _on_scored calls it out
+	elif q == RiderPhysics.Landing.CLEAN and rider.airtime_last > 0.55:
 		_hud.shout("CLEAN", Hud.ICE)
 	elif q == RiderPhysics.Landing.SKETCHY:
 		_hud.shout("SKETCHY", Hud.HOT)
@@ -294,11 +304,20 @@ func _on_landed(q: RiderPhysics.Landing, impact: float) -> void:
 		Input.start_joy_vibration(0, 0.2, clampf(impact / 14.0, 0.1, 1.0), 0.18)
 
 
+func _on_scored(name: String, points: int, note: String) -> void:
+	var clean := note.ends_with("CLEAN")
+	_hud.shout(name, Hud.SUN if clean else Hud.HOT, "%s  +%d" % [note, points])
+	_audio.play("score", 0.45 if clean else 0.2, 1.0 if clean else 0.7)
+
+
 func _on_crashed(impact: float) -> void:
-	_model.start_tumble()
+	_model.start_tumble(rider)
 	_audio.play("crash", 1.0)
 	_camera.kick(maxf(impact, 9.0))
 	_fx.burst(rider, rider.pos, 1.0, _clock)
-	_hud.shout("WIPEOUT", Hud.RED)
+	var call: String = {
+		RiderPhysics.Fall.WALL: "WIPEOUT", RiderPhysics.Fall.EDGE: "CAUGHT AN EDGE",
+		RiderPhysics.Fall.NOSE: "OVER THE NOSE", RiderPhysics.Fall.TAIL: "SLAMMED"}[rider.fall]
+	_hud.shout("KNOCKED OUT" if rider.knocked_out else call, Hud.RED, "TAP JUMP TO GET UP")
 	if _hud.pad:
 		Input.start_joy_vibration(0, 0.7, 1.0, 0.45)

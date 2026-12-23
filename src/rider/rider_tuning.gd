@@ -38,10 +38,14 @@ var jump_max := 6.4
 var late_pop := 0.12         ## Grace after leaving a lip to still get the jump.
 
 # Air
-var air_yaw := 4.2           ## Spin speed while the spin button is held.
-var air_yaw_acc := 11.0
+var air_yaw := 4.4           ## Spin speed while the spin button is held, rad/s.
+var air_yaw_wound := 4.6     ## Extra spin speed from a full wind-up before the jump.
+var air_yaw_acc := 13.0
+var air_yaw_stop := 24.0     ## Opening up to stop a spin. Fast spins need to be let go early.
+var wind_time := 0.40        ## Seconds to wind up fully while crouched.
 var air_steer := 0.42        ## Board angle from plain steering in the air.
 var air_straighten := 1.3    ## How fast the board drifts back into line.
+var air_spot := 2.2          ## The same after a spin: the rider spots the landing.
 var air_pitch := 1.9
 var air_assist := 0.22       ## Fraction per second the rider self-levels to the landing.
 
@@ -53,6 +57,9 @@ var crash_yaw_deg := 62.0
 var crash_impact := 42.0     ## Speed into the snow no landing survives.
 var heavy_impact := 10.0     ## Impact at which angle errors start costing extra.
 var clean := 0.46            ## Severity under this is clean.
+var spin_cost := 0.16        ## Severity for each rad/s still turning at touchdown.
+var grab_cost := 0.55        ## Severity for still holding the board at touchdown.
+var damage_cost := 0.25      ## Balance lost at full damage.
 
 # Rider and board multipliers.
 var stat_speed := 1.0
