@@ -28,6 +28,9 @@ func _ready() -> void:
 			_view = a.substr(5).split(",")
 		elif a == "clean":
 			_clean = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("course="):
+			Courses.current = a.substr(7)
 	_main = (load("res://src/core/main.tscn") as PackedScene).instantiate()
 	add_child(_main)
 	_main._hud_screen.visible = not _clean
@@ -50,6 +53,8 @@ func _ready() -> void:
 	if not _from.is_empty():
 		_main._phase = 1
 		_main._hud.hint_age = 99.0
+		_main._hud.title_age = 99.0
+		_main._splits.assign(_main.field.course.splits)  # none left to announce
 		_main.rider.locked = false
 		_main.rider.place(_from[0].to_float(), _from[2].to_float() if _from.size() > 2 else 0.0, _from[1].to_float() / 3.6)
 		_main._store()

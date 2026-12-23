@@ -8,11 +8,16 @@ go() { name=$1; shift; ("$G" --headless --path . "$@" >"$O/$name" 2>&1; echo $? 
 for s in speeds carving jumping landing slope solid tricks falls; do go "$s" --script res://tests/measure.gd -- $s; done
 go play --fixed-fps 60 res://tests/play.tscn
 go novice --script res://tests/novice.gd
+go route --script res://tests/route.gd
+go switch --fixed-fps 60 --script res://tests/switch.gd
+go novice_e --script res://tests/novice.gd -- emberwood
+go soak0_e --script res://tests/soak.gd -- 0 emberwood
+go soak5_e --script res://tests/soak.gd -- 5 emberwood
 go soak0 --script res://tests/soak.gd -- 0
 go soak5 --script res://tests/soak.gd -- 5
 wait
 bad=0
-for s in speeds carving jumping landing slope solid tricks falls play novice soak0 soak5; do
+for s in speeds carving jumping landing slope solid tricks falls play switch route novice novice_e soak0 soak5 soak0_e soak5_e; do
 	echo "== $s"
 	grep -vE '^(Godot Engine|WARNING|ERROR: .*still in use|   at:|$)' "$O/$s"
 	[ "$(cat "$O/$s.code")" = 0 ] || bad=1

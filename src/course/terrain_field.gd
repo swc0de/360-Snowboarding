@@ -43,28 +43,47 @@ func build(def: CourseDef) -> void:
 	noise.seed = def.seed_value
 	noise.frequency = 0.02
 	noise.fractal_octaves = 3
-	var row_hint := def.nearest_index_global(origin)
+	# Nearest centreline point per 16 m block, searched in full, so a cell beside a
+	# sharp bend never settles on the wrong leg of it.
+	const BLOCK := 8
+	var across := ceili(float(nx) / BLOCK)
+	var hints := PackedInt32Array()
+	for j in ceili(float(nz) / BLOCK):
+		for i in across:
+			hints.append(def.nearest_index_global(origin + Vector2(i + 0.5, j + 0.5) * CELL * BLOCK))
+	var far := def.band + 5.0
 	for j in nz:
-		var hint := row_hint
 		for i in nx:
 			var p := origin + Vector2(i, j) * CELL
-			hint = def.nearest_index(p, hint)
-			if i == 0:
-				row_hint = hint
-			var c := def.to_course(p, hint)
+			var hint := hints[(j / BLOCK) * across + i / BLOCK]
 			var k := j * nx + i
+			# Empty country well away from the course.
+			if p.distance_squared_to(def.line[hint]) > (far + 24.0) * (far + 24.0):
+				course_u[k] = far
+				heights[k] = def.base_height[hint] + 30.0
+				powder[k] = 1.0
+				continue
+			hint = def.nearest_index(p, hint)
+			var c := def.to_course(p, hint)
 			var a := absf(c.y)
 			course_s[k] = c.x
 			course_u[k] = c.y
 			inside[k] = 1 if a < def.band else 0
 			var w := CourseDef.key_at(def.width_keys, c.x)
-			var rough := 0.16 + 1.5 * smoothstep(w + 2.0, w + 26.0, a)
+			var trail := 0.0
+			var fluff := 0.0
+			for t in def.trails:
+				var on := t.weight(c.x, c.y)
+				if on > trail:
+					trail = on
+					fluff = t.powder
+			var rough := 0.16 + 1.5 * smoothstep(w + 2.0, w + 26.0, a) * (1.0 - trail)
 			heights[k] = def.surface(c.x, c.y) + noise.get_noise_2d(p.x, p.y) * rough
 			var snow := def.snow(c.x, c.y)
 			# Off the piste is always soft.
 			var soft := smoothstep(w - 1.0, w + 4.0, a)
 			ice[k] = snow.x * (1.0 - soft)
-			powder[k] = maxf(snow.y, soft)
+			powder[k] = maxf(snow.y * (1.0 - trail), lerpf(soft, minf(soft, fluff), trail))
 
 
 func contains(x: float, z: float) -> bool:

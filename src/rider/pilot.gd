@@ -6,6 +6,7 @@ extends RefCounted
 var line_u := 0.0
 var look_time := 0.9
 var tuck_limit := 0.25
+var shortcuts := false     ## Take side trails.
 var trick_spin := 0        ## Degrees to turn on the next jump. Negative is to the left.
 var trick_grab := ""       ## Grabs.LIST name to hold on the next jump.
 
@@ -13,7 +14,7 @@ var trick_grab := ""       ## Grabs.LIST name to hold on the next jump.
 func drive(r: RiderPhysics, c: RiderControls) -> void:
 	c.clear()
 	var ahead := 8.0 + r.speed * look_time
-	var goal := r.field.course.to_world_xz(r.progress.x + ahead, line_u)
+	var goal := r.field.course.to_world_xz(r.progress.x + ahead, line_at(r, r.progress.x + ahead))
 	var to := Vector3(goal.x - r.pos.x, 0, goal.y - r.pos.z).normalized()
 	var flat := Vector3(r.fwd.x, 0, r.fwd.z).normalized()
 	if r.state == RiderPhysics.State.AIR:
@@ -37,6 +38,14 @@ func drive(r: RiderPhysics, c: RiderControls) -> void:
 	var limit := corner_speed(r)
 	c.tuck = absf(turn) < tuck_limit and r.speed < limit * 0.95
 	c.brake = r.speed > limit * 1.08
+
+
+func line_at(r: RiderPhysics, s: float) -> float:
+	if shortcuts:
+		for t in r.field.course.trails:
+			if s > t.from_s() and s < t.to_s():
+				return t.centre_at(s)
+	return line_u
 
 
 ## Fastest speed that still holds the bends coming up, allowing for ice.

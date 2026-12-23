@@ -70,6 +70,10 @@ var _kick := 0.0             # Nose-up rotation still carried from the lip, rad/
 var _wobble_phase := 0.0
 var _kick_axis := Vector3.RIGHT
 var _spun := false           # Spin button used in this jump.
+var stalled := 0.0           ## Seconds without getting anywhere. The game puts the rider back on course.
+var _stall_mark := 0.0
+var _rub := 0.0              # Time left turning away from something just touched.
+var _rub_away := Vector3.ZERO
 var _taps := 0               # Jump presses while down, to get up sooner.
 
 
@@ -105,6 +109,9 @@ func place(s: float, u: float, start_speed := 0.0) -> void:
 	_was_charging = false
 	_index = field.course.nearest_index_global(xz)
 	_update_progress()
+	stalled = 0.0
+	_stall_mark = progress.x
+	_rub = 0.0
 
 
 func step(c: RiderControls, dt: float) -> void:
@@ -125,6 +132,11 @@ func step(c: RiderControls, dt: float) -> void:
 	var was := progress
 	_update_progress()
 	_fence(was)
+	_turn_away(dt)
+	stalled += dt
+	if c.brake or absf(progress.x - _stall_mark) > 4.0:
+		stalled = 0.0
+		_stall_mark = progress.x
 	speed = vel.length()
 	damage = maxf(damage - dt * 0.012, 0.0)
 
@@ -568,11 +580,33 @@ func _fence(was: Vector2) -> void:
 			field.sample(pos.x, pos.z, _probe)
 			pos.y = _probe.height
 		_update_progress()
+		_rub = 0.4
+		_rub_away = away
 		if vel.dot(away) < -0.6:
 			_hit_wall(away)
 
 
+## A slow rider pressed against something turns to slide past it down the hill,
+## rather than leaning on it for ever.
+func _turn_away(dt: float) -> void:
+	_rub = maxf(_rub - dt, 0.0)
+	if _rub == 0.0 or state != State.GROUND or vel.length() > 9.0:
+		return
+	var t := field.course.tangent_at(progress.x)
+	var along := Vector3(-_rub_away.z, 0, _rub_away.x)
+	var down := along.dot(Vector3(t.x, 0, t.y))
+	# Dead square on: go round on the side nearer the piste.
+	if absf(down) < 0.12:
+		down = along.dot(Vector3(t.y, 0, -t.x)) * signf(progress.y)
+	var way := _on_plane(along * (1.0 if down >= 0.0 else -1.0) + _rub_away * 0.3, up)
+	var off := fwd.signed_angle_to(way, up)
+	fwd = fwd.rotated(up, clampf(off, -5.0 * dt, 5.0 * dt))
+	vel += way * 5.0 * dt
+
+
 func _hit_wall(away: Vector3) -> void:
+	_rub = 0.4
+	_rub_away = Vector3(away.x, 0, away.z).normalized()
 	var into := -vel.dot(away)
 	if into <= 0.0:
 		return

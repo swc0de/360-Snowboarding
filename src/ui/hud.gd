@@ -20,6 +20,7 @@ var show_telemetry := false
 var card := ""            ## "", "paused" or "finish"
 var card_age := 0.0
 var hint_age := 0.0
+var title_age := 0.0
 var countdown := 0
 var new_best := false
 var pad := false
@@ -28,6 +29,9 @@ var score: TrickScore
 var _call := ""
 var _call_ramp: Array[Color] = PAPER
 var _call_sub := ""
+var _split_text := ""
+var _split_good := true
+var _split_age := 99.0
 var _points := 0.0         ## Score as drawn; counts up to the real value.
 var _call_age := 99.0
 var _map: ImageTexture
@@ -49,6 +53,12 @@ func shout(text: String, ramp: Array[Color], sub := "") -> void:
 	_call_age = 0.0
 
 
+func split(text: String, good: bool) -> void:
+	_split_text = text
+	_split_good = good
+	_split_age = 0.0
+
+
 func set_card(name: String) -> void:
 	if card != name:
 		card = name
@@ -59,6 +69,8 @@ func _process(dt: float) -> void:
 	_call_age += dt
 	card_age += dt
 	hint_age += dt
+	title_age += dt
+	_split_age += dt
 	if rider:
 		if score:
 			_points = move_toward(_points, score.total, maxf(absf(score.total - _points) * 4.0, 60.0) * dt)
@@ -87,6 +99,8 @@ func _draw() -> void:
 	if hint_age < 9.0 and card == "":
 		_draw_hint(w)
 	_draw_call(w)
+	_draw_title(w)
+	_draw_split(w)
 	if countdown > 0 and card == "":
 		var n := str(countdown)
 		BitFont.draw(self, Vector2(w * 0.70, 130), n, BitFont.HUGE, SUN, 0.5)
@@ -144,6 +158,30 @@ func _draw_damage() -> void:
 			draw_rect(Rect2(roundf(x) + 5, 38 + y, 1, 1), Color(INK, 0.7))
 
 
+## Course name, sliding in from the right and out again as the run starts.
+func _draw_title(w: int) -> void:
+	if title_age > 2.9 or card != "":
+		return
+	var course := rider.field.course
+	var wide := BitFont.width(course.title, BitFont.LARGE) + 44
+	var x := float(w)
+	if title_age < 0.25:
+		x += (1.0 - ease(title_age / 0.25, 0.4)) * wide
+	elif title_age > 2.6:
+		x += ease((title_age - 2.6) / 0.3, 2.5) * wide
+	_strip(Rect2(x - wide, 12, wide, 24), true)
+	BitFont.draw(self, Vector2(x - 12, 15), course.title, BitFont.LARGE, SUN, 1.0)
+	BitFont.draw(self, Vector2(x - 12, 38), course.subtitle, BitFont.MED, PAPER, 1.0)
+
+
+func _draw_split(w: int) -> void:
+	if _split_age > 2.4 or card != "":
+		return
+	var wide := BitFont.width(_split_text, BitFont.MED) + 34
+	_strip(Rect2(w - wide, 34, wide, 14), true)
+	BitFont.draw(self, Vector2(w - 12, 35), _split_text, BitFont.MED, ICE if _split_good else RED, 1.0)
+
+
 func _draw_score() -> void:
 	_strip(Rect2(0, 53, 176, 14))
 	BitFont.draw(self, Vector2(26, 54), "TRICKS", BitFont.MED, PAPER)
@@ -199,9 +237,9 @@ func _paint_map() -> void:
 	for p in def.line:
 		lo = lo.min(p)
 		hi = hi.max(p)
-	_map_scale = 104.0 / (hi.y - lo.y)
+	_map_scale = minf(104.0 / (hi.y - lo.y), 84.0 / maxf(hi.x - lo.x, 1.0))
 	_map_lo = lo
-	var img := Image.create(int((hi.x - lo.x) * _map_scale) + 10, 112, false, Image.FORMAT_RGBA8)
+	var img := Image.create(int((hi.x - lo.x) * _map_scale) + 10, int((hi.y - lo.y) * _map_scale) + 8, false, Image.FORMAT_RGBA8)
 	for size_px: int in [6, 4, 2]:
 		var c: Color = {6: INK, 4: Color(0.62, 0.64, 0.66), 2: BONE}[size_px]
 		for p in def.line:
@@ -281,7 +319,7 @@ func _draw_card(w: int) -> void:
 	if card == "paused":
 		BitFont.draw(self, Vector2(cx, 86), "PAUSED", BitFont.LARGE, SUN, 0.5)
 		BitFont.draw(self, Vector2(cx, 118), "START: RIDE ON   VIEW: RESTART" if pad else "ESC: RIDE ON   R: RESTART", BitFont.SMALL, PAPER, 0.5)
-		BitFont.draw(self, Vector2(cx, 132), "F2: PICTURE   F11: FULLSCREEN", BitFont.SMALL, ICE, 0.5)
+		BitFont.draw(self, Vector2(cx, 132), "F2: PICTURE   F3: COURSE   F11: FULLSCREEN", BitFont.SMALL, ICE, 0.5)
 		BitFont.draw(self, Vector2(cx, 146), "F10: QUIT", BitFont.SMALL, ICE, 0.5)
 	else:
 		BitFont.draw(self, Vector2(cx, 86), clock(time), BitFont.LARGE, PAPER, 0.5)

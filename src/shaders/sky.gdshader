@@ -6,6 +6,7 @@ render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, fog_dis
 uniform sampler2D clouds : filter_linear, repeat_enable;
 uniform sampler2D strip : filter_linear, repeat_enable;
 uniform float overcast = 0.0;
+uniform vec3 mist = vec3(0.7);
 uniform vec3 cloud_light = vec3(1.0, 0.9, 0.8);
 
 varying vec3 dir;
@@ -39,5 +40,10 @@ void fragment() {
 		cloud = mix(COLOR.rgb, cloud, smoothstep(-0.01, 0.10, d.y));
 		c = mix(c, cloud, overcast);
 	}
+	// A sea of mist in the valley, seen over the drop.
+	float az = atan(d.x, -d.z) * 0.9549;
+	float bank = texture(clouds, vec2(az * 1.5 + fx_time * 0.0006, d.y * 9.0)).r * 0.6 + texture(clouds, vec2(az * 4.0, d.y * 20.0 + 0.4)).r * 0.4;
+	float low = smoothstep(-0.03, -0.09, d.y) * (1.0 - smoothstep(-0.30, -0.6, d.y));
+	c = mix(c, mist, smoothstep(0.42, 0.66, bank) * low * 0.8);
 	ALBEDO = c;
 }

@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled;
 #include "res://src/shaders/common.gdshaderinc"
 
-// COLOR = (hollow shading, bare rock, unused, sunlight reaching this point).
+// COLOR = (hollow shading, bare rock, firelight, sunlight reaching this point).
 // UV = course (across, along) in metres. UV2 = (ice, powder).
 uniform sampler2D packed_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D powder_tex : filter_linear_mipmap, repeat_enable;
@@ -37,5 +37,7 @@ void fragment() {
 		float ragged = COLOR.g + (r.r - 0.35) * 0.55;
 		c = mix(c, r * lit * 1.12, smoothstep(0.44, 0.56, ragged));
 	}
+	float flicker = 0.90 + 0.10 * sin(fx_time * 9.0 + sin(fx_time * 5.3) * 2.0);
+	c = mix(c, c * vec3(1.55, 0.92, 0.50) + vec3(0.16, 0.05, 0.0), COLOR.b * flicker);
 	ALBEDO = mix(c, fog_color, fogged);
 }

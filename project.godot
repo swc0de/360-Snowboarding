@@ -3,8 +3,8 @@ config_version=5
 [application]
 
 config/name="Coldline"
-config/version="0.3.0"
-run/main_scene="res://src/core/main.tscn"
+config/version="0.4.0"
+run/main_scene="res://src/core/boot.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.05, 0.08, 0.17, 1)

@@ -27,3 +27,9 @@ static func textured(tex: Texture2D, fill := 0.0) -> ShaderMaterial:
 	m.set_shader_parameter("tex", tex)
 	m.set_shader_parameter("fill", fill)
 	return m
+
+
+static func shader_tex(name: String, tex: Texture2D) -> ShaderMaterial:
+	var m := shader(name)
+	m.set_shader_parameter("tex", tex)
+	return m

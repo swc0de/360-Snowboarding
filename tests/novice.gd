@@ -6,8 +6,7 @@ const DT := 1.0 / 120.0
 
 
 func _initialize() -> void:
-	var course := ProvingGround.new()
-	course.bake()
+	var course := Courses.make("emberwood" if "emberwood" in OS.get_cmdline_user_args() else "proving")
 	var field := TerrainField.new()
 	field.build(course)
 	var view := CourseView.new()

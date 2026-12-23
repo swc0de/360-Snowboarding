@@ -8,8 +8,7 @@ const DT := 1.0 / 120.0
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var first := args[0].to_int() if args.size() else 0
-	var course := ProvingGround.new()
-	course.bake()
+	var course := Courses.make("emberwood" if "emberwood" in OS.get_cmdline_user_args() else "proving")
 	var field := TerrainField.new()
 	field.build(course)
 	var view := CourseView.new()
@@ -30,7 +29,10 @@ func _initialize() -> void:
 		var slow := 0.0
 		var worst_slow := 0.0
 		var deepest := 0.0
-		var brake_time := 0.0
+		var mark := r.progress.x
+		var mark_t := 0.0
+		var least := INF
+		var least_s := 0.0
 		while r.progress.x < course.finish_s and t < 400.0:
 			hold -= DT
 			if hold <= 0.0:
@@ -48,15 +50,20 @@ func _initialize() -> void:
 				print("  BAD NUMBERS seed ", n)
 				bad += 1
 				break
-			brake_time = 0.0 if not c.brake else brake_time + DT
+			if t - mark_t >= 15.0:
+				if r.progress.x - mark < least:
+					least = r.progress.x - mark
+					least_s = mark
+				mark = r.progress.x
+				mark_t = t
 			slow = slow + DT if r.speed < 1.0 and not c.brake else 0.0
 			worst_slow = maxf(worst_slow, slow)
 			deepest = maxf(deepest, field.height(r.pos.x, r.pos.z) - r.pos.y)
-			if absf(r.progress.y) > course.band - 16.0:
+			if absf(r.progress.y) > course.band - 16.0 or r.stalled > 6.0:
 				stats.rescues += 1
 				r.place(r.progress.x, 0.0, 8.0)
 		var ok := t < 400.0 and worst_slow < 4.0 and deepest < 0.6
 		bad += 0 if ok else 1
-		print("  %s seed %d  finished in %.0f s  %s  longest stall %.1f s  deepest %.2f m" % ["ok  " if ok else "FAIL", n, t, stats, worst_slow, deepest])
+		print("  %s seed %d  finished in %.0f s  %s  longest stall %.1f s  deepest %.2f m  least progress in 15 s %.0f m at s=%.0f" % ["ok  " if ok else "FAIL", n, t, stats, worst_slow, deepest, least, least_s])
 	print("RESULT: ", "PASS" if bad == 0 else "FAILED")
 	quit(1 if bad else 0)

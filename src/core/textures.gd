@@ -24,6 +24,10 @@ static func get_tex(name: String) -> ImageTexture:
 			"roof": img = _roof()
 			"ramp": img = _ramp()
 			"stripes": img = _stripes()
+			"bark": img = _bark()
+			"ember": img = _ember()
+			"arrow": img = _arrow()
+			"crowd": img = _crowd()
 			_: push_error("No texture named " + name)
 		img.generate_mipmaps()
 		_cache[name] = ImageTexture.create_from_image(img)
@@ -264,6 +268,79 @@ static func _ramp() -> Image:
 	return p.img
 
 
+## Old pine bark: long broken plates with deep black gaps.
+static func _bark() -> Image:
+	var img := _new(64, 64)
+	for y in 64:
+		for x in 64:
+			var warp := tile_noise(x / 8.0, y / 16.0, 8, 4, 130) * 5.0
+			var plate := absf(fposmod(x + warp, 8.0) - 4.0) / 4.0
+			var gap := tile_noise((x + warp) / 8.0, y / 9.14, 8, 7, 131)
+			var v := 0.30 + 0.55 * smoothstep(0.95, 0.45, plate) * (0.6 + 0.4 * _grain(x, y, 64, 64, 132))
+			if gap > 0.78:
+				v *= 0.45
+			var c := Color(0.42, 0.33, 0.28) * v
+			if plate < 0.4 and _hash(x, y, 133) > 0.86:
+				c = c.lerp(Color(0.80, 0.84, 0.90), 0.6)
+			img.set_pixel(x, y, Color(c.r, c.g, c.b))
+	return img
+
+
+## Charred wood split by glowing cracks.
+static func _ember() -> Image:
+	var img := _new(32, 64)
+	for y in 64:
+		for x in 32:
+			var a := absf(tile_noise(x / 4.0, y / 10.67, 8, 6, 140) - 0.5)
+			var b := absf(tile_noise(x / 2.67, y / 5.33, 12, 12, 141) - 0.5)
+			var heat := clampf(1.15 - a * 5.0, 0.0, 1.0) * 0.75 + clampf(1.0 - b * 7.0, 0.0, 1.0) * 0.45
+			heat *= 1.0 - 0.45 * absf(x - 15.5) / 16.0
+			var c := Color(0.10, 0.03, 0.02).lerp(Color(0.95, 0.26, 0.03), smoothstep(0.15, 0.60, heat))
+			img.set_pixel(x, y, c.lerp(Color(1.0, 0.90, 0.45), smoothstep(0.62, 1.05, heat)))
+	return img
+
+
+## Weathered plank with a hand-painted arrow to the right.
+static func _arrow() -> Image:
+	var p := Paint.new(64, 32, Color(0.50, 0.36, 0.22), 85)
+	p.grime(0, 0, 64, 32, Vector2(16, 2), 0.6)
+	for y: int in [10, 21]:
+		p.rect(0, y, 64, 1, Color(0.16, 0.10, 0.07))
+	var c := Color(0.96, 0.50, 0.12)
+	p.rect(10, 13, 28, 6, c)
+	for i in 14:
+		p.rect(38 + i, 2 + i, 1, 28 - i * 2, c)
+	p.grime(0, 0, 64, 32, Vector2(5, 4), 0.25)
+	return p.img
+
+
+## Eight people in winter coats, side by side, 16 x 32 each.
+static func _crowd() -> Image:
+	var p := Paint.new(128, 32, Color(0.2, 0.2, 0.22, 0.0), 86)
+	var coats := [Color(0.72, 0.16, 0.12), Color(0.16, 0.30, 0.52), Color(0.80, 0.62, 0.16), Color(0.22, 0.40, 0.28),
+		Color(0.62, 0.62, 0.60), Color(0.46, 0.18, 0.36), Color(0.14, 0.15, 0.20), Color(0.78, 0.38, 0.12)]
+	for i in 8:
+		var x := i * 16 + 8
+		var coat: Color = coats[i]
+		var hat: Color = coats[(i * 3 + 2) % 8]
+		p.rect(x - 2, 21, 2, 10, Color(0.13, 0.13, 0.17))
+		p.rect(x + 1, 21, 2, 10, Color(0.10, 0.10, 0.14))
+		p.rect(x - 4, 10, 8, 12, coat)
+		p.rect(x + 1, 10, 3, 12, coat.darkened(0.3))
+		p.rect(x - 1, 11, 1, 10, coat.darkened(0.5))
+		if i % 3 == 0:                      # arms up
+			p.rect(x - 6, 3, 2, 9, coat)
+			p.rect(x + 4, 3, 2, 9, coat.darkened(0.2))
+		else:
+			p.rect(x - 6, 11, 2, 9, coat.darkened(0.1))
+			p.rect(x + 4, 11, 2, 9, coat.darkened(0.35))
+		p.rect(x - 2, 4, 5, 6, Color(0.84, 0.62, 0.50))
+		p.rect(x + 1, 5, 2, 5, Color(0.62, 0.42, 0.34))
+		p.rect(x - 3, 2, 7, 3, hat)
+		p.rect(x - 2, 1, 5, 1, hat.lightened(0.2))
+	return p.img
+
+
 ## Yellow and black safety stripes.
 static func _stripes() -> Image:
 	var p := Paint.new(16, 16, Color(1.0, 0.78, 0.08), 78)
@@ -291,7 +368,7 @@ static func sign_tex(text: String, base: Color, slash: Color, ramp: Array[Color]
 
 ## Two ranges of peaks painted into one strip: rock and snow lit from one side,
 ## forest at their feet, haze below. Covers half the horizon, then repeats.
-static func mountains(look: Dictionary) -> ImageTexture:
+static func mountains(look: Dictionary) -> Image:
 	const W := 512
 	const H := 96
 	var haze: Color = look.fog_color
@@ -324,12 +401,12 @@ static func mountains(look: Dictionary) -> ImageTexture:
 					c = col.darkened(0.35)
 				c = c.lerp(haze, minf(smoothstep(0.45, 0.93, float(y) / H) + (0.16 if layer == 0 else 0.0), 1.0))
 				img.set_pixel(x, y, Color(c, 1.0))
-	return ImageTexture.create_from_image(img)
+	return img
 
 
 ## Overcast sky: heavy layered cloud, pale breaks near the horizon. The layers
 ## tighten towards the horizon, which is what makes a flat bitmap read as depth.
-static func overcast(look: Dictionary) -> ImageTexture:
+static func overcast(look: Dictionary) -> Image:
 	const W := 256
 	const H := 128
 	var img := _new(W, H)
@@ -349,4 +426,4 @@ static func overcast(look: Dictionary) -> ImageTexture:
 			c = c.darkened(0.42 * smoothstep(0.50, 0.72, n)).lightened(0.55 * smoothstep(0.46, 0.24, n))
 			img.set_pixel(x, y, c)
 	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+	return img

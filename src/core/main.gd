@@ -27,6 +27,9 @@ var _camera := ChaseCamera.new()
 var _model := RiderModel.new()
 var _fx := SnowFx.new()
 var _snow := Snowfall.new()
+var _glare := SunGlare.new()
+var _splits: Array[float] = []       ## This run, then the best run, at each split.
+var _best_splits: Array[float] = []
 var _audio := RiderAudio.new()
 var _score: TrickScore
 var _held := false        # A grab is on, so its sound has played.
@@ -41,8 +44,7 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(480, 360)
 	get_tree().auto_accept_quit = true
 
-	var course := ProvingGround.new()
-	course.bake()
+	var course := Courses.make(Courses.current)
 	field = TerrainField.new()
 	field.build(course)
 	rider = RiderPhysics.new(field)
@@ -64,6 +66,11 @@ func _ready() -> void:
 	_fx.setup(field)
 	_fx.shadow_mat = _model.shadow_mat
 	_world.add_child(_snow)
+	_snow.multimesh.visible_instance_count = int(_snow.multimesh.instance_count * course.look.get("flakes", 1.0))
+	_glare.camera = _camera
+	_glare.field = field
+	_glare.strength = course.look.get("glare", 0.0)
+	_world.add_child(_glare)
 	_camera.field = field
 	_world.add_child(_camera)
 	_camera.make_current()
@@ -141,11 +148,14 @@ func _restart() -> void:
 	rider.damage = 0.0
 	_fx.clear()
 	_store()
+	_model.transform = Transform3D(_prev_basis, rider.pos)
 	_model.stand()
 	_score.reset()
 	_camera.snap(rider, rider.pos)
+	_splits.clear()
 	_hud.set_card("")
 	_hud.hint_age = 0.0
+	_hud.title_age = 0.0
 	_hud.new_best = false
 
 
@@ -179,6 +189,10 @@ func _input(e: InputEvent) -> void:
 		_low_res = not _low_res
 		_layout()
 		_save_video()
+	elif e.is_action_pressed("course"):
+		# Until the course menu arrives in stage 7.
+		Courses.current = Courses.next(Courses.current)
+		get_tree().change_scene_to_file("res://src/core/boot.tscn")
 	elif e.is_action_pressed("fullscreen"):
 		var full := get_window().mode == Window.MODE_FULLSCREEN
 		get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
@@ -237,9 +251,12 @@ func _physics_process(dt: float) -> void:
 			if pilot:
 				pilot.drive(rider, c)
 			_run_time += dt
+			var n := _splits.size()
+			if n < field.course.splits.size() and rider.progress.x >= field.course.splits[n]:
+				_split(n)
 			if rider.progress.x >= field.course.finish_s:
 				_finish()
-			elif absf(rider.progress.y) > field.course.band - 16.0:
+			elif absf(rider.progress.y) > field.course.band - 16.0 or rider.stalled > 6.0:
 				_rescue()
 		Phase.FINISH:
 			c.clear()
@@ -250,17 +267,29 @@ func _physics_process(dt: float) -> void:
 	rider.step(c, dt)
 
 
+## Compares the clock with the best run so far.
+func _split(n: int) -> void:
+	_splits.append(_run_time)
+	if _best_splits.size() > n:
+		var gap := _run_time - _best_splits[n]
+		_hud.split("%s%.2f" % ["+" if gap >= 0.0 else "-", absf(gap)], gap < 0.0)
+	else:
+		_hud.split(Hud.clock(_run_time), true)
+	_audio.play("beep", 0.35, 1.5)
+
+
 func _finish() -> void:
 	_phase = Phase.FINISH
 	_phase_time = 0.0
 	_hud.new_best = _hud.best == 0.0 or _run_time < _hud.best
 	if _hud.new_best:
 		_hud.best = _run_time
+		_best_splits = _splits.duplicate()
 	_hud.set_card("finish")
 	_audio.play("go", 0.6, 1.5)
 
 
-## Off the mountain: back to the middle of the piste, rolling.
+## Off the mountain, or going nowhere: back to the middle of the piste, rolling.
 func _rescue() -> void:
 	rider.place(rider.progress.x, 0.0, 8.0)
 	_store()
@@ -281,6 +310,7 @@ func _process(dt: float) -> void:
 	_camera.follow(rider, at, dt)
 	_fx.update(rider, at, dt, _clock)
 	_snow.set_view_velocity(rider.vel)
+	_glare.update(dt)
 	_audio.update(rider, dt)
 	if rider.grab_reach >= 1.0 and not _held:
 		_audio.play("grab", 0.6)

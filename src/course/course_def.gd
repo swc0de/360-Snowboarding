@@ -6,12 +6,15 @@ extends RefCounted
 const STEP := 2.0
 
 var title := "UNTITLED"
+var subtitle := ""
 var seed_value := 1
 var band := 92.0             ## Half-width of generated mountain around the line.
 var control: PackedVector2Array  ## Centreline control points, world XZ.
 var slope_keys: PackedVector2Array  ## (s, degrees)
 var width_keys: PackedVector2Array  ## (s, half-width of the groomed piste)
 var ramps: Array[Ramp] = []
+var trails: Array[Trail] = []
+var splits: Array[float] = []    ## Distances where the clock is compared with the best run.
 var start_s := 14.0
 var finish_s := 1000.0
 var look: Dictionary = {}
@@ -43,6 +46,51 @@ func snow(_s: float, _u: float) -> Vector2:
 ## 0 to 1 chance of a tree at a course position. Override.
 func tree_density(_s: float, _u: float) -> float:
 	return 0.0
+
+
+## 0 to 1 firelight on the snow. Override.
+func glow(_s: float, _u: float) -> float:
+	return 0.0
+
+
+## Adds the course's own scenery. Override.
+func decorate(_view: CourseView) -> void:
+	pass
+
+
+## 1 between a and b, with soft ends.
+static func zone(s: float, a: float, b: float) -> float:
+	return smoothstep(a, a + 8.0, s) * (1.0 - smoothstep(b - 8.0, b, s))
+
+
+## True on a side trail, or within `margin` metres of its blended edge.
+func on_trail(s: float, u: float, margin := 0.0) -> bool:
+	for t in trails:
+		if s > t.from_s() - margin and s < t.to_s() + margin \
+				and absf(u - t.centre_at(s)) < key_at(t.half, s) + margin:
+			return true
+	return false
+
+
+## Control points for a line given as (length, degrees turned) sections, right
+## positive. Bends ease in and out over a quarter of their length.
+static func trace(from: Vector2, sections: Array) -> PackedVector2Array:
+	const HOP := 2.0
+	var out := PackedVector2Array([from])
+	var p := from
+	var heading := 0.0
+	var walked := 0.0
+	for sec: Vector2 in sections:
+		var n := roundi(sec.x / HOP)
+		for i in n:
+			var t := (i + 0.5) / n
+			var bend := minf(minf(t, 1.0 - t) / 0.25, 1.0) / 0.75
+			heading += deg_to_rad(sec.y) * bend / n
+			p += Vector2(sin(heading), -cos(heading)) * HOP
+			walked += HOP
+			if fmod(walked, 20.0) < 0.01:
+				out.append(p)
+	return out
 
 
 ## How far up a stone bank a point is: 0 below or beside it, 1 on top.
@@ -181,4 +229,15 @@ func surface(s: float, u: float) -> float:
 	if d > 0.0:
 		var side := 0.8 + 0.35 * sin(s * 0.013 + signf(u) * 1.9)
 		h += side * (0.011 * d * d if d < 22.0 else 0.484 * d - 5.324)
-	return h + shape(s, u) + _bank(s, u).x
+	h += _bank(s, u).x + shape(s, u)
+	for t in trails:
+		var k := t.weight(s, u)
+		if k > 0.0:
+			var c := t.centre_at(s)
+			var off := u - c
+			# Level with the piste, lightly dished, its own rise and fall on top.
+			# Where trail and piste overlap the piste wins, so they join flush.
+			var bed := height_at(s) - clampf(u, -w - 8.0, w + 8.0) * clampf(curvature_at(s) * 14.0, -0.24, 0.24)
+			bed += key_at(t.lift, s) * smoothstep(w - 2.0, w + 8.0, a) + 0.010 * off * off
+			h = lerpf(h, bed, k * smoothstep(w - 6.0, w, a))
+	return h

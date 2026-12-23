@@ -6,6 +6,7 @@ extends CourseDef
 
 func _init() -> void:
 	title = "PROVING GROUND"
+	subtitle = "PRACTICE"
 	seed_value = 41
 	control = PackedVector2Array([
 		Vector2(0, 30), Vector2(0, -40), Vector2(0, -140), Vector2(28, -250),
@@ -74,16 +75,12 @@ func snow(s: float, u: float) -> Vector2:
 	var ice := 0.0
 	var powder := 0.0
 	# Left lane of the early run is powder, so the difference is felt straight away.
-	powder = maxf(powder, _zone(s, 130, 320) * smoothstep(-6.0, -10.0, u))
+	powder = maxf(powder, zone(s, 130, 320) * smoothstep(-6.0, -10.0, u))
 	# Ice through the tight bends.
-	ice = maxf(ice, _zone(s, 545, 665) * (1.0 - smoothstep(9.0, 12.0, absf(u - 2.0))))
+	ice = maxf(ice, zone(s, 545, 665) * (1.0 - smoothstep(9.0, 12.0, absf(u - 2.0))))
 	# A second ice sheet to cross on the way to the finale.
-	ice = maxf(ice, _zone(s, 1035, 1090) * smoothstep(-2.0, 2.0, u))
+	ice = maxf(ice, zone(s, 1035, 1090) * smoothstep(-2.0, 2.0, u))
 	return Vector2(ice, powder)
-
-
-func _zone(s: float, a: float, b: float) -> float:
-	return smoothstep(a, a + 8.0, s) * (1.0 - smoothstep(b - 8.0, b, s))
 
 
 func tree_density(s: float, u: float) -> float:

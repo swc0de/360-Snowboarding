@@ -41,7 +41,7 @@ Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**
 
 | Course | Time and weather | Terrain idea | Landmark | Shortcut |
 | --- | --- | --- | --- | --- |
-| Emberwood | Forest, dawn | Rolling piste, powder glades | A giant split pine you ride through | Steep glade through the trees |
+| Emberwood (built) | Forest, dawn | Rollers, frozen creek, powder copses, iced chute | A giant split pine, still smouldering, you ride through | Glade behind a knoll, inside the long bend |
 | Lanternfall | Village, dusk | Lanes, roofs, steps | Clock tower square hung with lanterns | Across the rooftops |
 | Glassthroat | Icy gorge | Ice, walls, narrow lines | Frozen waterfall arch | Ledge above the ice river |
 | Kilowatt | Night, floodlit | Kickers, rollers | Derelict cable-car station, lit up | Under the pylon line |
@@ -93,8 +93,8 @@ A 64-bit or early 128-bit console game shown at 520 lines. The picture is sharp;
 | --- | --- | --- |
 | 1 | Plan and structure | done |
 | 2 | One rider, one test slope, physics tuned | done |
-| 3 | Tricks, landings, crashes | done, awaiting play-test notes |
-| 4 | One finished course, final visuals, HUD | |
+| 3 | Tricks, landings, crashes | done |
+| 4 | One finished course, final visuals, HUD | done, awaiting play-test notes |
 | 5 | AI racers, race flow | |
 | 6 | Remaining courses, riders, boards, modes | |
 | 7 | Menus, music, records, final Windows build | |
