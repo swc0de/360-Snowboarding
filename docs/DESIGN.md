@@ -1,0 +1,85 @@
+# COLDLINE: design plan
+
+A weighty, skill-based 3D snowboarding game for Windows with the look and pace
+of a late-90s 64-bit console title. Everything (name, riders, boards, courses,
+art, sound) is original and generated from code in this repository.
+
+Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**.
+
+## Technology
+
+| Choice | Reason |
+| --- | --- |
+| Godot 4.6, GDScript | One self-contained `.exe`, controller support, fast iteration. |
+| Compatibility renderer (OpenGL 3) | Runs on integrated laptop graphics; the art style needs nothing more. |
+| Custom board physics, not a rigid body | Carving, slip and landings need exact, tunable control. It is also cheap enough for a full field of AI riders. |
+| Height-field mountain + analytic ramps | Nothing to fall through or snag on; the ramp lip is exact at any speed. |
+| Physics at 120 Hz, interpolated drawing | Same feel at any frame rate. |
+| Lighting computed per vertex in gamma space | Reproduces the period look, and is very cheap. |
+
+## The feel, in rules
+
+1. **Gravity is the engine.** Steeper is faster. Nothing else adds speed except a low stance (less drag).
+2. **Two kinds of turn.** Up to about 3/4 stick the board *carves*: wide, clean, almost free.
+   Beyond that the edge *digs*: the nose swings faster than the board can follow, so it slips, sprays and scrubs speed.
+   This is not scripted. It falls out of a lateral grip limit.
+3. **Snow changes the limit.** Packed grips. Ice has little grip, so only gentle turns hold. Powder grips softly but drags.
+4. **Low stance trades steering for speed.** Tuck, or hold the jump button to charge.
+5. **Flight is a commitment.** Match the board to the slope before touching down:
+   clean keeps speed, sketchy wobbles, bad crashes. Severity is the worst of
+   tilt error, heading error and impact, so a steep landing forgives and a flat one punishes.
+
+## Content plan
+
+**Riders** (original): four, with stats for speed, turning, jump and balance.
+- *Juno Varga*: all-rounder, tangerine and teal. (Built in stage 2.)
+- *Tobias "Brick" Okafor*: heavy, fast, slow to turn. Cobalt and yellow.
+- *Mika Sorrel*: light, turns and jumps well, loses speed. Magenta and lime.
+- *Ines Halloran*: high balance, hard to knock over. Red and white.
+
+**Boards**: six, along three trade-offs: edge grip vs glide, length vs spin, stiffness vs forgiveness.
+
+| Course | Time and weather | Terrain idea | Landmark | Shortcut |
+| --- | --- | --- | --- | --- |
+| Emberwood | Forest, dawn | Rolling piste, powder glades | A giant split pine you ride through | Steep glade through the trees |
+| Lanternfall | Village, dusk | Lanes, roofs, steps | Clock tower square hung with lanterns | Across the rooftops |
+| Glassthroat | Icy gorge | Ice, walls, narrow lines | Frozen waterfall arch | Ledge above the ice river |
+| Kilowatt | Night, floodlit | Kickers, rollers | Derelict cable-car station, lit up | Under the pylon line |
+| The White Room | Blizzard summit | Ridges, deep powder, drop-offs | Half-buried observatory dome | Cornice drop |
+| Scrapyard (park) | Clear noon | Half-pipe, jumps | Snowcat graveyard | none |
+
+**Modes**: Race vs AI, Time Attack (ghost), Trick Attack, Gate Challenge, Training, 2-player split-screen.
+
+## Architecture
+
+```
+src/
+  core/      main scene, settings, input bindings
+  course/    height field, terrain meshes, ramps, trees and props
+    courses/ one script per course: path, slopes, snow, features, palette
+  rider/     physics (no nodes, so tests and AI use the same code), tuning, model
+  camera/    chase camera
+  fx/        snow spray, carved trail, falling snow, shadow, sky
+  audio/     synthesised sound
+  ui/        original typeface, HUD
+  shaders/
+tests/       headless physics checks
+tools/       build and capture scripts
+```
+
+- `RiderPhysics` takes a `RiderControls` (stick, buttons) and a `TerrainField`. The player,
+  the AI, a ghost and a test all drive a rider the same way.
+- A course is data: a centreline, a slope profile, a width profile, snow zones, features and a palette.
+- `Main` renders the 3D world into a sub-viewport, which gives 320x240, HD, and later split-screen, from one path.
+
+## Stages
+
+| # | Stage | Status |
+| --- | --- | --- |
+| 1 | Plan and structure | done |
+| 2 | One rider, one test slope, physics tuned | done |
+| 3 | Tricks, landings, crashes | |
+| 4 | One finished course, final visuals, HUD | |
+| 5 | AI racers, race flow | |
+| 6 | Remaining courses, riders, boards, modes | |
+| 7 | Menus, music, records, final Windows build | |

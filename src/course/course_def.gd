@@ -1,0 +1,155 @@
+class_name CourseDef
+extends RefCounted
+## Describes a course as data plus a few overridable functions.
+## Course space: s = metres along the centreline, u = metres to the right of it.
+
+const STEP := 2.0
+
+var title := "UNTITLED"
+var seed_value := 1
+var band := 92.0             ## Half-width of generated mountain around the line.
+var control: PackedVector2Array  ## Centreline control points, world XZ.
+var slope_keys: PackedVector2Array  ## (s, degrees)
+var width_keys: PackedVector2Array  ## (s, half-width of the groomed piste)
+var ramps: Array[Ramp] = []
+var start_s := 14.0
+var finish_s := 1000.0
+var look: Dictionary = {}
+
+# Baked centreline.
+var line: PackedVector2Array
+var tangent: PackedVector2Array
+var base_height: PackedFloat32Array
+var curvature: PackedFloat32Array
+var length := 0.0
+
+
+## Extra height at a course position. Override.
+func shape(_s: float, _u: float) -> float:
+	return 0.0
+
+
+## Snow at a course position as (ice, powder), each 0 to 1. Override.
+func snow(_s: float, _u: float) -> Vector2:
+	return Vector2.ZERO
+
+
+## 0 to 1 chance of a tree at a course position. Override.
+func tree_density(_s: float, _u: float) -> float:
+	return 0.0
+
+
+func bake() -> void:
+	var curve := Curve2D.new()
+	curve.bake_interval = 1.0
+	for i in control.size():
+		var prev := control[maxi(i - 1, 0)]
+		var next := control[mini(i + 1, control.size() - 1)]
+		var arm := (next - prev) / 6.0
+		curve.add_point(control[i], -arm, arm)
+	length = curve.get_baked_length()
+	var count := int(length / STEP) + 1
+	line.resize(count)
+	tangent.resize(count)
+	base_height.resize(count)
+	curvature.resize(count)
+	for i in count:
+		line[i] = curve.sample_baked(i * STEP, true)
+	for i in count:
+		tangent[i] = (line[mini(i + 1, count - 1)] - line[maxi(i - 1, 0)]).normalized()
+	var h := 0.0
+	for i in count:
+		base_height[i] = h
+		h -= tan(deg_to_rad(key_at(slope_keys, i * STEP))) * STEP
+		# Averaged over 24 m so banking eases in and out of bends.
+		var a := tangent[maxi(i - 6, 0)]
+		var b := tangent[mini(i + 6, count - 1)]
+		curvature[i] = a.angle_to(b) / (12.0 * STEP)
+	for r in ramps:
+		r.dir = tangent_at(r.center_s)
+		r.origin = to_world_xz(r.center_s, r.offset_u)
+
+
+static func key_at(keys: PackedVector2Array, s: float) -> float:
+	if s <= keys[0].x:
+		return keys[0].y
+	for i in range(1, keys.size()):
+		if s < keys[i].x:
+			var t := (s - keys[i - 1].x) / (keys[i].x - keys[i - 1].x)
+			return lerpf(keys[i - 1].y, keys[i].y, t * t * (3.0 - 2.0 * t))
+	return keys[-1].y
+
+
+func _lerp_index(s: float) -> Vector2:
+	var f := clampf(s / STEP, 0.0, line.size() - 1.001)
+	return Vector2(floorf(f), f - floorf(f))
+
+
+func height_at(s: float) -> float:
+	var i := _lerp_index(s)
+	return lerpf(base_height[int(i.x)], base_height[int(i.x) + 1], i.y)
+
+
+func curvature_at(s: float) -> float:
+	var i := _lerp_index(s)
+	return lerpf(curvature[int(i.x)], curvature[int(i.x) + 1], i.y)
+
+
+func tangent_at(s: float) -> Vector2:
+	var i := _lerp_index(s)
+	return tangent[int(i.x)].lerp(tangent[int(i.x) + 1], i.y).normalized()
+
+
+func to_world_xz(s: float, u: float) -> Vector2:
+	var i := _lerp_index(s)
+	var p := line[int(i.x)].lerp(line[int(i.x) + 1], i.y)
+	var t := tangent_at(s)
+	return p + Vector2(-t.y, t.x) * u
+
+
+## Nearest centreline index to a point, walking from a hint. Cheap when coherent.
+func nearest_index(p: Vector2, hint: int) -> int:
+	var best := clampi(hint, 0, line.size() - 1)
+	var bd := p.distance_squared_to(line[best])
+	for dir: int in [1, -1]:
+		var i := best + dir
+		while i >= 0 and i < line.size():
+			var d := p.distance_squared_to(line[i])
+			if d >= bd:
+				break
+			bd = d
+			best = i
+			i += dir
+	return best
+
+
+## Full search, for the first query or after a teleport.
+func nearest_index_global(p: Vector2) -> int:
+	var best := 0
+	var bd := INF
+	for i in range(0, line.size(), 4):
+		var d := p.distance_squared_to(line[i])
+		if d < bd:
+			bd = d
+			best = i
+	return nearest_index(p, best)
+
+
+## World XZ to (s, u), given the nearest index.
+func to_course(p: Vector2, i: int) -> Vector2:
+	var rel := p - line[i]
+	var t := tangent[i]
+	return Vector2(i * STEP + rel.dot(t), rel.x * -t.y + rel.y * t.x)
+
+
+## The mountain itself: banked piste, rising flanks, and the course's own features.
+func surface(s: float, u: float) -> float:
+	var w := key_at(width_keys, s)
+	var a := absf(u)
+	var hold := clampf(u, -w - 8.0, w + 8.0)
+	var h := height_at(s) - hold * clampf(curvature_at(s) * 14.0, -0.24, 0.24)
+	var d := a - w
+	if d > 0.0:
+		var side := 0.8 + 0.35 * sin(s * 0.013 + signf(u) * 1.9)
+		h += side * (0.011 * d * d if d < 22.0 else 0.484 * d - 5.324)
+	return h + shape(s, u)

@@ -1,0 +1,80 @@
+extends Node
+## Dev only. Saves window pictures at chosen moments of the demo ride.
+## godot --path . --fixed-fps 30 res://tools/capture.tscn -- --demo out=/dir t=3,8,20
+## Extra: from=S:KMH:U starts there, steer=X holds the stick, keys=charge,tuck,brake holds buttons,
+## crash starts with a fall, clean hides the HUD, view=SIDE,UP,BACK,FOV sets a fixed camera around the rider.
+
+var _times: Array[float] = []
+var _out := "user://"
+var _t := 0.0
+var _main: Node
+var _from := PackedStringArray()
+var _view := PackedStringArray()
+var _clean := false
+
+
+func _ready() -> void:
+	process_priority = 100  # after the game has placed its camera
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("out="):
+			_out = a.substr(4)
+		elif a.begins_with("t="):
+			for v in a.substr(2).split(","):
+				_times.append(v.to_float())
+		elif a.begins_with("from="):
+			_from = a.substr(5).split(":")
+		elif a.begins_with("view="):
+			_view = a.substr(5).split(",")
+		elif a == "clean":
+			_clean = true
+	_main = (load("res://src/core/main.tscn") as PackedScene).instantiate()
+	add_child(_main)
+	_main._hud.visible = not _clean
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("steer=") or a.begins_with("keys=") or a == "crash":
+			if not _main.pilot is Held:
+				_main.pilot = Held.new()
+			if a.begins_with("steer="):
+				_main.pilot.steer = a.substr(6).to_float()
+			elif a.begins_with("keys="):
+				_main.pilot.keys = a.substr(5).split(",")
+	if not _from.is_empty():
+		_main._phase = 1
+		_main._hud.hint_age = 99.0
+		_main.rider.locked = false
+		_main.rider.place(_from[0].to_float(), _from[2].to_float() if _from.size() > 2 else 0.0, _from[1].to_float() / 3.6)
+		_main._store()
+		_main._camera.snap(_main.rider, _main.rider.pos)
+	if "crash" in OS.get_cmdline_user_args():
+		_main.rider._crash(9.0)
+
+
+## Keeps the stick and buttons where the command line put them.
+class Held extends Pilot:
+	var steer := 0.0
+	var keys := PackedStringArray()
+
+	func drive(_r: RiderPhysics, c: RiderControls) -> void:
+		c.clear()
+		c.steer = steer
+		c.charge = "charge" in keys
+		c.tuck = "tuck" in keys
+		c.brake = "brake" in keys
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	if _times.is_empty():
+		get_tree().quit()
+		return
+	if _t >= _times[0]:
+		var at: float = _times.pop_front()
+		if not _view.is_empty():
+			var m: Node3D = _main._model
+			var cam: Camera3D = _main._camera
+			var up := m.global_position + Vector3.UP * 0.85
+			cam.fov = _view[3].to_float()
+			cam.look_at_from_position(m.to_global(Vector3(_view[0].to_float(), _view[1].to_float(), _view[2].to_float())), up)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/f_%05.2f.png" % [_out, at])
+		print("saved ", at, "  s=", roundi(_main.rider.progress.x), " v=", roundi(_main.rider.speed * 3.6))

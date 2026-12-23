@@ -1,0 +1,177 @@
+extends Node
+## Plays the real game through real input events.
+## godot --headless --path . --fixed-fps 60 res://tests/play.tscn
+
+var game: Node
+var fails := 0
+
+
+func check(label: String, ok: bool, note: Variant = "") -> void:
+	fails += 0 if ok else 1
+	print("  %s %s  %s" % ["ok  " if ok else "FAIL", label, note])
+
+
+func key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func pad(button: JoyButton, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func axis(a: JoyAxis, v: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = a
+	e.axis_value = v
+	Input.parse_input_event(e)
+
+
+func wait(t: float) -> void:
+	for i in int(t * 60.0):
+		await get_tree().process_frame
+
+
+func _ready() -> void:
+	var mine := FileAccess.get_file_as_bytes(Bindings.PATH)  # put back at the end
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Bindings.PATH))
+	await start_game()
+	var r: RiderPhysics = game.rider
+	check("held at the start", r.locked and r.speed == 0.0)
+	await wait(3.2)
+	check("released after the countdown", not r.locked and r.speed > 2.0, r.speed)
+	await wait(2.0)
+
+	print("Keyboard")
+	key(KEY_D, true)
+	await wait(0.1)
+	var tap: float = r.edge
+	await wait(0.7)
+	check("tap is gentler than hold", tap < 0.45 and r.edge > 0.65 and r.edge < 0.76, [tap, r.edge])
+	var u0 := r.vel.normalized()
+	await wait(0.3)
+	check("D turns right", u0.cross(Vector3.UP).dot(r.vel) > 0.0)
+	key(KEY_SHIFT, true)
+	await wait(0.5)
+	check("shift digs", r.edge > 0.95, r.edge)
+	key(KEY_SHIFT, false)
+	key(KEY_D, false)
+	key(KEY_A, true)
+	await wait(0.6)
+	check("A leans left", r.edge < -0.6, r.edge)
+	key(KEY_A, false)
+	key(KEY_SPACE, true)
+	await wait(0.75)
+	check("space charges and crouches", r.charge > 0.95 and r.low > 0.9)
+	key(KEY_SPACE, false)
+	await wait(0.1)
+	check("release jumps", r.state == RiderPhysics.State.AIR)
+	await wait(1.5)
+	key(KEY_SPACE, true)
+	await wait(0.75)
+	key(KEY_SPACE, false)
+	key(KEY_SHIFT, true)
+	key(KEY_D, true)
+	await wait(0.62)
+	check("shift + D spins in the air", r.spin_rate > 3.0 or r.stance == -1, [r.spin_rate, r.stance])
+	key(KEY_SHIFT, false)
+	key(KEY_D, false)
+	await wait(1.5)
+	key(KEY_S, true)
+	var v := r.speed
+	await wait(0.6)
+	check("S brakes", r.speed < v - 2.0, [v, r.speed])
+	key(KEY_S, false)
+
+	print("Pause, picture, restart")
+	key(KEY_ESCAPE, true)
+	await wait(0.1)
+	key(KEY_ESCAPE, false)
+	var held := r.pos
+	await wait(0.5)
+	check("pause stops the run", r.pos == held and game._hud.card == "paused")
+	key(KEY_ESCAPE, true)
+	await wait(0.3)
+	key(KEY_ESCAPE, false)
+	check("pause resumes", r.pos != held and game._hud.card == "")
+	check("retro picture is 320 x 240", game._world.size == Vector2i(320, 240))
+	key(KEY_F2, true)
+	await wait(0.1)
+	key(KEY_F2, false)
+	check("F2 switches to HD", game._world.size.x > 320, game._world.size)
+	key(KEY_R, true)
+	await wait(0.1)
+	key(KEY_R, false)
+	check("R restarts", r.locked and r.progress.x < 26.0)
+
+	print("Controller")
+	await wait(3.6)
+	axis(JOY_AXIS_LEFT_X, 0.45)
+	await wait(0.7)
+	check("half stick is a gentle carve", r.edge > 0.15 and r.edge < 0.5, r.edge)
+	axis(JOY_AXIS_LEFT_X, 1.0)
+	await wait(0.6)
+	check("full stick digs", r.edge > 0.95, r.edge)
+	axis(JOY_AXIS_LEFT_X, 0.0)
+	axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await wait(0.5)
+	check("RT tucks", r.low > 0.9)
+	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	pad(JOY_BUTTON_A, true)
+	await wait(0.4)
+	pad(JOY_BUTTON_A, false)
+	await wait(0.08)
+	check("A jumps", r.state == RiderPhysics.State.AIR)
+	check("hints switched to controller", game._hud.pad)
+
+	pad(JOY_BUTTON_BACK, true)
+	await wait(0.05)
+	pad(JOY_BUTTON_BACK, false)
+	check("View restarts", r.locked)
+	await wait(3.2)
+
+	print("Out of bounds, finish, replay")
+	r.place(300, 80, 10)
+	await wait(0.2)
+	check("leaving the mountain puts you back", absf(r.progress.y) < 5.0, r.progress)
+	r.place(game.field.course.finish_s - 30.0, 0, 25)
+	await wait(2.0)
+	check("finish shows the time", game._hud.card == "finish" and game._hud.best > 0.0, game._hud.best)
+	await wait(12.0)
+	check("run-out stops safely", r.speed < 3.0 and is_finite(r.pos.x), r.progress)
+	pad(JOY_BUTTON_A, true)
+	await wait(0.1)
+	pad(JOY_BUTTON_A, false)
+	check("A rides again", r.locked and game._hud.card == "")
+
+	print("Saved settings")
+	game.queue_free()
+	await wait(0.2)
+	var cfg := ConfigFile.new()
+	cfg.load(Bindings.PATH)
+	cfg.set_value("bindings", "jump", ["k:J", "b:0"])
+	cfg.save(Bindings.PATH)
+	await start_game()
+	check("HD choice survives a relaunch", game._hd)
+	await wait(3.2)
+	key(KEY_J, true)
+	await wait(0.4)
+	check("a remapped key works", game.rider.charge > 0.3)
+	key(KEY_J, false)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Bindings.PATH))
+	if mine.size():
+		FileAccess.open(Bindings.PATH, FileAccess.WRITE).store_buffer(mine)
+	print("RESULT: ", "PASS" if fails == 0 else "%d FAILED" % fails)
+	get_tree().quit(1 if fails else 0)
+
+
+func start_game() -> void:
+	game = (load("res://src/core/main.tscn") as PackedScene).instantiate()
+	add_child(game)
+	await wait(0.1)

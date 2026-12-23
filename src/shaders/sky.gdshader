@@ -1,0 +1,35 @@
+shader_type spatial;
+render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, fog_disabled;
+#include "res://src/shaders/common.gdshaderinc"
+
+// Painted dome. COLOR carries the gradient, UV the brush texture.
+uniform sampler2D clouds : filter_linear, repeat_enable;
+uniform vec3 cloud_light = vec3(1.0, 0.9, 0.8);
+
+varying vec3 dir;
+
+void vertex() {
+	dir = normalize(VERTEX);
+	// Pin to the camera and to the far plane, behind everything.
+	vec3 eye = CAMERA_POSITION_WORLD;
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(VERTEX + eye, 1.0);
+	POSITION.z = -POSITION.w * 0.9999;
+}
+
+void fragment() {
+	vec3 c = COLOR.rgb;
+	vec3 d = normalize(dir);
+	// Long flat brush strokes, thinning towards the top of the sky.
+	vec2 uv = vec2(atan(d.x, -d.z) * 0.9549, d.y * 3.2);
+	float a = texture(clouds, uv * vec2(1.0, 1.0) + vec2(fx_time * 0.0012, 0.0)).r;
+	float b = texture(clouds, uv * vec2(2.0, 2.0) + vec2(0.31, 0.17)).r;
+	float stroke = smoothstep(0.50, 0.80, a * 0.68 + b * 0.32);
+	stroke *= smoothstep(0.03, 0.14, d.y) * (1.0 - smoothstep(0.40, 0.85, d.y)) * COLOR.a;
+	float toward = max(dot(d, sun_dir), 0.0);
+	c = mix(c, mix(cloud_light * 0.93, vec3(1.0, 0.97, 0.88), toward), stroke * 0.72);
+	// Sun: hot core, soft disc, wide warm haze.
+	vec3 warm = vec3(1.0, 0.82, 0.55);
+	c += warm * (pow(toward, 9.0) * 0.20 + pow(toward, 90.0) * 0.38) * COLOR.a;
+	c = mix(c, vec3(1.0, 0.98, 0.90), smoothstep(0.9965, 0.9985, toward) * COLOR.a);
+	ALBEDO = c;
+}

@@ -1,0 +1,21 @@
+class_name Materials
+extends RefCounted
+## Shared materials.
+
+static var _cache := {}
+
+
+static func shader(name: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://src/shaders/%s.gdshader" % name)
+	return m
+
+
+static func prop(glow := 0.0, fill := 0.0) -> ShaderMaterial:
+	var key := "prop%.2f/%.2f" % [glow, fill]
+	if not _cache.has(key):
+		var m := shader("prop")
+		m.set_shader_parameter("glow", glow)
+		m.set_shader_parameter("fill", fill)
+		_cache[key] = m
+	return _cache[key]

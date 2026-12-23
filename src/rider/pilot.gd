@@ -1,0 +1,46 @@
+class_name Pilot
+extends RefCounted
+## Rides the course line. Used by tests and the attract demo now,
+## and the base for AI rivals later.
+
+var line_u := 0.0
+var look_time := 0.9
+var tuck_limit := 0.25
+
+
+func drive(r: RiderPhysics, c: RiderControls) -> void:
+	c.clear()
+	var ahead := 8.0 + r.speed * look_time
+	var goal := r.field.course.to_world_xz(r.progress.x + ahead, line_u)
+	var to := Vector3(goal.x - r.pos.x, 0, goal.y - r.pos.z).normalized()
+	var flat := Vector3(r.fwd.x, 0, r.fwd.z).normalized()
+	if r.state == RiderPhysics.State.AIR:
+		# Fly straight: point the board where the rider is going, pitch to the slope.
+		var going := Vector3(r.vel.x, 0, r.vel.z).normalized()
+		c.steer = clampf(-flat.signed_angle_to(going, Vector3.UP) * 1.5, -0.6, 0.6)
+		var err := (r.up - r.land_normal).dot(r.fwd)
+		c.lean = clampf(-err * 4.0, -1.0, 1.0)
+		return
+	var turn := -flat.signed_angle_to(to, Vector3.UP)
+	c.steer = clampf(turn * 3.0, -0.8, 0.8)
+	var limit := corner_speed(r)
+	c.tuck = absf(turn) < tuck_limit and r.speed < limit * 0.95
+	c.brake = r.speed > limit * 1.08
+
+
+## Fastest speed that still holds the bends coming up, allowing for ice.
+func corner_speed(r: RiderPhysics) -> float:
+	var course := r.field.course
+	var best := 99.0
+	var reach := 10.0 + r.speed * 2.2
+	var d := 5.0
+	while d < reach:
+		var s := r.progress.x + d
+		var k := absf(course.curvature_at(s))
+		if k > 0.001:
+			var snow := course.snow(s, line_u)
+			var grip := lerpf(r.tune.grip_packed, r.tune.grip_ice, snow.x) * 0.62
+			# Distance left to slow down buys extra speed now.
+			best = minf(best, sqrt(grip / k + 2.0 * 4.0 * d))
+		d += 10.0
+	return best
