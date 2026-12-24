@@ -1,16 +1,17 @@
 class_name Hud
 extends Control
-## In-run display. Lives in its own 240-line picture that is enlarged over the
-## game. Slanted smoked-grey strips carry the numbers; the route runs down the right.
+## In-run display. Laid out at 240 lines, drawn at 360 (see SegFont) in a picture
+## of its own that is enlarged over the game. Slanted smoked-grey strips carry the numbers; the route runs down the right.
 
-const RED := BitFont.FIRE
-const HOT := BitFont.GOLD
-const SUN := BitFont.GOLD
-const ICE := BitFont.FROST
-const PAPER := BitFont.SNOW
+const RED := SegFont.FIRE
+const HOT := SegFont.GOLD
+const SUN := SegFont.GOLD
+const ICE := SegFont.FROST
+const PAPER := SegFont.SNOW
 const INK := Color(0.03, 0.03, 0.05)
 const ORANGE := Color(0.94, 0.42, 0.08)
 const BONE := Color(0.90, 0.90, 0.86)
+const MAP_RIM := 6           ## Squares round the line of the map.
 
 var rider: RiderPhysics
 var race: Race
@@ -138,7 +139,7 @@ func _draw() -> void:
 	_draw_split(w)
 	if countdown > 0 and card == "":
 		var n := str(countdown)
-		BitFont.draw(self, Vector2(w * 0.70, 130), n, BitFont.HUGE, SUN, 0.5)
+		SegFont.draw(self, Vector2(w * 0.70, 130), n, SegFont.HUGE, SUN, 0.5)
 	if card == "finish":
 		_draw_card(w)
 	if show_telemetry:
@@ -146,51 +147,81 @@ func _draw() -> void:
 
 
 ## Smoked-glass strip with one leaning end; the other melts into the picture.
-## Painted once per size.
+## Worked out once per size.
 func _strip(r: Rect2, flip := false, solid := false) -> void:
-	var key := Vector4i(int(r.size.x), int(r.size.y), int(flip), int(solid))
+	var key := [r.size, flip, solid]
 	if not _strips.has(key):
-		var img := Image.create(key.x, key.y, false, Image.FORMAT_RGBA8)
-		for y in key.y:
-			for x in key.x:
-				var along := float(key.x - 1 - x if flip else x)
-				var lean := y * 0.45 if not flip else (key.y - y) * 0.45
-				var a := clampf(key.x - lean - along, 0.0, 1.0)
-				if solid:
-					a *= clampf(along - (key.y - y if not flip else y) * 0.45, 0.0, 1.0)
-				else:
-					a *= smoothstep(-0.15, 0.55, along / key.x)
-				var v := lerpf(0.42, 0.16, float(y) / key.y) + (Textures._hash(x, y, 120) - 0.5) * 0.08
-				if y == 0:
-					v = 0.62
-				elif y == key.y - 1:
-					v = 0.06
-				img.set_pixel(x, y, Color(v, v, v * 1.03, a * (0.84 if solid else 0.66)))
-		_strips[key] = ImageTexture.create_from_image(img)
-	draw_texture(_strips[key], r.position.round())
+		_strips[key] = _make_strip(r.size, flip, solid)
+	draw_mesh(_strips[key], null, Transform2D(0.0, r.position))
+
+
+## A lit top edge, a slab of grey darkening downwards, a dark bottom edge.
+func _make_strip(box: Vector2, flip: bool, solid: bool) -> ArrayMesh:
+	const PARTS := 8
+	var lean := box.y * 0.45
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var line := 0.667 / box.y
+	for row: Array in [[0.0, line, 0.62, 0.62], [line, 1.0 - line, 0.42, 0.16], [1.0 - line, 1.0, 0.06, 0.06]]:
+		for i in PARTS:
+			var quad: Array[Vector2] = []
+			var tint: Array[Color] = []
+			for corner: Vector2 in [Vector2(i, 0), Vector2(i + 1, 0), Vector2(i + 1, 1), Vector2(i, 1)]:
+				var t := corner.x / PARTS
+				var v: float = row[int(corner.y)]
+				var grey: float = row[2 + int(corner.y)]
+				var in_by := lean * (1.0 - v)
+				var x := in_by + t * (box.x - lean)
+				if not solid:
+					x = lerpf(in_by, box.x, t) if flip else t * (box.x - lean + in_by)
+				quad.append(Vector2(x, v * box.y))
+				tint.append(Color(grey, grey, grey * 1.03, 0.84 if solid else 0.66 * smoothstep(-0.15, 0.55, 1.0 - t if flip else t)))
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				pts.append(quad[k])
+				cols.append(tint[k])
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX] = pts
+	data[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	return mesh
+
+
+## Width that holds the longest of some small lines, with room for the leaning ends.
+func _room(texts: Array, least: float) -> float:
+	for t: String in texts:
+		least = maxf(least, SegFont.width(t, SegFont.SMALL) + 36.0)
+	return least
 
 
 func _draw_time() -> void:
-	_strip(Rect2(0, 17, 186, 14))
-	BitFont.draw(self, Vector2(26, 18), "TIME", BitFont.MED, PAPER)
-	BitFont.draw(self, Vector2(176, 18), clock(time), BitFont.MED, SUN, 1.0)
+	_strip(Rect2(0, 14, 132, 11))
+	SegFont.draw(self, Vector2(20, 13.5), "TIME", SegFont.MED, PAPER)
+	SegFont.draw(self, Vector2(120, 13.5), clock(time), SegFont.MED, SUN, 1.0)
 	if best_text != "" or best > 0.0:
-		BitFont.draw(self, Vector2(28, 72), best_text if best_text != "" else "BEST  " + clock(best), BitFont.SMALL, PAPER)
+		SegFont.draw(self, Vector2(20, 56), best_text if best_text != "" else "BEST  " + clock(best), SegFont.SMALL, PAPER)
 
 
 ## Leaning cells that turn from bone to orange, left to right.
 func _draw_damage() -> void:
-	_strip(Rect2(0, 35, 206, 14))
+	_strip(Rect2(0, 28, 144, 11))
 	var hurt := rider.wobble > 0.25 or rider.state == RiderPhysics.State.CRASH
-	BitFont.draw(self, Vector2(26, 36), "DAMAGE", BitFont.MED, RED if hurt and fmod(card_age, 0.24) < 0.12 else PAPER)
+	SegFont.draw(self, Vector2(20, 27.5), "DAMAGE", SegFont.MED, RED if hurt and fmod(card_age, 0.24) < 0.12 else PAPER)
+	_cells(Vector2(73, 30.667))
+
+
+## One row of square pixels at a time, so that the slant is stepped like the letters'.
+func _cells(at: Vector2) -> void:
 	const CELLS := 12
 	for i in CELLS:
 		var fill := clampf(_shown * CELLS - i, 0.0, 1.0)
 		var c := Color(0.50, 0.74, 0.90).lerp(Color(0.95, 0.30, 0.05), fill)
 		for y in 9:
-			var x := 112.0 + i * 7 + (8 - y) * 0.45
-			draw_rect(Rect2(roundf(x), 38 + y, 5, 1), c.lightened(0.25) if y < 2 else c.darkened(0.06 * y))
-			draw_rect(Rect2(roundf(x) + 5, 38 + y, 1, 1), Color(INK, 0.7))
+			var x := at.x * SegFont.GRID + i * 7.5 + roundf((8 - y) * 0.45)
+			var p := Vector2(roundf(x), roundf(at.y * SegFont.GRID) + y) / SegFont.GRID
+			draw_rect(Rect2(p, Vector2(5, 1) / SegFont.GRID), c.lightened(0.25) if y < 2 else c.darkened(0.06 * y))
+			draw_rect(Rect2(p + Vector2(5, 0) / SegFont.GRID, Vector2.ONE / SegFont.GRID), Color(INK, 0.7))
 
 
 ## Course name, sliding in from the right and out again as the run starts.
@@ -198,15 +229,15 @@ func _draw_title(w: int) -> void:
 	if title_age > 2.9 or card != "" or not panel.is_empty():
 		return
 	var course := rider.field.course
-	var wide := BitFont.width(course.title, BitFont.LARGE) + 44
+	var wide := SegFont.width(course.title, SegFont.LARGE) + 44
 	var x := float(w)
 	if title_age < 0.25:
 		x += (1.0 - ease(title_age / 0.25, 0.4)) * wide
 	elif title_age > 2.6:
 		x += ease((title_age - 2.6) / 0.3, 2.5) * wide
-	_strip(Rect2(x - wide, 12, wide, 24), true)
-	BitFont.draw(self, Vector2(x - 12, 15), course.title, BitFont.LARGE, SUN, 1.0)
-	BitFont.draw(self, Vector2(x - 12, 38), course.subtitle, BitFont.MED, PAPER, 1.0)
+	_strip(Rect2(x - wide, 12, wide, 18), true)
+	SegFont.draw(self, Vector2(x - 12, 10), course.title, SegFont.LARGE, SUN, 1.0)
+	SegFont.draw(self, Vector2(x - 12, 31), course.subtitle, SegFont.MED, PAPER, 1.0)
 
 
 func racing() -> bool:
@@ -225,11 +256,11 @@ func _draw_place(w: int) -> void:
 	if now != _place:
 		_place = now
 		_place_age = 0.0
-	_strip(Rect2(w - 118, 12, 118, 18), true)
+	_strip(Rect2(w - 80, 13, 80, 13), true)
 	var lift := roundf(4.0 * sin(clampf(_place_age / 0.3, 0.0, 1.0) * PI))
 	var ramp := SUN if now == 1 else PAPER
-	BitFont.draw(self, Vector2(w - 40, 9 - lift), ordinal(now), BitFont.LARGE, ramp, 1.0)
-	BitFont.draw(self, Vector2(w - 12, 17), "/%d" % race.entries.size(), BitFont.MED, PAPER, 1.0)
+	SegFont.draw(self, Vector2(w - 29, 8 - lift), ordinal(now), SegFont.LARGE, ramp, 1.0)
+	SegFont.draw(self, Vector2(w - 12, 16), "/%d" % race.entries.size(), SegFont.MED, PAPER, 1.0)
 
 
 ## Small name over each rival close enough to race.
@@ -250,21 +281,21 @@ func _draw_names(_w: int) -> void:
 			continue
 		var tag: Color = race.entries[i].who.tag
 		var ramp: Array[Color] = [tag.lightened(0.5), tag.lightened(0.15), tag.darkened(0.1)]
-		BitFont.draw(self, Vector2(p.x, p.y - 8).round(), race.entries[i].label, BitFont.SMALL, ramp, 0.5)
+		SegFont.draw(self, Vector2(p.x, p.y - 8).round(), race.entries[i].label, SegFont.SMALL, ramp, 0.5)
 
 
 func _draw_split(w: int) -> void:
 	if _split_age > 2.4 or card != "":
 		return
-	var wide := BitFont.width(_split_text, BitFont.MED) + 34
-	_strip(Rect2(w - wide, 40, wide, 14), true)
-	BitFont.draw(self, Vector2(w - 12, 41), _split_text, BitFont.MED, ICE if _split_good else RED, 1.0)
+	var wide := SegFont.width(_split_text, SegFont.MED) + 34
+	_strip(Rect2(w - wide, 31, wide, 11), true)
+	SegFont.draw(self, Vector2(w - 12, 30.5), _split_text, SegFont.MED, ICE if _split_good else RED, 1.0)
 
 
 func _draw_score() -> void:
-	_strip(Rect2(0, 53, 176, 14))
-	BitFont.draw(self, Vector2(26, 54), third[0] if third.size() else "TRICKS", BitFont.MED, PAPER)
-	BitFont.draw(self, Vector2(166, 54), third[1] if third.size() else str(roundi(_points)), BitFont.MED, SUN, 1.0)
+	_strip(Rect2(0, 42, 126, 11))
+	SegFont.draw(self, Vector2(20, 41.5), third[0] if third.size() else "TRICKS", SegFont.MED, PAPER)
+	SegFont.draw(self, Vector2(114, 41.5), third[1] if third.size() else str(roundi(_points)), SegFont.MED, SUN, 1.0)
 
 
 ## Names the trick while it is still in the air. Turns blue when the board is
@@ -277,33 +308,32 @@ func _draw_trick(w: int) -> void:
 		return
 	var off := fposmod(absf(rider.spin_total) + PI * 0.5, PI) - PI * 0.5
 	var square := absf(off) < 0.42 and rider.up.angle_to(rider.land_normal) < 0.33 and rider.grab_reach <= 0.0
-	var wide := BitFont.width(text, BitFont.MED) + 40
-	_strip(Rect2((w - wide) / 2, 184, wide, 14), false, true)
-	BitFont.draw(self, Vector2(w * 0.5, 185), text, BitFont.MED, ICE if square else SUN, 0.5)
+	var wide := SegFont.width(text, SegFont.MED) + 40
+	_strip(Rect2((w - wide) / 2.0, 186, wide, 11), false, true)
+	SegFont.draw(self, Vector2(w * 0.5, 185.5), text, SegFont.MED, ICE if square else SUN, 0.5)
 
 
 ## Only on screen while a jump is being charged.
 func _draw_power() -> void:
 	if rider.charge <= 0.01:
 		return
-	_strip(Rect2(0, 208, 152, 14))
-	BitFont.draw(self, Vector2(26, 209), "POP", BitFont.MED, PAPER)
+	_strip(Rect2(0, 213, 112, 11))
+	SegFont.draw(self, Vector2(20, 212.5), "POP", SegFont.MED, PAPER)
 	var full := rider.charge >= 1.0 and fmod(card_age, 0.2) < 0.1
-	var n := int(70 * clampf(rider.charge, 0.0, 1.0))
-	for y in 6:
-		var x := 72.0 + roundf((5 - y) * 0.45)
-		draw_rect(Rect2(x, 212 + y, 70, 1), Color(INK, 0.7))
-		draw_rect(Rect2(x, 212 + y, n, 1), Color.WHITE if full else Color(0.98, 0.80, 0.20).lerp(ORANGE, y / 6.0))
+	for y in 4:
+		var x := 50.0 + (3 - y) * 0.45
+		draw_rect(Rect2(x, 216.5 + y, 50, 1), Color(INK, 0.7))
+		draw_rect(Rect2(x, 216.5 + y, 50.0 * clampf(rider.charge, 0.0, 1.0), 1), Color.WHITE if full else Color(0.98, 0.80, 0.20).lerp(ORANGE, y / 4.0))
 	# Shoulders wound up for a spin, and which way.
 	var arrows := ceili(absf(rider.wind) * 3.0)
 	if arrows > 0:
-		BitFont.draw(self, Vector2(156, 209), (">" if rider.wind > 0.0 else "<").repeat(arrows), BitFont.MED, SUN if absf(rider.wind) >= 1.0 else PAPER)
+		SegFont.draw(self, Vector2(116, 212.5), (">" if rider.wind > 0.0 else "<").repeat(arrows), SegFont.MED, SUN if absf(rider.wind) >= 1.0 else PAPER)
 
 
 func _draw_speed(w: int) -> void:
-	_strip(Rect2(w - 150, 206, 150, 18), true)
-	BitFont.draw(self, Vector2(w - 66, 203), "%d" % roundi(rider.speed * 3.6), BitFont.LARGE, SUN, 1.0)
-	BitFont.draw(self, Vector2(w - 60, 211), "KM/H", BitFont.MED, PAPER)
+	_strip(Rect2(w - 104, 212, 104, 13), true)
+	SegFont.draw(self, Vector2(w - 46, 207), "%d" % roundi(rider.speed * 3.6), SegFont.LARGE, SUN, 1.0)
+	SegFont.draw(self, Vector2(w - 42, 215), "KM/H", SegFont.MED, PAPER)
 
 
 # --- Course map -------------------------------------------------------------
@@ -318,43 +348,51 @@ func _paint_map() -> void:
 		hi = hi.max(p)
 	_map_scale = minf(104.0 / (hi.y - lo.y), 84.0 / maxf(hi.x - lo.x, 1.0))
 	_map_lo = lo
-	var img := Image.create(int((hi.x - lo.x) * _map_scale) + 10, int((hi.y - lo.y) * _map_scale) + 8, false, Image.FORMAT_RGBA8)
-	for size_px: int in [6, 4, 2]:
-		var c: Color = {6: INK, 4: Color(0.62, 0.64, 0.66), 2: BONE}[size_px]
+	var fine := _map_scale * SegFont.GRID
+	var img := Image.create(int((hi.x - lo.x) * fine) + MAP_RIM * 2 + 1, int((hi.y - lo.y) * fine) + MAP_RIM * 2 + 1, false, Image.FORMAT_RGBA8)
+	for size_px: int in [7, 5, 3]:
+		var c: Color = {7: INK, 5: Color(0.62, 0.64, 0.66), 3: BONE}[size_px]
 		for p in def.line:
-			var q := Vector2i(((p - lo) * _map_scale).round()) + Vector2i.ONE * (4 - size_px / 2 + (1 if size_px < 6 else 0) - 1)
+			var q := Vector2i(((p - lo) * fine).round()) + Vector2i.ONE * (MAP_RIM - size_px / 2)
 			img.fill_rect(Rect2i(q, Vector2i.ONE * size_px), c)
 	# Chequered finish.
-	var end := Vector2i(((def.to_world_xz(def.finish_s, 0) - lo) * _map_scale).round())
+	var end := Vector2i(((def.to_world_xz(def.finish_s, 0) - lo) * fine).round()) + Vector2i.ONE * MAP_RIM
 	for y in 4:
-		for x in 10:
-			img.set_pixel(clampi(end.x - 1 + x, 0, img.get_width() - 1), end.y + y + 2, INK if (x / 2 + y / 2) % 2 else Color.WHITE)
+		for x in 12:
+			var v := Vector2i(clampi(end.x - 6 + x, 0, img.get_width() - 1), clampi(end.y - 2 + y, 0, img.get_height() - 1))
+			img.set_pixelv(v, INK if (x / 2 + y / 2) % 2 else Color.WHITE)
 	img.flip_y()  # downhill is -Z: put the start at the top
 	_map = ImageTexture.create_from_image(img)
 
 
 func _draw_map(w: int) -> void:
-	var at := Vector2(w - 26 - _map.get_width(), 66)
-	draw_texture(_map, at)
+	var box := _map.get_size() / SegFont.GRID
+	var at := (Vector2(w - 26 - box.x, 52) * SegFont.GRID).round() / SegFont.GRID
+	draw_texture_rect(_map, Rect2(at, box), false)
 	for i in race.entries.size() if race else 0:
 		if race.entries[i] == me:
 			continue
 		var dot := _on_map(at, race.entries[i].rider)
-		draw_rect(Rect2(dot - Vector2(2, 2), Vector2(5, 5)), INK)
-		draw_rect(Rect2(dot - Vector2(1, 1), Vector2(3, 3)), race.entries[i].who.tag)
+		_dots(dot, Rect2(-3, -3, 7, 7), INK)
+		_dots(dot, Rect2(-2, -2, 5, 5), race.entries[i].who.tag)
 	var tip := _on_map(at, rider)
 	# Arrow tag pointing at the rider's place on the line.
-	for i in range(-1, 9):
-		var half := mini(i + 1, 5)
-		draw_rect(Rect2(tip.x - 3 - i, tip.y - half, 1, half * 2 + 1), INK)
-	for i in 8:
-		var half := mini(i, 4)
-		draw_rect(Rect2(tip.x - 3 - i, tip.y - half, 1, half * 2 + 1), ORANGE.lightened(0.15 if i < 4 else 0.0))
+	for i in range(-1, 12):
+		var half := mini(i + 1, 7)
+		_dots(tip, Rect2(-4 - i, -half, 1, half * 2 + 1), INK)
+	for i in 11:
+		var half := mini(i, 6)
+		_dots(tip, Rect2(-4 - i, -half, 1, half * 2 + 1), ORANGE.lightened(0.15 if i < 6 else 0.0))
+
+
+## A block of squares of the lettering's size.
+func _dots(at: Vector2, r: Rect2, c: Color) -> void:
+	draw_rect(Rect2(at + r.position / SegFont.GRID, r.size / SegFont.GRID), c)
 
 
 func _on_map(at: Vector2, r: RiderPhysics) -> Vector2:
-	var p := (Vector2(r.pos.x, r.pos.z) - _map_lo) * _map_scale
-	return (at + Vector2(p.x + 3, _map.get_height() - p.y - 5)).round()
+	var p := ((Vector2(r.pos.x, r.pos.z) - _map_lo) * _map_scale * SegFont.GRID).round()
+	return at + Vector2(p.x + MAP_RIM, _map.get_height() - 1 - p.y - MAP_RIM) / SegFont.GRID
 
 
 # --- Callouts and boxes -----------------------------------------------------
@@ -364,7 +402,7 @@ func _draw_call(w: int) -> void:
 	if _call_age > 1.45:
 		return
 	var y := 40.0 if compact else 84.0
-	var x := w * 0.5 - BitFont.width(_call, BitFont.LARGE) * 0.5
+	var x := w * 0.5 - SegFont.width(_call, SegFont.LARGE) * 0.5
 	for i in _call.length():
 		var ch := _call[i]
 		var t := _call_age - i * 0.035
@@ -378,10 +416,10 @@ func _draw_call(w: int) -> void:
 		elif t > 1.0:
 			off = 900.0 * (t - 1.0) * (t - 1.0)
 		if off > -200.0:
-			BitFont.draw(self, Vector2(x, y + roundf(off)), ch, BitFont.LARGE, _call_ramp)
-		x += BitFont._cell(ch, BitFont.LARGE)
+			SegFont.draw(self, Vector2(x, y + roundf(off)), ch, SegFont.LARGE, _call_ramp)
+		x += SegFont.step(ch, SegFont.LARGE)
 	if _call_sub != "" and _call_age > 0.25 and _call_age < 1.4:
-		BitFont.draw(self, Vector2(w * 0.5, y + 27), _call_sub, BitFont.MED, PAPER, 0.5)
+		SegFont.draw(self, Vector2(w * 0.5, y + 21), _call_sub, SegFont.MED, PAPER, 0.5)
 
 
 ## What to press once it is over.
@@ -399,42 +437,44 @@ func _draw_hint(w: int) -> void:
 	var slide := 0.0
 	if hint_age > 8.6:
 		slide = ease((hint_age - 8.6) / 0.4, 2.5) * w
-	var edge := 72
+	var edge := 56
 	for q in rows:
-		edge = maxi(edge, BitFont.width(q[0], BitFont.SMALL) + 18)
+		edge = maxi(edge, SegFont.width(q[0], SegFont.SMALL) + 20)
 	for i in rows.size():
-		var y := 122 + i * 12
-		_strip(Rect2(-slide, y, edge + 140 - i * 4, 11))
-		BitFont.draw(self, Vector2(edge - 6 - slide, y + 1), rows[i][0], BitFont.SMALL, SUN, 1.0)
-		BitFont.draw(self, Vector2(edge - slide, y + 1), rows[i][1], BitFont.SMALL, PAPER)
+		var y := 128 + i * 10
+		_strip(Rect2(-slide, y, edge + 116 - i * 4, 9))
+		SegFont.draw(self, Vector2(edge - 5 - slide, y + 1), rows[i][0], SegFont.SMALL, SUN, 1.0)
+		SegFont.draw(self, Vector2(edge - slide, y + 1), rows[i][1], SegFont.SMALL, PAPER)
 
 
 ## Final standings. Riders still on the hill fill in as they cross the line.
 func _draw_results(w: int) -> void:
 	var cx := w * 0.5 + roundf((1.0 - ease(minf(card_age / 0.22, 1.0), 0.35)) * -w)
 	var mine := race.place_of(me)
-	_strip(Rect2(cx - 130, 58, 270, 28), false, true)
-	BitFont.draw(self, Vector2(cx, 62), "YOU WIN!" if mine == 1 else ordinal(mine) + " PLACE", BitFont.LARGE, SUN if mine <= 1 else PAPER, 0.5)
+	var line := "NEW BEST TIME!" if new_best else "BEST " + clock(best)
+	if score:
+		line += "   TRICKS %d" % score.total
+	var foot := again("RACE AGAIN")
+	var wide := _room([line, foot], 190.0)
+	_strip(Rect2(cx - wide * 0.5, 66, wide, 20), false, true)
+	SegFont.draw(self, Vector2(cx, 65), "YOU WIN!" if mine == 1 else ordinal(mine) + " PLACE", SegFont.LARGE, SUN if mine <= 1 else PAPER, 0.5)
 	var rows := race.order
 	for i in rows.size():
 		var e := rows[i]
 		# Rows arrive one after another, last place first.
 		var slide := ease(clampf((card_age - 0.25 - (rows.size() - 1 - i) * 0.12) / 0.25, 0.0, 1.0), 0.35)
 		var x := cx + roundf((1.0 - slide) * w)
-		var y := 91 + i * 18
+		var y := 89 + i * 15
 		var own := e == me
-		_strip(Rect2(x - 128, y, 260, 15), false, true)
-		draw_rect(Rect2(x - 86, y + 3, 4, 9), e.who.tag)
-		BitFont.draw(self, Vector2(x - 94, y + 2), str(i + 1), BitFont.MED, SUN if own else PAPER, 1.0)
-		BitFont.draw(self, Vector2(x - 76, y + 2), e.label, BitFont.MED, SUN if own else PAPER)
-		BitFont.draw(self, Vector2(x + 108, y + 2), clock(e.time) if e.time > 0.0 else "RIDING", BitFont.MED, SUN if own else PAPER, 1.0)
-	var y2 := 91 + rows.size() * 18 + 2
-	_strip(Rect2(cx - 140, y2, 270, 30), false, true)
-	var line := "NEW BEST TIME!" if new_best else "BEST " + clock(best)
-	if score:
-		line += "   TRICKS %d" % score.total
-	BitFont.draw(self, Vector2(cx, y2 + 5), line, BitFont.SMALL, SUN if new_best else PAPER, 0.5)
-	BitFont.draw(self, Vector2(cx, y2 + 17), again("RACE AGAIN"), BitFont.SMALL, ICE, 0.5)
+		_strip(Rect2(x - 95, y, 190, 13), false, true)
+		draw_rect(Rect2(x - 65, y + 3, 3, 7), e.who.tag)
+		SegFont.draw(self, Vector2(x - 71, y + 0.5), str(i + 1), SegFont.MED, SUN if own else PAPER, 1.0)
+		SegFont.draw(self, Vector2(x - 56, y + 0.5), e.label, SegFont.MED, SUN if own else PAPER)
+		SegFont.draw(self, Vector2(x + 80, y + 0.5), clock(e.time) if e.time > 0.0 else "RIDING", SegFont.MED, SUN if own else PAPER, 1.0)
+	var y2 := 89 + rows.size() * 15 + 1
+	_strip(Rect2(cx - wide * 0.5, y2, wide, 24), false, true)
+	SegFont.draw(self, Vector2(cx, y2 + 4), line, SegFont.SMALL, SUN if new_best else PAPER, 0.5)
+	SegFont.draw(self, Vector2(cx, y2 + 13), foot, SegFont.SMALL, ICE, 0.5)
 
 
 func _draw_card(w: int) -> void:
@@ -442,14 +482,17 @@ func _draw_card(w: int) -> void:
 		_draw_results(w)
 		return
 	var cx := w * 0.5 + roundf((1.0 - ease(minf(card_age / 0.22, 1.0), 0.35)) * -w)
-	_strip(Rect2(cx - 130, 82, 270, 28), false, true)
-	_strip(Rect2(cx - 146, 113, 270, 46), false, true)
-	BitFont.draw(self, Vector2(cx, 86), headline, BitFont.LARGE, PAPER, 0.5)
+	var foot := again("AGAIN")
+	var wide := _room(lines.map(func(l: Array) -> String: return l[0]) + [foot], maxf(180.0, SegFont.width(headline, SegFont.LARGE) + 40.0))
+	var tall := lines.size() * 10.0 + 7.0
+	_strip(Rect2(cx - wide * 0.5, 86, wide, 20), false, true)
+	_strip(Rect2(cx - wide * 0.5, 109, wide, tall), false, true)
+	SegFont.draw(self, Vector2(cx, 85), headline, SegFont.LARGE, PAPER, 0.5)
 	for i in lines.size():
 		if i > 0 or not new_best or fmod(card_age, 0.6) < 0.42:
-			BitFont.draw(self, Vector2(cx, 118 + i * 12), lines[i][0], BitFont.SMALL, lines[i][1], 0.5)
-	_strip(Rect2(cx - 160, 162, 270, 14), false, true)
-	BitFont.draw(self, Vector2(cx - 10, 165), again("AGAIN"), BitFont.SMALL, ICE, 0.5)
+			SegFont.draw(self, Vector2(cx, 114 + i * 10), lines[i][0], SegFont.SMALL, lines[i][1], 0.5)
+	_strip(Rect2(cx - wide * 0.5, 112 + tall, wide, 11), false, true)
+	SegFont.draw(self, Vector2(cx, 114 + tall), foot, SegFont.SMALL, ICE, 0.5)
 
 
 ## Training: what to do now, top right, where it hides neither rider nor slope.
@@ -458,12 +501,14 @@ func _draw_panel(w: int) -> void:
 		return
 	var x := w + roundf((1.0 - ease(minf(panel_age / 0.25, 1.0), 0.35)) * w)
 	var text: String = panel[2] if pad else panel[1]
-	_strip(Rect2(x - 210, 11, 210, 17), true)
-	BitFont.draw(self, Vector2(x - 12, 13), panel[0], BitFont.MED, SUN, 1.0)
-	_strip(Rect2(x - BitFont.width(text, BitFont.SMALL) - 34, 30, BitFont.width(text, BitFont.SMALL) + 34, 12), true)
-	BitFont.draw(self, Vector2(x - 12, 32), text, BitFont.SMALL, PAPER, 1.0)
+	var wide := SegFont.width(panel[0], SegFont.MED) + 44
+	_strip(Rect2(x - wide, 13, wide, 13), true)
+	SegFont.draw(self, Vector2(x - 12, 13.5), panel[0], SegFont.MED, SUN, 1.0)
+	wide = SegFont.width(text, SegFont.SMALL) + 34
+	_strip(Rect2(x - wide, 28, wide, 10), true)
+	SegFont.draw(self, Vector2(x - 12, 29.5), text, SegFont.SMALL, PAPER, 1.0)
 	if panel[3]:
-		BitFont.draw(self, Vector2(x - 12, 46), Bindings.name_of("skip", pad) + ": SKIP", BitFont.SMALL, ICE, 1.0)
+		SegFont.draw(self, Vector2(x - 12, 41), Bindings.name_of("skip", pad) + ": SKIP", SegFont.SMALL, ICE, 1.0)
 
 
 ## Half a screen: place, time and speed, with the rest boiled down.
@@ -471,46 +516,46 @@ func _draw_half(w: int) -> void:
 	var h := int(size.y)
 	_draw_names(w)
 	if card != "finish":
-		_strip(Rect2(0, 6, 150, 14))
-		BitFont.draw(self, Vector2(14, 7), clock(time), BitFont.MED, SUN)
-		_strip(Rect2(w - 118, 6, 118, 18), true)
+		_strip(Rect2(0, 7, 96, 11))
+		SegFont.draw(self, Vector2(14, 6.5), clock(time), SegFont.MED, SUN)
+		_strip(Rect2(w - 80, 7, 80, 13), true)
 		var now := race.place_of(me)
 		if now != _place:
 			_place = now
 			_place_age = 0.0
 		var lift := roundf(3.0 * sin(clampf(_place_age / 0.3, 0.0, 1.0) * PI))
-		BitFont.draw(self, Vector2(w - 40, 3 - lift), ordinal(now), BitFont.LARGE, SUN if now == 1 else PAPER, 1.0)
-		BitFont.draw(self, Vector2(w - 12, 11), "/%d" % race.entries.size(), BitFont.MED, PAPER, 1.0)
-		_strip(Rect2(w - 126, h - 24, 126, 18), true)
-		BitFont.draw(self, Vector2(w - 62, h - 27), "%d" % roundi(rider.speed * 3.6), BitFont.LARGE, SUN, 1.0)
-		BitFont.draw(self, Vector2(w - 58, h - 19), "KM/H", BitFont.MED, PAPER)
+		SegFont.draw(self, Vector2(w - 29, 2 - lift), ordinal(now), SegFont.LARGE, SUN if now == 1 else PAPER, 1.0)
+		SegFont.draw(self, Vector2(w - 12, 10), "/%d" % race.entries.size(), SegFont.MED, PAPER, 1.0)
+		_strip(Rect2(w - 98, h - 20, 98, 13), true)
+		SegFont.draw(self, Vector2(w - 46, h - 25), "%d" % roundi(rider.speed * 3.6), SegFont.LARGE, SUN, 1.0)
+		SegFont.draw(self, Vector2(w - 42, h - 17), "KM/H", SegFont.MED, PAPER)
 		# Damage along the bottom, jump power above it while it charges.
-		_strip(Rect2(0, h - 18, 126, 12))
-		for i in 12:
-			var fill := clampf(_shown * 12.0 - i, 0.0, 1.0)
-			draw_rect(Rect2(14 + i * 7, h - 15, 5, 6), Color(0.50, 0.74, 0.90).lerp(Color(0.95, 0.30, 0.05), fill))
+		_strip(Rect2(0, h - 18, 92, 11))
+		_cells(Vector2(14, h - 15.333))
 		if rider.charge > 0.01:
-			draw_rect(Rect2(14, h - 26, 82, 5), Color(INK, 0.7))
-			draw_rect(Rect2(14, h - 26, 82 * clampf(rider.charge, 0.0, 1.0), 5), Color.WHITE if rider.charge >= 1.0 else Color(0.98, 0.80, 0.20))
+			draw_rect(Rect2(14, h - 25, 62, 4), Color(INK, 0.7))
+			draw_rect(Rect2(14, h - 25, 62 * clampf(rider.charge, 0.0, 1.0), 4), Color.WHITE if rider.charge >= 1.0 else Color(0.98, 0.80, 0.20))
 		if _points > 0.0:
-			BitFont.draw(self, Vector2(16, 24), "TRICKS %d" % roundi(_points), BitFont.SMALL, PAPER)
+			SegFont.draw(self, Vector2(14, 21), "TRICKS %d" % roundi(_points), SegFont.SMALL, PAPER)
 		var name := TrickScore.name_of(rider) if rider.state == RiderPhysics.State.AIR else ""
 		if name != "":
-			BitFont.draw(self, Vector2(w * 0.5, h - 20), name, BitFont.MED, SUN, 0.5)
+			SegFont.draw(self, Vector2(w * 0.5, h - 18.5), name, SegFont.MED, SUN, 0.5)
 		if _split_age < 2.0 and card == "":
-			BitFont.draw(self, Vector2(w - 14, 28), _split_text, BitFont.MED, ICE if _split_good else RED, 1.0)
+			SegFont.draw(self, Vector2(w - 12, 22), _split_text, SegFont.MED, ICE if _split_good else RED, 1.0)
 	_draw_call(w)
 	if countdown > 0 and card == "":
-		BitFont.draw(self, Vector2(w * 0.68, 44), str(countdown), BitFont.HUGE, SUN, 0.5)
+		SegFont.draw(self, Vector2(w * 0.68, 44), str(countdown), SegFont.HUGE, SUN, 0.5)
 	if title_age < 2.6 and card == "":
-		BitFont.draw(self, Vector2(w * 0.5, h - 22), me.label + "  " + me.who.name, BitFont.MED, PAPER, 0.5)
+		SegFont.draw(self, Vector2(w * 0.5, h - 18.5), me.label + "  " + me.who.name, SegFont.MED, PAPER, 0.5)
 	if card == "finish":
 		var mine := race.place_of(me)
 		var over := race.entries.slice(0, race.humans).all(func(e: Race.Entry) -> bool: return e.time > 0.0)
-		_strip(Rect2(w * 0.5 - 150, 34, 300, 60), false, true)
-		BitFont.draw(self, Vector2(w * 0.5, 37), ordinal(mine) + " PLACE", BitFont.LARGE, SUN if mine == 1 else PAPER, 0.5)
-		BitFont.draw(self, Vector2(w * 0.5, 64), clock(me.time) + "   TRICKS %d" % score.total, BitFont.SMALL, PAPER, 0.5)
-		BitFont.draw(self, Vector2(w * 0.5, 79), again("AGAIN") if over else "WAITING FOR THE OTHER RIDER", BitFont.SMALL, ICE, 0.5)
+		var foot := again("AGAIN") if over else "WAITING FOR THE OTHER RIDER"
+		var wide := _room([foot], 190.0) + 14.0
+		_strip(Rect2((w - wide) * 0.5, 40, wide, 45), false, true)
+		SegFont.draw(self, Vector2(w * 0.5, 41), ordinal(mine) + " PLACE", SegFont.LARGE, SUN if mine == 1 else PAPER, 0.5)
+		SegFont.draw(self, Vector2(w * 0.5, 63), clock(me.time) + "   TRICKS %d" % score.total, SegFont.SMALL, PAPER, 0.5)
+		SegFont.draw(self, Vector2(w * 0.5, 73), foot, SegFont.SMALL, ICE, 0.5)
 
 
 ## F1. Numbers for tuning by feel.
@@ -529,6 +574,6 @@ func _draw_telemetry(w: int) -> void:
 		"HIT %d" % roundi(r.land_impact),
 		"SEVERITY %.2f" % r.land_severity,
 	]
-	draw_rect(Rect2(8, 84, 104, 106), Color(0.12, 0.12, 0.13, 0.7))
+	draw_rect(Rect2(14, 68, 84, 88), Color(0.12, 0.12, 0.13, 0.7))
 	for i in rows.size():
-		BitFont.draw(self, Vector2(14, 88 + i * 10), rows[i], BitFont.SMALL, PAPER)
+		SegFont.draw(self, Vector2(20, 71 + i * 8.4), rows[i], SegFont.SMALL, PAPER)

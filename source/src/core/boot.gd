@@ -17,12 +17,12 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, view), Color(0.05, 0.08, 0.17))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * k)
 	var w := view.x / k
-	draw_colored_polygon(PackedVector2Array([Vector2(0, 96), Vector2(w * 0.72, 96), Vector2(w * 0.72 - 20, 140), Vector2(0, 140)]), Color(0.88, 0.38, 0.08))
-	draw_colored_polygon(PackedVector2Array([Vector2(w * 0.72 + 6, 96), Vector2(w * 0.72 + 22, 96), Vector2(w * 0.72 + 2, 140), Vector2(w * 0.72 - 14, 140)]), Color(0.16, 0.30, 0.66))
+	draw_colored_polygon(PackedVector2Array([Vector2(0, 100), Vector2(w * 0.6, 100), Vector2(w * 0.6 - 15, 134), Vector2(0, 134)]), Color(0.88, 0.38, 0.08))
+	draw_colored_polygon(PackedVector2Array([Vector2(w * 0.6 + 5, 100), Vector2(w * 0.6 + 17, 100), Vector2(w * 0.6 + 2, 134), Vector2(w * 0.6 - 10, 134)]), Color(0.16, 0.30, 0.66))
 	var course := Courses.titles(Session.course)
-	BitFont.draw(self, Vector2(26, 100), course[0], BitFont.LARGE, BitFont.SNOW)
-	BitFont.draw(self, Vector2(26, 123), Session.MODES[Session.mode].name, BitFont.MED, BitFont.SNOW)
-	BitFont.draw(self, Vector2(w - 16, 218), "LOADING", BitFont.MED, BitFont.FROST, 1.0)
+	SegFont.draw(self, Vector2(26, 100), course[0], SegFont.LARGE, SegFont.SNOW)
+	SegFont.draw(self, Vector2(26, 120), Session.MODES[Session.mode].name, SegFont.MED, SegFont.SNOW)
+	SegFont.draw(self, Vector2(w - 16, 218), "LOADING", SegFont.MED, SegFont.FROST, 1.0)
 
 
 func _process(_dt: float) -> void:

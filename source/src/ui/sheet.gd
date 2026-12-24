@@ -1,7 +1,7 @@
 class_name Sheet
 extends Control
 ## The lists laid over the game: pause, options, controls and records. The hut and
-## the hill use the same ones. Drawn at 240 lines, like all lettering.
+## the hill use the same ones. Laid out at 240 lines, like all lettering.
 
 signal closed                 ## Backed out of the first page.
 signal chose(what: String)    ## "resume", "restart" or "leave".
@@ -75,8 +75,9 @@ func _sound(s: AudioStream, level: float) -> AudioStreamPlayer:
 
 
 func layout(area: Rect2) -> void:
-	_view.size = Vector2i(roundi(LINES * area.size.x / area.size.y), LINES)
-	_list.size = _view.size
+	_view.size = Vector2i(roundi(LINES * SegFont.GRID * area.size.x / area.size.y), roundi(LINES * SegFont.GRID))
+	_list.scale = Vector2.ONE * SegFont.GRID
+	_list.size = Vector2(_view.size) / SegFont.GRID
 	_out.position = area.position
 	_out.size = area.size
 
@@ -314,21 +315,22 @@ func _spot(p: Vector2) -> Vector2:
 func _row_under(p: Vector2) -> int:
 	var q := _spot(p)
 	for i in _rows.size():
-		if Rect2(0, _row_y(i) - 2, _list.size.x, _row_step()).has_point(q) and (page != "records" or (q.x < _list.size.x * 0.5) == (i == 0)):
+		if Rect2(0, _row_y(i) - 1, _list.size.x, _row_step()).has_point(q) and (page != "records" or (q.x < _list.size.x * 0.5) == (i == 0)):
 			return i
 	return -1
 
 
 func _row_step() -> float:
-	return {"pause": 26.0, "options": 17.0, "records": 0.1}.get(page, 13.0)
+	return {"pause": 19.0, "options": 15.0, "records": 14.0}.get(page, 11.0)
 
 
 func _row_y(i: int) -> float:
 	if page == "records":
 		return 206.0
 	if page == "credits":
-		return 210.0
-	return (74.0 if page == "pause" else 42.0) + i * _row_step()
+		return 211.0
+	var gap := 4.0 if WHO.has(page) and i >= _rows.size() - 2 else 0.0   # sets RESET and DONE apart from the keys
+	return ({"pause": 80.0, "options": 48.0}.get(page, 44.0) as float) + i * _row_step() + gap
 
 
 func _value_x() -> float:
@@ -336,7 +338,7 @@ func _value_x() -> float:
 
 
 func _text(x: float, y: float, text: String, style: Dictionary, ramp: Array[Color], align := 0.0) -> void:
-	BitFont.draw(_list, Vector2(x, y).round(), text, style, ramp, align)
+	SegFont.draw(_list, Vector2(x, y), text, style, ramp, align)
 
 
 func _slab(x: float, y: float, w: float, h: float, c: Color) -> void:
@@ -351,10 +353,10 @@ func _paint() -> void:
 	_list.draw_rect(Rect2(Vector2.ZERO, _list.size), Color(INK, 0.78 if page != "pause" else 0.55))
 	var slide := -(1.0 - ease(minf(_age / 0.18, 1.0), 0.35)) * w
 	var head: String = HEADS[page]
-	var wide := BitFont.width(head, BitFont.MED)
-	_slab(slide - 14, 12, wide + 38, 19, ORANGE)
-	_slab(slide + wide + 29, 12, 6, 19, BLUE)
-	_text(slide + 14, 15, head, BitFont.MED, BitFont.SNOW)
+	var wide := SegFont.width(head, SegFont.MED)
+	_slab(slide - 14, 13, wide + 36, 14, ORANGE)
+	_slab(slide + wide + 26, 13, 5, 14, BLUE)
+	_text(slide + 14, 14, head, SegFont.MED, SegFont.SNOW)
 	match page:
 		"pause": _paint_pause(slide)
 		"options": _paint_options(slide)
@@ -362,13 +364,13 @@ func _paint() -> void:
 		"credits": _paint_credits(slide)
 		_: _paint_keys(slide)
 	if note != "":
-		_text(w - 14, 18, note, BitFont.SMALL, BitFont.GOLD, 1.0)
+		_text(w - 14, 16, note, SegFont.SMALL, SegFont.GOLD, 1.0)
 	var foot := "A: OK   B: BACK" if pad else "SPACE: OK   ESC: BACK"
 	if listening:
 		foot = "START: LEAVE IT" if pad else "ESC: LEAVE IT"
 	elif _slides():
 		foot = "STICK: CHANGE   B: BACK" if pad else "LEFT, RIGHT: CHANGE   ESC: BACK"
-	_text(14, 227, foot, BitFont.SMALL, BitFont.FROST)
+	_text(14, 227, foot, SegFont.SMALL, SegFont.FROST)
 
 
 func _paint_pause(slide: float) -> void:
@@ -376,78 +378,80 @@ func _paint_pause(slide: float) -> void:
 		var y := _row_y(i)
 		var on := i == at
 		var x := 22.0 + slide * (1.0 + i * 0.3)
-		_slab(-20 + slide, y - 4, 190.0 + (14.0 if on else 0.0), 21, ORANGE if on else Color(INK, 0.72))
-		_text(x + (8 if on else 0), y, _rows[i], BitFont.MED, BitFont.SNOW if on else BitFont.FROST)
+		_slab(-20 + slide, y - 2, 132.0 + (10.0 if on else 0.0), 16, ORANGE if on else Color(INK, 0.72))
+		_text(x + (6 if on else 0), y, _rows[i], SegFont.MED, SegFont.SNOW if on else SegFont.FROST)
 
 
 func _paint_options(slide: float) -> void:
 	var x := _value_x() + slide
 	for i in _rows.size():
 		var y := _row_y(i)
-		_bar(i, slide)
-		var value := BitFont.SNOW if i == at else BitFont.GOLD
-		_text(22 + slide, y, _rows[i], BitFont.MED, BitFont.SNOW if i == at else BitFont.FROST)
+		if i == at:
+			_bar(y, SegFont.height(SegFont.MED), slide)
+		var value := SegFont.SNOW if i == at else SegFont.GOLD
+		_text(22 + slide, y, _rows[i], SegFont.MED, SegFont.SNOW if i == at else SegFont.FROST)
 		match _rows[i]:
 			"MUSIC", "SOUND":
 				var v := Settings.music if i == 0 else Settings.sound
 				for k in 10:
-					_slab(x + k * 10, y + 1, 7, 10, (BitFont.GOLD[0].lerp(ORANGE, k / 10.0)) if k < v else Color(0.24, 0.22, 0.25))
-			"PICTURE": _text(x, y, Settings.PICTURES[Settings.picture], BitFont.MED, value)
-			"FULLSCREEN": _text(x, y, "ON" if Settings.fullscreen else "OFF", BitFont.MED, value)
-			"RUMBLE": _text(x, y, "ON" if Settings.rumble else "OFF", BitFont.MED, value)
+					_slab(x + k * 8, y + 2.5, 5.5, 7, (SegFont.GOLD[0].lerp(ORANGE, k / 10.0)) if k < v else Color(0.24, 0.22, 0.25))
+			"PICTURE": _text(x, y, Settings.PICTURES[Settings.picture], SegFont.MED, value)
+			"FULLSCREEN": _text(x, y, "ON" if Settings.fullscreen else "OFF", SegFont.MED, value)
+			"RUMBLE": _text(x, y, "ON" if Settings.rumble else "OFF", SegFont.MED, value)
 
 
 func _paint_credits(slide: float) -> void:
 	var x := 14.0 + slide
 	var y := 36.0
 	for line in TUNES:
-		_text(x, y, line[0], BitFont.SMALL, BitFont.FROST)
-		_text(x + 96, y, line[1], BitFont.SMALL, BitFont.SNOW)
-		_text(x + 216, y, line[2], BitFont.SMALL, BitFont.GOLD)
+		_text(x, y, line[0], SegFont.SMALL, SegFont.FROST)
+		_text(x + 84, y, line[1], SegFont.SMALL, SegFont.SNOW)
+		_text(x + 190, y, line[2], SegFont.SMALL, SegFont.GOLD)
 		y += 10.0
 	y += 5.0
 	for line in THANKS:
-		_text(x, y, line, BitFont.SMALL, BitFont.GOLD if y < 145.0 else BitFont.FROST)
+		_text(x, y, line, SegFont.SMALL, SegFont.GOLD if y < 145.0 else SegFont.FROST)
 		y += 10.0 if line != "" else 4.0
-	_bar(0, slide)
-	_text(22 + slide, _row_y(0), _rows[0], BitFont.SMALL, BitFont.SNOW)
+	_bar(_row_y(0), SegFont.height(SegFont.SMALL), slide)
+	_text(22 + slide, _row_y(0), _rows[0], SegFont.SMALL, SegFont.SNOW)
 
 
-func _bar(i: int, slide: float) -> void:
-	if i == at:
-		_slab(-20 + slide, _row_y(i) - 2, _list.size.x - 10, _row_step() - 1, Color(ORANGE, 0.85))
+## Behind the row in hand, whose lettering is `line` tall.
+func _bar(y: float, line: float, slide: float) -> void:
+	var tall := _row_step() - 1.0
+	_slab(-20 + slide, y + (line - tall) * 0.5, _list.size.x - 10, tall, Color(ORANGE, 0.85))
 
 
 func _paint_keys(slide: float) -> void:
 	var who: int = WHO[page]
 	for i in _rows.size():
-		var y := _row_y(i) + (4 if i >= _rows.size() - 2 else 0)
+		var y := _row_y(i)
 		if i == at:
-			_slab(-20 + slide, y - 2, _list.size.x - 10, 12, Color(ORANGE, 0.85))
-		_text(22 + slide, y, _rows[i], BitFont.SMALL, BitFont.SNOW if i == at else BitFont.FROST)
+			_bar(y, SegFont.height(SegFont.SMALL), slide)
+		_text(22 + slide, y, _rows[i], SegFont.SMALL, SegFont.SNOW if i == at else SegFont.FROST)
 		if i < _rows.size() - 2:
 			var text := Bindings.name_of(Bindings.action_of(who, i), who == 2)
 			if listening and i == at:
 				text = ("PRESS A BUTTON" if who == 2 else "PRESS A KEY") if fmod(_age, 0.6) < 0.4 else ""
-			_text(_value_x() + slide, y, text, BitFont.SMALL, BitFont.SNOW if i == at else BitFont.GOLD)
+			_text(_value_x() + slide, y, text, SegFont.SMALL, SegFont.SNOW if i == at else SegFont.GOLD)
 
 
 func _paint_records(slide: float) -> void:
 	var w := _list.size.x
-	var step := (w - 128.0) / COLUMNS.size()
+	var step := (w - 140.0) / COLUMNS.size()
 	for c in COLUMNS.size():
-		_text(118 + step * (c + 1) + slide, 44, COLUMNS[c][0], BitFont.SMALL, BitFont.FROST, 1.0)
+		_text(118 + step * (c + 1) + slide, 44, COLUMNS[c][0], SegFont.SMALL, SegFont.FROST, 1.0)
 	var y := 58.0
 	for name: String in _best:
 		var line: Array = _best[name]
 		_slab(-20 + slide, y - 3, w + 10, 16, Color(INK, 0.6) if int(y) % 40 < 20 else Color(0.16, 0.15, 0.20, 0.6))
-		_text(14 + slide, y + 1, line[0], BitFont.SMALL, BitFont.SNOW)
+		_text(14 + slide, y + 1, line[0], SegFont.SMALL, SegFont.SNOW)
 		for c in COLUMNS.size():
-			_text(118 + step * (c + 1) + slide, y + 1, line[c + 1], BitFont.SMALL, BitFont.GOLD if line[c + 1] != "-" else BitFont.FROST, 1.0)
+			_text(118 + step * (c + 1) + slide, y + 1, line[c + 1], SegFont.SMALL, SegFont.GOLD if line[c + 1] != "-" else SegFont.FROST, 1.0)
 		y += 20.0
 	for i in 2:
 		var x := 22.0 if i == 0 else w * 0.5 + 10.0
 		var label := _rows[i] if i == 0 or not _sure else "SURE? PRESS AGAIN"
 		if i == at:
-			_slab(x - 10, 203, BitFont.width(label, BitFont.MED) + 18, 18, ORANGE)
-		_text(x, 206, label, BitFont.MED, BitFont.SNOW if i == at else BitFont.FROST)
+			_slab(x - 9, 205, SegFont.width(label, SegFont.MED) + 14, 14, ORANGE)
+		_text(x, 206, label, SegFont.MED, SegFont.SNOW if i == at else SegFont.FROST)

@@ -103,8 +103,9 @@ func layout(area: Rect2, share: float, tall_world: int) -> void:
 	_mat.set_shader_parameter("dither", 1.0 if low_res else 0.0)
 	_mat.set_shader_parameter("soft", 0.55 if low_res else 1.0)
 	var tall := SPLIT_HUD if hud.compact else 240
-	hud_view.size = Vector2i(roundi(tall * aspect), tall)
-	hud.size = hud_view.size
+	hud_view.size = Vector2i(roundi(tall * SegFont.GRID * aspect), roundi(tall * SegFont.GRID))
+	hud.scale = Vector2.ONE * SegFont.GRID
+	hud.size = Vector2(hud_view.size) / SegFont.GRID
 	for r: TextureRect in [screen, hud_screen]:
 		r.position = area.position
 		r.size = area.size

@@ -98,11 +98,12 @@ func _layout() -> void:
 	var win := Vector2(get_window().size)
 	var aspect := clampf(win.x / win.y, 4.0 / 3.0, 2.0)
 	var tall := minf(win.y, win.x / aspect)
-	_canvas.size = Vector2i(roundi(LINES * aspect), LINES)
+	_canvas.size = Vector2i(roundi(LINES * SegFont.GRID * aspect), roundi(LINES * SegFont.GRID))
+	_page.scale = Vector2.ONE * SegFont.GRID
 	var lines := Settings.lines(tall)
 	_world.size = Vector2i(roundi(lines * aspect), lines)
 	sheet.layout(Rect2(((win - Vector2(tall * aspect, tall).round()) * 0.5).floor(), Vector2(tall * aspect, tall).round()))
-	_page.size = _canvas.size
+	_page.size = Vector2(_canvas.size) / SegFont.GRID
 	for r: TextureRect in [_picture, _out]:
 		r.size = Vector2(tall * aspect, tall).round()
 		r.position = ((win - r.size) * 0.5).floor()
