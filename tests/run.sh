@@ -30,6 +30,7 @@ jobs() {
 		for d in keys pad; do echo "finish_${c}_$d --fixed-fps 60 --script res://tests/finish.gd -- $c $d"; done
 	done
 	echo "saves --script res://tests/saves.gd"
+	echo "sounds --script res://tests/sounds.gd"
 	echo "options --fixed-fps 60 --script res://tests/options.gd"
 	echo "gates --script res://tests/gates.gd"
 	echo "pipe --script res://tests/pipe.gd"

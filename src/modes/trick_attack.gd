@@ -20,7 +20,7 @@ func step(_dt: float) -> void:
 	var left: float = LIMIT - game.race.clock
 	for n: int in [3, 2, 1]:
 		if left <= n and left + _dt > n:
-			seat.audio.play("beep", 0.5)
+			seat.audio.play("count", 0.6)
 	# A trick already in the air still counts.
 	if left <= 0.0 and not seat.done and seat.rider.state != RiderPhysics.State.AIR:
 		_end(seat)

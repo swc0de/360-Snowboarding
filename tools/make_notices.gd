@@ -6,7 +6,8 @@ extends SceneTree
 
 func _initialize() -> void:
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
-	f.store_line("360 Snowboarding was made with Godot Engine (https://godotengine.org).\nIts models, textures, sounds and music are original.\n")
+	f.store_line("360 Snowboarding was made with Godot Engine (https://godotengine.org).\nIts models and textures are original. Its music and sounds were made by:\n")
+	f.store_line(FileAccess.get_file_as_string("res://art/CREDITS.md"))
 	f.store_line("==== Godot Engine ====\n\n" + Engine.get_license_text())
 	f.store_line("==== Libraries used by the engine ====\n")
 	for part in Engine.get_copyright_info():

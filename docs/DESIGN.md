@@ -1,8 +1,8 @@
 # 360 SNOWBOARDING: design plan
 
 A weighty, skill-based 3D snowboarding game for Windows with the look and pace
-of a late-90s 64-bit console title. Everything (name, riders, boards, courses,
-art, sound) is original and generated from code in this repository.
+of a late-90s 64-bit console title. The name, riders, boards, courses
+and art are original and generated from code in this repository. The music and sounds are by people, under open licences.
 
 Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**.
 
@@ -61,12 +61,12 @@ src/
   race/      grid, contact between riders, order, finishing (no nodes either)
   camera/    chase camera
   fx/        snow spray, carved trail, falling snow, shadow, sky
-  audio/     synthesised sound, music player
+  audio/     loads and mixes the recordings, music player
   modes/     the rules of each mode: ghost, trick clock, gates, lessons
   hut/       the menu's room: building, painted textures, the riders and boards in it
   ui/        original typeface, HUD, menu flow and lettering, pause/options/records sheet
   shaders/
-art/         music and course pictures, both written by scripts in tools/
+art/         music, recorded sounds and their credits, course pictures
 tests/       headless physics checks
 tools/       build and capture scripts
 ```
@@ -82,20 +82,23 @@ tools/       build and capture scripts
 - `Settings`, `Bindings` and `Records` each own their part of the files in `user://`. `Sheet` is the one list widget behind
   pause, options, controls and records; the hut and the hill both use it.
 
-## Music
+## Music and sound
 
-Seven loops of 61 to 87 seconds and two stings, mixed by `tools/make_music.py` from sines and noise. Each is written on to a
-ring the length of the loop, echoes included, so it repeats without a seam.
+Everything heard is made or recorded by people; `art/CREDITS.md` says by whom, and OPTIONS > CREDITS shows it. No tones or
+beeps: menus are paper and knuckles on wood, the start is a gate and a crowd, the riding is a real board on real snow.
 
-| Piece | Tempo | Character |
+`tools/cut_music.py` shortens each piece to a loop. It searches for the two places, a whole number of bars apart, where the
+music around them is most alike. What comes before the first plays once. `tools/cut_sounds.py` cuts and layers the effects.
+
+| Course | Tempo | Character |
 | --- | --- | --- |
-| The hut | 88 | Slow brushed beat, electric piano |
-| Emberwood | 134 | Big beat, fuzz riff |
-| Lanternfall | 122 | Funk breaks, organ, bells |
-| Glassthroat | 168 | Fast broken drums, cold bells, low growl |
-| Kilowatt | 144 | Electro, acid line, stabs |
-| The White Room | 156 | Heavy half-time breaks |
-| Scrapyard, Proving Ground | 102 | Lazy hip-hop beat, metal knocks |
+| The hut | 87 | Slow groove |
+| Emberwood | 130 | Heavy electronic drums and bass |
+| Lanternfall | 120 | Light organ funk |
+| Glassthroat | 143 | Drum and bass, icy bells |
+| Kilowatt | 140 | Dark club beat |
+| The White Room | fast | Drum and bass, wide swells |
+| Scrapyard, Proving Ground | 98 | Hip-hop funk, piano and horns |
 
 ## Visual rules
 

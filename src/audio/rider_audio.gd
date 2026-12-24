@@ -5,47 +5,26 @@ extends Node
 var _loops := {}
 var _shots := {}
 var share := 1.0            ## Quieter when two riders are heard at once.
-static var _made := {}      ## Streams are generated once per launch.
 
 
 func _ready() -> void:
-	_loop("carve", func() -> AudioStream: return Synth.noise_loop(1.3, 0.16, 0.62, 0.75, 0.010, 1))
-	_loop("powder", func() -> AudioStream: return Synth.noise_loop(1.7, 0.03, 0.20, 0.35, 0.002, 2))
-	_loop("ice", func() -> AudioStream: return Synth.ice_loop())
-	_loop("glide", func() -> AudioStream: return Synth.noise_loop(1.1, 0.05, 0.34, 0.25, 0.004, 3))
-	_loop("wind", func() -> AudioStream: return Synth.noise_loop(2.6, 0.012, 0.075, 0.55, 0.0006, 4))
-	_loop("rival", func() -> AudioStream: return Synth.noise_loop(1.5, 0.12, 0.50, 0.6, 0.008, 5))
-	_shot("land", func() -> AudioStream: return Synth.thud(0.45, 120.0, 16.0, 0.9, 0.25))
-	_shot("jump", func() -> AudioStream: return Synth.thud(0.22, 210.0, 22.0, 1.1, 0.5))
-	_shot("crash", func() -> AudioStream: return Synth.thud(0.9, 95.0, 7.0, 1.8, 0.16))
-	_shot("bump", func() -> AudioStream: return Synth.thud(0.25, 260.0, 30.0, 0.7, 0.6))
-	_shot("grab", func() -> AudioStream: return Synth.thud(0.13, 420.0, 40.0, 1.6, 0.35))
-	_shot("score", func() -> AudioStream: return Synth.blip(1175.0, 0.28))
-	_shot("beep", func() -> AudioStream: return Synth.blip(440.0, 0.22))
-	_shot("go", func() -> AudioStream: return Synth.blip(880.0, 0.55))
+	for key: String in ["glide", "carve", "powder", "ice", "wind", "rival"]:
+		var p := _player(Sounds.loop("carve" if key == "rival" else key))
+		p.volume_db = -80.0
+		p.play(randf() * p.stream.get_length())
+		_loops[key] = p
+	for key: String in ["jump", "land", "crash", "bump", "grab", "cheer", "count", "go", "flag", "gate", "miss"]:
+		var p := _player(Sounds.shot(key))
+		p.max_polyphony = 3
+		_shots[key] = p
 
 
-func _loop(key: String, make: Callable) -> void:
+func _player(s: AudioStream) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
-	if not _made.has(key):
-		_made[key] = make.call()
-	p.stream = _made[key]
-	p.volume_db = -80.0
+	p.stream = s
 	p.bus = &"Sound"
 	add_child(p)
-	p.play()
-	_loops[key] = p
-
-
-func _shot(key: String, make: Callable) -> void:
-	var p := AudioStreamPlayer.new()
-	if not _made.has(key):
-		_made[key] = make.call()
-	p.stream = _made[key]
-	p.max_polyphony = 3
-	p.bus = &"Sound"
-	add_child(p)
-	_shots[key] = p
+	return p
 
 
 func play(key: String, volume := 1.0, pitch := 1.0) -> void:
@@ -77,7 +56,7 @@ func update(r: RiderPhysics, dt: float) -> void:
 	# A spin chops the wind, once for every half turn.
 	var whirl := clampf(absf(r.spin_rate) / 9.0, 0.0, 1.0) if air > 0.0 else 0.0
 	var chop := whirl * absf(sin(r.spin_total))
-	_mix("wind", 0.03 + 0.62 * pace * pace + air + 0.45 * chop, 0.6 + 0.75 * pace + 0.5 * chop, dt)
+	_mix("wind", 0.03 + 0.40 * pace * pace + air + 0.45 * chop, 0.6 + 0.75 * pace + 0.5 * chop, dt)
 
 
 ## The nearest rival's board, so one coming up behind is heard before it is seen.

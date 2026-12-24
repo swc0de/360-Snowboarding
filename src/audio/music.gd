@@ -7,6 +7,8 @@ const FADE := 0.8             ## Seconds to change piece.
 const LEVEL := -3.0
 ## The practice slope borrows the park's tune.
 const PIECES := {"proving": "scrapyard"}
+## Seconds of introduction: a piece repeats from here. Printed by tools/cut_music.py.
+const STARTS := {hut = 9.5674, emberwood = 18.2257, lanternfall = 32.7395, glassthroat = 1.6783, kilowatt = 3.4106, whiteroom = 7.1959, scrapyard = 18.2181}
 
 static var _me: Music
 static var _want := ""
@@ -68,6 +70,7 @@ func _process(dt: float) -> void:
 			_names[_on] = _want
 			var s: AudioStreamOggVorbis = load("res://art/music/%s.ogg" % _want)
 			s.loop = true
+			s.loop_offset = STARTS[_want]
 			_decks[_on].stream = s
 			_gain[_on] = 0.0
 		_decks[_on].play()

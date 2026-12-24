@@ -362,7 +362,6 @@ func _confirm() -> void:
 		sheet.open("records" if front == 1 else "options")
 		return
 	_audio.play("take")
-	_audio.play("ring")
 	_go(step + 1)
 
 

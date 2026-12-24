@@ -242,7 +242,7 @@ func _count_down(before: float) -> void:
 		s.hud.countdown = clampi(3 - int((_phase_time - LEAD) / BEAT), 0, 3) if _phase_time > LEAD else 0
 	for i in 3:
 		if before < LEAD + i * BEAT and _phase_time >= LEAD + i * BEAT:
-			seats[0].audio.play("beep", 0.5)
+			seats[0].audio.play("count", 0.6)
 	if _phase_time < LEAD + 3 * BEAT:
 		return
 	_phase = Phase.RIDE
@@ -290,13 +290,14 @@ func _on_split(e: Race.Entry, n: int) -> void:
 		s.hud.split("%s%.2f" % ["+" if gap >= 0.0 else "-", absf(gap)], gap < 0.0)
 	else:
 		s.hud.split(Hud.clock(race.clock), true)
-	s.audio.play("beep", 0.35, 1.5)
+	s.audio.play("flag", 0.4)
 
 
 func _on_passed(human: Race.Entry, other: Race.Entry, ahead: bool) -> void:
 	var s := _seat_of(human)
 	s.hud.split(("PAST %s" if ahead else "%s GOES BY") % other.label, ahead)
-	s.audio.play("beep", 0.4, 2.0 if ahead else 0.75)
+	if ahead:
+		s.audio.play("cheer", 0.35)
 
 
 func _process(dt: float) -> void:

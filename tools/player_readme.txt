@@ -34,3 +34,10 @@ If you played this as Coldline, your old records are copied over the first
 time you start it. The old Coldline folder is left as it was.
 
 If the game is slow, set OPTIONS > PICTURE to 240 LINES.
+
+MUSIC AND SOUND
+"Enter the Party", "Club Diver", "Got Funk" and "Aces High" by Kevin MacLeod
+(https://incompetech.com), licensed under Creative Commons: By Attribution 4.0,
+https://creativecommons.org/licenses/by/4.0/ - shortened to repeat.
+Other music by Joth, Fupi and cynicmusic (OpenGameArt). Sounds recorded by
+members of Freesound. The full list is in LICENCES.txt and under OPTIONS.

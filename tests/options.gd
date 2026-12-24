@@ -206,6 +206,7 @@ func _in_the_run() -> void:
 	await _wait(5.0)
 	var game := current_scene
 	sheet = game._sheet
+	_check("its tune repeats from after the introduction", (_music()._decks[_music()._on].stream as AudioStreamOggVorbis).loop_offset > 0.0)
 	_check("the course has its own tune", _music()._names[_music()._on] == "kilowatt")
 	var other: AudioStreamPlayer = _music()._decks[1 - _music()._on]
 	_check("and the hut's has faded out", not other.playing)

@@ -11,8 +11,17 @@ const LINES := 240
 const INK := Color(0.05, 0.04, 0.06)
 const ORANGE := Color(0.90, 0.38, 0.06)
 const BLUE := Color(0.10, 0.26, 0.66)
-const HEADS := {pause = "PAUSED", options = "OPTIONS", records = "RECORDS", keys0 = "KEYS: PLAYER 1", keys1 = "KEYS: PLAYER 2", pad = "CONTROLLER"}
+const HEADS := {pause = "PAUSED", options = "OPTIONS", records = "RECORDS", keys0 = "KEYS: PLAYER 1", keys1 = "KEYS: PLAYER 2", pad = "CONTROLLER", credits = "CREDITS"}
 const WHO := {keys0 = 0, keys1 = 1, pad = 2}
+const TUNES: Array[Array] = [
+	["THE HUT", "FUNKED UP", "JOTH"], ["EMBERWOOD", "SPACE BASS", "FUPI"], ["LANTERNFALL", "ENTER THE PARTY", "KEVIN MACLEOD"],
+	["GLASSTHROAT", "BLACK DIAMOND", "JOTH"], ["KILOWATT", "CLUB DIVER", "KEVIN MACLEOD"], ["THE WHITE ROOM", "HYPER ULTRA-RACING", "CYNICMUSIC"],
+	["PARK AND WINS", "GOT FUNK", "KEVIN MACLEOD"], ["OTHER FINISHES", "ACES HIGH", "KEVIN MACLEOD"]]
+const THANKS: Array[String] = [
+	"KEVIN MACLEOD: INCOMPETECH.COM, CUT TO REPEAT", "LICENCE: CREATIVECOMMONS.ORG/LICENSES/BY/4.0", "",
+	"SOUNDS RECORDED BY, FROM FREESOUND.ORG:",
+	"NOX SOUND, TRP, CRIBBLER, KYLES, CRAIGSMITH,", "QUBODUP, JULIEN MATTHEY, OSIRUSWALTZ, MISJOC,", "HOWARDV, ADHARCA, MHTAYLOR67, NOISYREDFOX,",
+	"FLORIANREICHELT, LILMATI, PARTHEEBAN,", "UBERBOSSER, MARIAYOLANDA511, MCMIKAI"]
 const COLUMNS: Array[Array] = [["RACE", "race"], ["TIME", "time"], ["GATES", "gates"], ["TRICKS", "tricks"]]
 
 var page := ""                ## "" when put away.
@@ -52,8 +61,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_tick = _sound(Synth.thud(0.08, 520.0, 38.0, 0.9, 0.45), -11.0)
-	_knock = _sound(Synth.thud(0.24, 190.0, 22.0, 0.8, 0.35), -8.0)
+	_tick = _sound(Sounds.shot("flick"), -10.0)
+	_knock = _sound(Sounds.shot("take"), -7.0)
 
 
 func _sound(s: AudioStream, level: float) -> AudioStreamPlayer:
@@ -93,7 +102,8 @@ func _turn(name: String, row: int) -> void:
 	visible = true
 	match name:
 		"pause": _rows.assign(["RIDE ON", "RESTART", "OPTIONS", "LEAVE"])
-		"options": _rows.assign(["MUSIC", "SOUND", "PICTURE", "FULLSCREEN", "RUMBLE", "KEYS: PLAYER 1", "KEYS: PLAYER 2", "CONTROLLER", "DONE"])
+		"options": _rows.assign(["MUSIC", "SOUND", "PICTURE", "FULLSCREEN", "RUMBLE", "KEYS: PLAYER 1", "KEYS: PLAYER 2", "CONTROLLER", "CREDITS", "DONE"])
+		"credits": _rows.assign(["DONE"])
 		"records":
 			_rows.assign(["DONE", "ERASE ALL"])
 			_read_records()
@@ -239,7 +249,7 @@ func _press() -> void:
 			"LEAVE": chose.emit("leave")
 			"OPTIONS": _go("options")
 	elif page == "options":
-		_go(["keys0", "keys1", "pad"][at - 5])
+		_go(["keys0", "keys1", "pad", "credits"][at - 5])
 	elif page == "records":
 		if _sure:
 			Records.erase()
@@ -310,12 +320,14 @@ func _row_under(p: Vector2) -> int:
 
 
 func _row_step() -> float:
-	return {"pause": 26.0, "options": 19.0, "records": 0.1}.get(page, 13.0)
+	return {"pause": 26.0, "options": 17.0, "records": 0.1}.get(page, 13.0)
 
 
 func _row_y(i: int) -> float:
 	if page == "records":
 		return 206.0
+	if page == "credits":
+		return 210.0
 	return (74.0 if page == "pause" else 42.0) + i * _row_step()
 
 
@@ -347,6 +359,7 @@ func _paint() -> void:
 		"pause": _paint_pause(slide)
 		"options": _paint_options(slide)
 		"records": _paint_records(slide)
+		"credits": _paint_credits(slide)
 		_: _paint_keys(slide)
 	if note != "":
 		_text(w - 14, 18, note, BitFont.SMALL, BitFont.GOLD, 1.0)
@@ -382,6 +395,22 @@ func _paint_options(slide: float) -> void:
 			"PICTURE": _text(x, y, Settings.PICTURES[Settings.picture], BitFont.MED, value)
 			"FULLSCREEN": _text(x, y, "ON" if Settings.fullscreen else "OFF", BitFont.MED, value)
 			"RUMBLE": _text(x, y, "ON" if Settings.rumble else "OFF", BitFont.MED, value)
+
+
+func _paint_credits(slide: float) -> void:
+	var x := 14.0 + slide
+	var y := 36.0
+	for line in TUNES:
+		_text(x, y, line[0], BitFont.SMALL, BitFont.FROST)
+		_text(x + 96, y, line[1], BitFont.SMALL, BitFont.SNOW)
+		_text(x + 216, y, line[2], BitFont.SMALL, BitFont.GOLD)
+		y += 10.0
+	y += 5.0
+	for line in THANKS:
+		_text(x, y, line, BitFont.SMALL, BitFont.GOLD if y < 145.0 else BitFont.FROST)
+		y += 10.0 if line != "" else 4.0
+	_bar(0, slide)
+	_text(22 + slide, _row_y(0), _rows[0], BitFont.SMALL, BitFont.SNOW)
 
 
 func _bar(i: int, slide: float) -> void:

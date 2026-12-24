@@ -98,7 +98,7 @@ func _pass() -> void:
 		return
 	_pause = 1.3
 	var seat: Seat = game.seats[0]
-	seat.audio.play("score", 0.6, 1.2)
+	seat.audio.play("cheer", 0.6)
 	seat.hud.shout("GOT IT!", Hud.SUN, LESSONS[at][0])
 
 

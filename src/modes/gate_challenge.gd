@@ -81,11 +81,11 @@ func step(_dt: float) -> void:
 		var off := absf(seat.rider.progress.y - gates[_next].y)
 		if off <= HALF:
 			hit += 1
-			seat.audio.play("score", 0.3, 0.9 + 0.02 * (hit % 12))
+			seat.audio.play("gate", 0.5)
 		else:
 			missed += 1
 			seat.hud.split("MISSED  +%.2f" % PENALTY, false)
-			seat.audio.play("bump", 0.5, 0.6)
+			seat.audio.play("miss", 0.5)
 		_next += 1
 		_show()
 

@@ -165,7 +165,8 @@ func _on_landed(q: RiderPhysics.Landing, impact: float) -> void:
 func _on_scored(name: String, points: int, note: String) -> void:
 	var clean := note.ends_with("CLEAN")
 	hud.shout(name, Hud.SUN if clean else Hud.HOT, "%s  +%d" % [note, points])
-	audio.play("score", 0.45 if clean else 0.2, 1.0 if clean else 0.7)
+	if clean:
+		audio.play("cheer", clampf(0.25 + points / 3000.0, 0.25, 0.8))
 
 
 func _on_crashed(impact: float) -> void:
