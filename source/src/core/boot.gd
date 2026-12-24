@@ -21,8 +21,12 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(w * 0.6 + 5, 100), Vector2(w * 0.6 + 17, 100), Vector2(w * 0.6 + 2, 134), Vector2(w * 0.6 - 10, 134)]), Color(0.16, 0.30, 0.66))
 	var course := Courses.titles(Session.course)
 	SegFont.draw(self, Vector2(26, 100), course[0], SegFont.LARGE, SegFont.SNOW)
-	SegFont.draw(self, Vector2(26, 120), Session.MODES[Session.mode].name, SegFont.MED, SegFont.SNOW)
+	SegFont.draw(self, Vector2(26, 120), Session.MODES[Session.mode].name + _round(), SegFont.MED, SegFont.SNOW)
 	SegFont.draw(self, Vector2(w - 16, 218), "LOADING", SegFont.MED, SegFont.FROST, 1.0)
+
+
+func _round() -> String:
+	return "   RACE %d OF %d" % [Session.tour.ridden() + 1, Courses.RACES.size()] if Session.mode == Session.Mode.CHAMPIONSHIP and Session.tour else ""
 
 
 func _process(_dt: float) -> void:

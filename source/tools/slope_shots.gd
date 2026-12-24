@@ -137,6 +137,7 @@ func _process(_dt: float) -> bool:
 
 func _open(course: String) -> void:
 	Session.mode = Session.Mode.VERSUS if _versus else Session.Mode.TIME
+	Session.alone = not _versus
 	Session.course = course
 	var began := Time.get_ticks_usec()
 	var field := TerrainField.new()

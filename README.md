@@ -56,9 +56,9 @@ There's no menu, just a cabin. Walk from corner to corner and pick what you need
 
 | | |
 |:---:|:---:|
-| <img src="source/docs/pictures/modes.jpg" alt="Six posters on the notice board"><br>**Six modes** on the notice board | <img src="source/docs/pictures/boards.jpg" alt="The board rack"><br>**Six boards** on the rack, none of them best at everything |
+| <img src="source/docs/pictures/modes.jpg" alt="Seven posters on the notice board"><br>**Seven modes** on the notice board | <img src="source/docs/pictures/boards.jpg" alt="The board rack"><br>**Six boards** on the rack, none of them best at everything |
 
-**Race** · **Time Attack** against your own ghost · **Trick Attack** · **Gate Challenge** · **Training** · **Versus**
+**Race** · **Time Attack** against three rivals and your own ghost · **Trick Attack** · **Gate Challenge** · **Training** · **Versus** · **Championship**, all five races for one player or two
 
 <p align="center">
   <img src="source/docs/pictures/versus.jpg" alt="Two players, split screen" width="640"><br>

@@ -44,6 +44,7 @@ func _ready() -> void:
 	await race_checks()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Records.PATH))
 	Session.mode = Session.Mode.TIME   # the rest needs an empty hill
+	Session.alone = true
 	await start_game()
 	var r: RiderPhysics = game.rider
 	check("held at the start", r.locked and r.speed == 0.0)

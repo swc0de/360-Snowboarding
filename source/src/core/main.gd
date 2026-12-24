@@ -43,12 +43,9 @@ func _ready() -> void:
 	var players: Array[Dictionary] = []
 	for i in Session.players():
 		players.append(Roster.kitted(Session.riders[i], Session.boards[i]))
-	var against: Array[Dictionary] = []
-	if Session.mode == Session.Mode.RACE and not "--solo" in args:
-		against = Roster.rivals([Session.riders[0]])
-	elif Session.mode == Session.Mode.VERSUS:
-		against = Roster.rivals(Session.riders, 2)
-	race = Race.new(field, players, against)
+	if "--solo" in args:
+		Session.alone = true
+	race = Race.new(field, players, Roster.rivals(Session.riders.slice(0, players.size()), Session.rivals()))
 
 	var space := World3D.new()
 	for i in players.size():
@@ -74,7 +71,9 @@ func _ready() -> void:
 	race.finished.connect(func(e: Race.Entry) -> void:
 		var s := _seat_of(e)
 		if s:
-			mode.crossed(s))
+			mode.crossed(s)
+		else:
+			mode.rival_crossed(e))
 
 	if "--240" in args:
 		Settings.picture = 0
@@ -89,6 +88,11 @@ func _ready() -> void:
 	mode.game = self
 	mode.watched = pilot != null
 	mode.setup()
+	_sheet.restarts = mode.restarts
+	for s in seats:
+		s.hud.result = mode.result_of
+		s.hud.next_word = mode.again
+		s.hud.restarts = mode.restarts
 	get_window().size_changed.connect(_layout)
 	_layout()
 	_restart()
@@ -99,6 +103,11 @@ func _seat_of(e: Race.Entry) -> Seat:
 	return seats[i] if i < seats.size() else null
 
 
+## Where a rider is drawn.
+func view_of(e: Race.Entry) -> RiderView:
+	return _views[race.entries.find(e)]
+
+
 ## One picture, or two halves with a gap between them.
 func _layout() -> void:
 	var win := Vector2(get_window().size)
@@ -107,6 +116,7 @@ func _layout() -> void:
 	var area := Rect2(Vector2.ZERO, Vector2(tall * aspect, tall).round())
 	area.position = ((win - area.size) * 0.5).floor()
 	_sheet.layout(area)
+	mode.layout(area)
 	var lines := Settings.lines(tall)
 	if seats.size() == 1:
 		seats[0].layout(area, 1.0, lines)
@@ -128,6 +138,10 @@ func _restart() -> void:
 	for s in seats:
 		s.reset()
 	mode.reset()
+
+
+func restart() -> void:
+	_restart()
 
 
 func _store() -> void:
@@ -157,10 +171,13 @@ func _input(e: InputEvent) -> void:
 	elif e.is_action_pressed("skip") and _phase == Phase.RIDE and not _paused:
 		mode.skip()
 	elif e.is_action_pressed("restart"):
-		_set_paused(false)
-		_restart()
+		if mode.restarts:
+			_set_paused(false)
+			_restart()
+		elif _phase == Phase.RIDE and not _paused:
+			_hud.shout("NO SECOND TRIES", Hud.RED, "THIS IS THE CHAMPIONSHIP")
 	elif _phase == Phase.FINISH and _phase_time > 0.8 and seats.any(func(s: Seat) -> bool: return e.is_action_pressed(s.input.prefix + "jump") or e.is_action_pressed("ui_accept")):
-		_restart()
+		mode.next()
 	elif e.is_action_pressed("picture"):
 		Settings.picture = (Settings.picture + 1) % Settings.PICTURES.size()
 		Settings.save()
@@ -183,6 +200,7 @@ func _on_chose(what: String) -> void:
 
 
 func _leave() -> void:
+	mode.leave()
 	get_tree().change_scene_to_file("res://src/ui/setup.tscn")
 
 
@@ -273,20 +291,22 @@ func finish(s: Seat) -> void:
 		_phase_time = 0.0
 
 
-## At each pair of flags: the gap to the leader, or to the best run when alone.
+## At each pair of flags: the gap to the best run if there is one to beat, or else to the leader.
 func _on_split(e: Race.Entry, n: int) -> void:
 	var s := _seat_of(e)
 	if s == null:
 		return
+	if not mode.splits:
+		return
 	var against := mode.split_time(n)
+	var mine := race.clock + mode.handicap(e)
 	var first := INF
 	for o in race.entries:
 		if o != e and o.splits.size() > n:
-			first = minf(first, o.splits[n])
-	if first < INF:
-		s.hud.split("+%.2f" % (race.clock - first), false)
-	elif race.entries.size() == 1 and against > 0.0:
-		var gap := race.clock - against
+			first = minf(first, o.splits[n] + mode.handicap(o))
+	# A ghost is what you are up against, when there is one.
+	if against > 0.0 or first < INF:
+		var gap := mine - (against if against > 0.0 else first)
 		s.hud.split("%s%.2f" % ["+" if gap >= 0.0 else "-", absf(gap)], gap < 0.0)
 	else:
 		s.hud.split(Hud.clock(race.clock), true)

@@ -20,7 +20,7 @@ Spin in the air       Shift + A / D            X + stick
 Grab                  J or K (Q or E)          LB or RB
 Pause / restart       Esc / R                  Start / View
 
-Player 2, in Versus: arrows, N to jump, B to dig in, comma and period to grab.
+Player 2, in Versus and a two-player Championship: arrows, N to jump, B to dig in, comma and period to grab.
 One controller goes to player 2. With two, each player has one.
 
 All of these can be changed under OPTIONS.

@@ -33,6 +33,7 @@ func _process(_dt: float) -> bool:
 		if _todo.is_empty():
 			return true
 		Session.mode = Session.Mode.TIME
+		Session.alone = true
 		Session.course = _todo[0]
 		_game = (load("res://src/core/main.tscn") as PackedScene).instantiate()
 		root.add_child(_game)

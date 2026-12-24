@@ -28,12 +28,14 @@ var page := ""                ## "" when put away.
 var at := 0                   ## The row in hand.
 var listening := false        ## Waiting for a key or button to bind.
 var pad := false
+var restarts := true          ## Whether the pause menu offers to start over.
 var note := ""                ## A word about what just happened.
 var _rows: Array[String] = []
 var _back: Array[Array] = []  # [page, row] to go back to.
 var _age := 0.0
 var _sure := false            # Erase has been pressed once.
 var _best := {}               # Records as shown.
+var _tour := ""
 var _stick := Vector2.ZERO
 var _view := SubViewport.new()
 var _out := TextureRect.new()
@@ -102,7 +104,7 @@ func _turn(name: String, row: int) -> void:
 	listening = false
 	visible = true
 	match name:
-		"pause": _rows.assign(["RIDE ON", "RESTART", "OPTIONS", "LEAVE"])
+		"pause": _rows.assign(["RIDE ON", "RESTART", "OPTIONS", "LEAVE"] if restarts else ["RIDE ON", "OPTIONS", "GIVE UP"])
 		"options": _rows.assign(["MUSIC", "SOUND", "PICTURE", "FULLSCREEN", "RUMBLE", "KEYS: PLAYER 1", "KEYS: PLAYER 2", "CONTROLLER", "CREDITS", "DONE"])
 		"credits": _rows.assign(["DONE"])
 		"records":
@@ -247,7 +249,7 @@ func _press() -> void:
 		match row:
 			"RIDE ON": chose.emit("resume")
 			"RESTART": chose.emit("restart")
-			"LEAVE": chose.emit("leave")
+			"LEAVE", "GIVE UP": chose.emit("leave")
 			"OPTIONS": _go("options")
 	elif page == "options":
 		_go(["keys0", "keys1", "pad", "credits"][at - 5])
@@ -304,6 +306,9 @@ func _read_records() -> void:
 			line.append("-" if v <= 0.0 else (str(int(v)) if c[1] == "tricks" else Hud.clock(v)))
 		if name != "proving" or line.slice(1).any(func(t: String) -> bool: return t != "-"):
 			_best[name] = line
+	var top := int(Records.best(Records.TOUR, "points"))
+	var titles := int(Records.best(Records.TOUR, "titles"))
+	_tour = "" if top == 0 else "CHAMPIONSHIP   BEST %d POINTS   WON %s" % [top, "ONCE" if titles == 1 else "%d TIMES" % titles]
 
 
 # --- Lettering --------------------------------------------------------------
@@ -449,6 +454,7 @@ func _paint_records(slide: float) -> void:
 		for c in COLUMNS.size():
 			_text(118 + step * (c + 1) + slide, y + 1, line[c + 1], SegFont.SMALL, SegFont.GOLD if line[c + 1] != "-" else SegFont.FROST, 1.0)
 		y += 20.0
+	_text(14 + slide, 190, _tour, SegFont.SMALL, SegFont.GOLD)
 	for i in 2:
 		var x := 22.0 if i == 0 else w * 0.5 + 10.0
 		var label := _rows[i] if i == 0 or not _sure else "SURE? PRESS AGAIN"

@@ -3,6 +3,7 @@ extends RefCounted
 ## Best results per mode and course, and the ghost of the best run on each course.
 
 const PATH := "user://records.cfg"
+const TOUR := "championship"      ## Holds "points" and "titles" rather than courses.
 
 
 ## 0 when there is no record yet.
@@ -22,6 +23,14 @@ static func submit(mode: String, course: String, value: float, high := false) ->
 	cfg.set_value(mode, course, value)
 	cfg.save(PATH)
 	return true
+
+
+## One more of something.
+static func count(mode: String, what: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	cfg.set_value(mode, what, cfg.get_value(mode, what, 0) + 1)
+	cfg.save(PATH)
 
 
 ## Forgets every result and every ghost.

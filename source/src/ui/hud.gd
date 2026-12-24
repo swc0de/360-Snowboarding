@@ -37,6 +37,9 @@ var lines := []
 var panel := []           ## Training: title, text for keys, text for a pad, can be skipped.
 var panel_age := 0.0
 var score: TrickScore
+var result := Callable()   ## Race entry -> what the standings say about it.
+var next_word := "RACE AGAIN"   ## What the button does after the results.
+var restarts := true
 
 var _place := 0            ## Position as drawn, and when it last changed.
 var _place_age := 9.0
@@ -424,7 +427,7 @@ func _draw_call(w: int) -> void:
 
 ## What to press once it is over.
 func again(what: String) -> String:
-	return "%s: %s    %s: MENU" % [Bindings.name_of("jump", pad), what, Bindings.name_of("menu", pad)]
+	return "%s: %s    %s: %s" % [Bindings.name_of("jump", pad), what, Bindings.name_of("menu", pad), "MENU" if restarts else "GIVE UP"]
 
 
 func _draw_hint(w: int) -> void:
@@ -432,7 +435,9 @@ func _draw_hint(w: int) -> void:
 	var both := func(a: String, b: String) -> String: return "STICK" if pad and k.call(a).begins_with("STICK") else "%s / %s" % [k.call(a), k.call(b)]
 	var rows: Array[Array] = [[both.call("steer_left", "steer_right"), "CARVE, FULL TO DIG IN" if pad else "CARVE"],
 		["+ " + k.call("dig"), "DIG IN, SPIN IN AIR"], [k.call("tuck"), "TUCK" if pad else "TUCK, NOSE DOWN"], [k.call("brake"), "BRAKE" if pad else "BRAKE, NOSE UP"],
-		[k.call("jump"), "HOLD, LET GO: JUMP"], [both.call("grab_front", "grab_rear"), "GRAB IN THE AIR"], [k.call("restart"), "RESTART"]]
+		[k.call("jump"), "HOLD, LET GO: JUMP"], [both.call("grab_front", "grab_rear"), "GRAB IN THE AIR"]]
+	if restarts:
+		rows.append([k.call("restart"), "RESTART"])
 	# Down the left side, clear of the rider.
 	var slide := 0.0
 	if hint_age > 8.6:
@@ -451,11 +456,8 @@ func _draw_hint(w: int) -> void:
 func _draw_results(w: int) -> void:
 	var cx := w * 0.5 + roundf((1.0 - ease(minf(card_age / 0.22, 1.0), 0.35)) * -w)
 	var mine := race.place_of(me)
-	var line := "NEW BEST TIME!" if new_best else "BEST " + clock(best)
-	if score:
-		line += "   TRICKS %d" % score.total
-	var foot := again("RACE AGAIN")
-	var wide := _room([line, foot], 190.0)
+	var foot := again(next_word)
+	var wide := _room(lines.map(func(l: Array) -> String: return l[0]) + [foot], 190.0)
 	_strip(Rect2(cx - wide * 0.5, 66, wide, 20), false, true)
 	SegFont.draw(self, Vector2(cx, 65), "YOU WIN!" if mine == 1 else ordinal(mine) + " PLACE", SegFont.LARGE, SUN if mine <= 1 else PAPER, 0.5)
 	var rows := race.order
@@ -470,11 +472,12 @@ func _draw_results(w: int) -> void:
 		draw_rect(Rect2(x - 65, y + 3, 3, 7), e.who.tag)
 		SegFont.draw(self, Vector2(x - 71, y + 0.5), str(i + 1), SegFont.MED, SUN if own else PAPER, 1.0)
 		SegFont.draw(self, Vector2(x - 56, y + 0.5), e.label, SegFont.MED, SUN if own else PAPER)
-		SegFont.draw(self, Vector2(x + 80, y + 0.5), clock(e.time) if e.time > 0.0 else "RIDING", SegFont.MED, SUN if own else PAPER, 1.0)
+		SegFont.draw(self, Vector2(x + 80, y + 0.5), result.call(e), SegFont.MED, SUN if own else PAPER, 1.0)
 	var y2 := 89 + rows.size() * 15 + 1
-	_strip(Rect2(cx - wide * 0.5, y2, wide, 24), false, true)
-	SegFont.draw(self, Vector2(cx, y2 + 4), line, SegFont.SMALL, SUN if new_best else PAPER, 0.5)
-	SegFont.draw(self, Vector2(cx, y2 + 13), foot, SegFont.SMALL, ICE, 0.5)
+	_strip(Rect2(cx - wide * 0.5, y2, wide, 14 + lines.size() * 10), false, true)
+	for i in lines.size():
+		SegFont.draw(self, Vector2(cx, y2 + 4 + i * 10), lines[i][0], SegFont.SMALL, lines[i][1] if i > 0 or new_best else PAPER, 0.5)
+	SegFont.draw(self, Vector2(cx, y2 + 4 + lines.size() * 10), foot, SegFont.SMALL, ICE, 0.5)
 
 
 func _draw_card(w: int) -> void:
@@ -550,7 +553,7 @@ func _draw_half(w: int) -> void:
 	if card == "finish":
 		var mine := race.place_of(me)
 		var over := race.entries.slice(0, race.humans).all(func(e: Race.Entry) -> bool: return e.time > 0.0)
-		var foot := again("AGAIN") if over else "WAITING FOR THE OTHER RIDER"
+		var foot := again("AGAIN" if restarts else next_word) if over else "WAITING FOR THE OTHER RIDER"
 		var wide := _room([foot], 190.0) + 14.0
 		_strip(Rect2((w - wide) * 0.5, 40, wide, 45), false, true)
 		SegFont.draw(self, Vector2(w * 0.5, 41), ordinal(mine) + " PLACE", SegFont.LARGE, SUN if mine == 1 else PAPER, 0.5)

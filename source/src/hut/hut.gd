@@ -1205,17 +1205,19 @@ func _notices() -> void:
 		pine.timber(c + Vector3(1.005 * s, 0.75, 0.010), c + Vector3(1.005 * s, -0.75, 0.010), Vector2(0.070, 0.105), stain * 0.90, 0.012, 0.6, 0, 2)
 		for e: float in [-1.0, 1.0]:
 			pine.stud(c + Vector3(1.005 * s, 0.79 * e, 0.056), Vector3.BACK, 0.024, stain * 0.42)
-	for i in 6:
+	for i in HutPaint.CARDS.size():
+		var tall := i == 6      # the championship's hangs beside the two rows
+		var box := Vector2(0.40, 1.19) if tall else Vector2(0.44, 0.55)
 		var k := MeshKit.new()
-		k.sheet(Vector3(-0.27, 0.335, 0), Vector3(0.54, 0, 0), Vector3(0, -0.67, 0), 2, 2, Color.WHITE)
+		k.sheet(Vector3(-box.x, box.y, 0) * 0.5, Vector3(box.x, 0, 0), Vector3(0, -box.y, 0), 2, 4 if tall else 2, Color.WHITE)
 		var card := Node3D.new()
 		add_child(card)
 		_mesh(k, own_mat(HutPaint.get_tex("card%d" % i)), card)
 		var pin := MeshKit.new()
-		pin.box(Vector3(0, 0.30, 0.012), Vector3(0.035, 0.035, 0.03), [Color(0.95, 0.75, 0.15), Color(0.90, 0.15, 0.10)][i % 2])
+		pin.box(Vector3(0, box.y * 0.5 - 0.035, 0.012), Vector3(0.035, 0.035, 0.03), [Color(0.95, 0.75, 0.15), Color(0.90, 0.15, 0.10)][i % 2])
 		_mesh(pin, _mat("plain"), card)
-		card.position = c + Vector3((i % 3 - 1) * 0.63, 0.365 - (i / 3) * 0.73, 0.025)
-		card.rotation.z = [0.03, -0.025, 0.04, -0.04, 0.02, -0.03][i]
+		card.position = c + (Vector3(0.71, 0.0, 0.025) if tall else Vector3((i % 3) * 0.475 - 0.705, 0.325 - (i / 3) * 0.65, 0.025))
+		card.rotation.z = [0.03, -0.025, 0.04, -0.04, 0.02, -0.03, 0.012][i]
 		cards.append(card)
 	_lamp(Vector3(2.80, 2.42, -2.80), 2.87)
 

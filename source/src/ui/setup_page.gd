@@ -5,7 +5,7 @@ extends Control
 const INK := Color(0.05, 0.04, 0.06)
 const ORANGE := Color(0.90, 0.38, 0.06)
 const BLUE := Color(0.10, 0.26, 0.66)
-const HEADS := {"mode": "PICK A MODE", "course": "PICK A SLOPE", "rider": "WHO'S RIDING?", "board": "GRAB A BOARD", "ready": "READY TO DROP?"}
+const HEADS := {"mode": "PICK A MODE", "party": "HOW MANY RIDING?", "course": "PICK A SLOPE", "rider": "WHO'S RIDING?", "board": "GRAB A BOARD", "ready": "READY TO DROP?"}
 const RIDER_BARS: Array[String] = ["SPEED", "TURN", "JUMP", "BALANCE"]
 const BAR_COLORS: Array[Color] = [Color(0.92, 0.20, 0.10), Color(0.98, 0.56, 0.08), Color(0.24, 0.50, 0.98), Color(0.16, 0.68, 0.34), Color(0.50, 0.84, 0.94)]
 const ARROW_Y := 116.0
@@ -134,6 +134,10 @@ func _draw_name(at: String) -> void:
 		"mode":
 			title = Session.MODES[Session.mode].name
 			note = Session.MODES[Session.mode].note
+		"party":
+			title = "VERSUS" if Session.duo else "SINGLE"
+			note = "TWO PLAYERS, SPLIT SCREEN, TWO RIVALS" if Session.duo else "YOU AGAINST THREE RIVALS"
+			note += "" if menu.best == "" else "     " + menu.best
 		"course":
 			var t := Courses.titles(Session.course)
 			title = t[0]
@@ -147,8 +151,9 @@ func _draw_name(at: String) -> void:
 			title = b.name
 			note = b.note
 		"ready":
-			title = Courses.titles(Session.course)[0]
-			note = Session.MODES[Session.mode].name
+			var tour := Session.mode == Session.Mode.CHAMPIONSHIP
+			title = "CHAMPIONSHIP" if tour else Courses.titles(Session.course)[0]
+			note = "FIVE RACES" if tour else Session.MODES[Session.mode].name
 			for i in Session.players():
 				note += ("     P%d  " % (i + 1) if Session.players() == 2 else "     ") + "%s ON %s" % [Roster.LIST[Session.riders[i]].name, Boards.LIST[Session.boards[i]].name]
 	var style := SegFont.BIG if SegFont.width(title, SegFont.BIG) < size.x - 40.0 else SegFont.LARGE

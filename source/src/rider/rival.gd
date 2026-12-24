@@ -12,6 +12,10 @@ var chase: RiderPhysics          ## The player. Rivals ease off or push a little
 var effort := 0.7                ## 0 to 1 this moment.
 var slip := Slip.NONE
 var slips := 0                   ## Mistakes made this run.
+var waits := true                ## Eases off or pushes on to stay near the player.
+var push := 0.0                  ## Extra effort for the day, on top of the usual pace.
+var seed_value := 0              ## Habits for the day come from this.
+var showing := false             ## Out for points: goes from ramp to ramp and tricks off each.
 
 var _rng := RandomNumberGenerator.new()
 var _home := 0.0                 # Favourite distance from the centreline.
@@ -21,13 +25,15 @@ var _slip_time := 0.0
 var _slip_side := 1.0
 var _next_slip := 5.0
 var _was_air := false
+var _picked := false
 var _form := 0.0                 # Good or bad day.
 var _limit := 7.0
 
 
-func _init(profile: Dictionary, seed_value: int) -> void:
+func _init(profile: Dictionary, dice: int) -> void:
 	who = profile
-	_rng.seed = seed_value
+	seed_value = dice
+	_rng.seed = dice
 	_home = _rng.randf_range(-4.5, 4.5)
 	_phase = _rng.randf() * TAU
 	_form = _rng.randf_range(-0.20, 0.16)
@@ -41,7 +47,7 @@ func think(r: RiderPhysics, c: RiderControls, dt: float) -> void:
 	var gap := (chase.progress.x - r.progress.x) if chase else 0.0
 	# Close enough to race: within reason, wait for a slow player and chase a fast one.
 	var tow := clampf(gap / 60.0, 0.0, 1.0) * 0.36 + clampf(gap / 45.0, -1.0, 0.0) * 0.56
-	effort = clampf(who.pace + _form + tow, 0.10, 0.96)
+	effort = clampf(who.pace + _form + push + (tow if waits else 0.0), 0.10, 0.96)
 	_limit = maxf(CourseDef.key_at(course.width_keys, r.progress.x + r.speed) * 0.5, 3.0)
 	_watch_traffic(r, dt)
 	_pick_trick(r)
@@ -51,6 +57,8 @@ func think(r: RiderPhysics, c: RiderControls, dt: float) -> void:
 		c.tuck = c.tuck and r.speed < pace
 		if r.speed > pace * 1.12:
 			c.brake = true
+		if showing:
+			_load_up(r, c)
 	elif r.state == RiderPhysics.State.CRASH:
 		# Taps jump to get up, some quicker than others.
 		c.charge = fmod(r.crash_time, 0.5) < 0.12 and r.crash_time > 0.9 - 0.6 * effort
@@ -58,6 +66,8 @@ func think(r: RiderPhysics, c: RiderControls, dt: float) -> void:
 
 
 func line_at(r: RiderPhysics, s: float) -> float:
+	if path.size():      # through the gates, giving way no more than a gate allows
+		return super(r, s) + clampf(_dodge, -1.2, 1.2)
 	if shortcuts:
 		for t in r.field.course.trails:
 			if s > t.from_s() and s < t.to_s():
@@ -67,7 +77,36 @@ func line_at(r: RiderPhysics, s: float) -> float:
 	var bend := r.field.course.curvature_at(s)
 	var swing: float = who.carve * (1.0 - smoothstep(0.002, 0.007, absf(bend))) * (1.15 - 0.6 * effort)
 	var u := _home + sin(s * TAU / 105.0 + _phase) * swing + clampf(bend * 900.0, -5.0, 5.0)
-	return clampf(u, -_limit, _limit) + _dodge
+	u = clampf(u, -_limit, _limit)
+	var next := _next_ramp(r) if showing else null
+	if next:
+		# Lined up well before the foot, and straight until the lip.
+		u = lerpf(u, next.offset_u, smoothstep(70.0, 30.0, next.center_s - s))
+		return u + _dodge * smoothstep(5.0, 40.0, next.center_s - r.progress.x)
+	return u + _dodge
+
+
+## The ramp this rider means to take. Where several stand side by side, each has a favourite.
+func _next_ramp(r: RiderPhysics) -> Ramp:
+	var first: Ramp
+	var taste := 9.0
+	for ramp in r.field.course.ramps:
+		if ramp.center_s + ramp.length < r.progress.x or first and ramp.center_s > first.center_s + 8.0:
+			continue
+		var t := absf(ramp.offset_u - _home * 1.6)
+		if first == null or ramp.center_s < first.center_s - 8.0 or t < taste:
+			first = ramp
+			taste = t
+	return first
+
+
+## Crouches on the way up a ramp and springs off the end of it.
+func _load_up(r: RiderPhysics, c: RiderControls) -> void:
+	var ramp := _next_ramp(r)
+	if ramp == null or absf(r.progress.y - ramp.offset_u) > ramp.half_width:
+		return
+	var left := ramp.center_s + ramp.length - r.progress.x
+	c.charge = left < r.speed * 0.8 and left > r.speed * 0.05 + 0.3
 
 
 ## Go round whoever is just ahead rather than through them.
@@ -90,6 +129,14 @@ func _pick_trick(r: RiderPhysics) -> void:
 	if air and not _was_air:
 		trick_spin = 0
 		trick_grab = ""
+	if showing:
+		if air and not _was_air:
+			_picked = false
+		if air and not _picked and r.air_time > 0.05 and r.land_time > 0.0:
+			_picked = true
+			_plan_trick(r.land_time)
+		_was_air = air
+		return
 	if air and trick_grab == "" and trick_spin == 0 and r.air_time > 0.05 and r.air_time < 0.12 and _rng.randf() < who.show * 0.4:
 		if r.land_time > 1.7:
 			trick_spin = 360 if _rng.randf() < 0.5 else -360
@@ -98,6 +145,18 @@ func _pick_trick(r: RiderPhysics) -> void:
 		if r.land_time > 1.1:
 			trick_grab = Grabs.LIST.keys()[_rng.randi_range(0, Grabs.LIST.size() - 1)]
 	_was_air = air
+
+
+## As much as there is time for, or a little less: the bold go for more.
+func _plan_trick(time: float) -> void:
+	var most := 0
+	for t: float in [0.95, 1.5, 2.1, 2.7]:
+		most += 1 if time > t else 0
+	if most > 0 and _rng.randf() > 0.35 + who.show * 0.6:
+		most -= 1
+	trick_spin = most * 180 * (1 if _rng.randf() < 0.5 else -1)
+	if time > 1.0 and _rng.randf() < 0.55 + who.show * 0.4:
+		trick_grab = Grabs.LIST.keys()[_rng.randi_range(0, Grabs.LIST.size() - 1)]
 
 
 ## People get it wrong, more often with someone on their shoulder.

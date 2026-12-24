@@ -99,8 +99,9 @@ func _walk() -> void:
 		var next: Callable = way[who][1]
 		var last: Callable = way[who][2]
 		var back: Callable = way[who][3]
-		for mode: int in [Session.Mode.RACE, Session.Mode.VERSUS]:
+		for mode: int in [Session.Mode.RACE, Session.Mode.VERSUS, Session.Mode.CHAMPIONSHIP]:
 			Session.mode = mode as Session.Mode
+			Session.duo = false
 			menu._refresh()
 			await ok.call()
 			var trail: Array[String] = []
@@ -132,6 +133,12 @@ func _walk() -> void:
 	await _tap(KEY_S)
 	_check("down moves to the lower notices", Session.mode == 3)
 	await _tap(KEY_W)
+	await _tap(KEY_A)
+	_check("left of the first is the championship", Session.mode == Session.Mode.CHAMPIONSHIP)
+	await _tap(KEY_S)
+	_check("and down from there is versus", Session.mode == Session.Mode.VERSUS)
+	await _tap(KEY_D)
+	await _tap(KEY_D)
 	await _tap(KEY_TAB)
 	_check("tab skips to the door", menu.station() == "ready")
 	for i in 5:
@@ -157,6 +164,7 @@ func _walk() -> void:
 func _chosen(menu: Setup) -> Variant:
 	match menu.station():
 		"course": return Session.course
+		"party": return Session.duo
 		"rider": return Session.riders[menu.turn()]
 		"board": return Session.boards[menu.turn()]
 	return Session.mode

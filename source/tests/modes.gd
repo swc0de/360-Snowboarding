@@ -61,7 +61,8 @@ func finished() -> bool:
 func time() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Records.ghost_path("kilowatt")))
 	await start(Session.Mode.TIME, "kilowatt")
-	check("alone on the hill", game.race.entries.size() == 1)
+	check("three rivals ride too", game.race.entries.size() == 4)
+	check("and wait for nobody", game.mode.rivals().all(func(e: Race.Entry) -> bool: return not e.rival.waits))
 	check("no ghost yet", game.mode.ghost.run.is_empty())
 	game.pilot = Pilot.new()
 	game.pilot.tuck_limit = 0.0       # stands up all the way: a slow first run
@@ -83,6 +84,16 @@ func time() -> void:
 	var second: float = game.race.entries[0].time
 	check("a faster run replaces the ghost", second < first and absf(Records.load_ghost("kilowatt").time - second) < 0.01, [first, second])
 	check("the gap to the ghost is shown", "GHOST" in game._hud.lines[1][0], game._hud.lines[1][0])
+	check("the rivals come home", await until(60.0, func() -> bool: return game.race.entries.all(func(e: Race.Entry) -> bool: return e.time > 0.0)))
+	check("placed by time", in_order(func(e: Race.Entry) -> float: return e.time))
+
+
+## Whether the standings go up in `worth`, first to last.
+func in_order(worth: Callable) -> bool:
+	for i in 3:
+		if worth.call(game.race.order[i]) > worth.call(game.race.order[i + 1]) + 0.06:
+			return false
+	return true
 
 
 func tricks() -> void:
@@ -103,6 +114,17 @@ func tricks() -> void:
 	check("points were scored and saved", game._score.total > 0 and Records.best("tricks", "scrapyard") == game._score.total, [game._score.total, game._score.best_name])
 	await wait(3.0)
 	check("nothing after the end", game.rider.speed < 12.0, game.rider.speed)
+	var m: TrickAttack = game.mode
+	check("rivals stop too", game.race.entries.all(func(e: Race.Entry) -> bool: return e.time > 0.0))
+	var got := m.scores.map(func(s: TrickScore) -> int: return s.total)
+	check("rivals score", got.slice(1).all(func(v: int) -> bool: return v > 0), got)
+	check("placed by points", in_order(func(e: Race.Entry) -> float: return -m.points(e)), game.race.order.map(m.result_of))
+	await wait(3.0)
+	check("and score nothing after it", got == m.scores.map(func(s: TrickScore) -> int: return s.total))
+	key(KEY_R, true)
+	await wait(0.1)
+	key(KEY_R, false)
+	check("everyone starts again from nothing", m.scores.all(func(s: TrickScore) -> bool: return s.total == 0))
 
 
 func gates() -> void:
@@ -122,6 +144,10 @@ func gates() -> void:
 	var m: GateChallenge = game.mode
 	check("every gate is judged", m.hit + m.missed == m.gates.size() and m.missed >= 1 and m.hit > m.missed, [m.hit, m.missed])
 	check("misses cost time", absf(Records.best("gates", "lanternfall") - game.race.entries[0].time - m.missed * 2.0) < 0.01, Records.best("gates", "lanternfall"))
+	check("the rivals come home", await until(60.0, func() -> bool: return game.race.entries.all(func(e: Race.Entry) -> bool: return e.time > 0.0)))
+	await wait(0.2)
+	check("their gates are judged too", m.runs.all(func(r: GateChallenge.Run) -> bool: return r.hit + r.missed == m.gates.size() and r.hit > r.missed), m.runs.map(func(r: GateChallenge.Run) -> int: return r.missed))
+	check("placed by time with the misses added", in_order(func(e: Race.Entry) -> float: return e.time + m.handicap(e)), game.race.order.map(m.result_of))
 
 
 func training() -> void:

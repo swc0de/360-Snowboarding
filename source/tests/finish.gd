@@ -49,6 +49,7 @@ func _run() -> void:
 	var keys := args[1] == "keys"
 	Session.course = args[0]
 	Session.mode = Session.Mode.TIME
+	Session.alone = true
 	change_scene_to_file("res://src/core/main.tscn")
 	await process_frame
 	await process_frame

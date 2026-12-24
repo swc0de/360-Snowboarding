@@ -29,6 +29,9 @@ var order: Array[Entry] = []
 var humans := 1
 var clock := 0.0
 var running := false
+## Entry -> number, the lowest leading. For modes that are not simply first to the line.
+var rank := Callable()
+var level := 0.05             ## Within this of each other, two riders keep their order.
 var _tick := 0
 
 
@@ -137,13 +140,18 @@ func lost(r: RiderPhysics) -> bool:
 func send_up(e: Entry) -> void:
 	e.time = 0.0
 	e.splits.clear()
-	e.rider.place(field.course.start_s, 0.0, 6.0)
+	e.rider.place(field.course.start_s, _lane(e, field.course.start_s), 6.0)
 
 
-## Back to the piste, rolling, in the clearest of three lanes.
+## Back to the piste, rolling.
 func put_back(e: Entry) -> void:
 	e.rescues += 1
 	var s := e.rider.progress.x
+	e.rider.place(s, _lane(e, s), 8.0)
+
+
+## The clearest of three lanes, the middle one if it will do.
+func _lane(e: Entry, s: float) -> float:
 	var best := 0.0
 	var room := -1.0
 	for u: float in [0.0, -3.0, 3.0]:
@@ -154,7 +162,7 @@ func put_back(e: Entry) -> void:
 		if clear > room + 1.0:
 			room = clear
 			best = u
-	e.rider.place(s, best, 8.0)
+	return best
 
 
 ## Shoulder to shoulder. The one leaning in keeps their feet more easily than
@@ -209,7 +217,9 @@ func _sort() -> void:
 		var front := order[i - 1]
 		var back := order[i]
 		var swap := false
-		if back.time > 0.0:
+		if rank.is_valid():
+			swap = rank.call(back) < rank.call(front) - level
+		elif back.time > 0.0:
 			swap = front.time == 0.0 or back.time < front.time
 		elif front.time == 0.0:
 			swap = back.rider.progress.x > front.rider.progress.x + 0.5

@@ -42,7 +42,8 @@ The title has RIDE, RECORDS, OPTIONS and QUIT. Options are also in the pause men
 | Fullscreen, rumble | On or off |
 | Keys, controller | Pick a row and press the new key. If another row had it, the two swap. |
 
-Records keeps the best race time, time attack, gate challenge and trick score on each course.
+Records keeps the best race time, time attack, gate challenge and trick score on each course, your most points in a
+championship and how many you have won.
 Everything is saved in `%APPDATA%\Godot\app_userdata\360 Snowboarding`.
 The game was called Coldline before version 1.0.1. Saves from then are copied over the first time it starts.
 
@@ -66,16 +67,18 @@ The menu is the riders' hut at the top of the mountain. Each choice has its own 
 | Skip straight to the door | Tab | Start | |
 | Quit | F10 | | |
 
-In Versus, player 2 chooses a rider and board after player 1.
+In Versus, player 2 chooses a rider and board after player 1. For a Championship you choose Single or Versus instead of a
+course.
 
 | Mode | What it is |
 | --- | --- |
 | Race | You against the other three riders. |
-| Time Attack | Alone against the clock. Your best run comes back as a ghost, and is saved. |
-| Trick Attack | 90 seconds for the highest score. Reach the bottom and you go back to the top. |
-| Gate Challenge | Pass between the poles. Each miss costs two seconds. |
+| Time Attack | Four riders against the clock, and nobody waits for anybody. Your best run comes back as a ghost, and is saved. |
+| Trick Attack | 90 seconds, four riders, highest score wins. Reach the bottom and you go back to the top. |
+| Gate Challenge | Pass between the poles. Each miss costs two seconds, for the rivals too. |
 | Training | Nine lessons on the practice slope. |
 | Versus | Two players, split screen, with two rivals. |
+| Championship | All five races in a row, for one player or two. |
 
 In Versus, player 1 has WASD, Space, Shift, Q and E. Player 2 has the arrows, N to jump, B to dig in, and comma and
 period to grab. With one controller, it goes to player 2. With two, each player has one.
@@ -110,6 +113,21 @@ give your gap to the leader. The standings fill in as riders cross the line.
 Rivals use the same board physics as you and are never given extra speed. They ease off when you are well behind and
 push harder when you are ahead. You can lean on them: a firm hit from the side puts them down, and the same goes for you.
 Riders who are down cannot be hit.
+
+In Trick Attack your place goes by points. In Gate Challenge it goes by time with the misses added.
+
+### The championship
+
+Emberwood, Lanternfall, Glassthroat, Kilowatt and The White Room, one after another, with the same riders throughout.
+Single is you against three rivals. Versus is two players in split screen against two rivals.
+
+| Place | 1st | 2nd | 3rd | 4th |
+| --- | --- | --- | --- | --- |
+| Points | 10 | 6 | 3 | 1 |
+
+The standings come up after every race. Whoever has the most points at the end is the champion. A tie goes to the rider
+with more races won, then to the lower total time. Press on before everyone is down and the rest are placed as they
+stand. There are no restarts, and leaving for the hut or closing the game gives the championship up.
 
 ### Courses
 

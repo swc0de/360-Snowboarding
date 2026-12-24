@@ -48,7 +48,8 @@ Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**
 | The White Room | Blizzard summit | Ridges, deep powder, drop-offs | Half-buried observatory dome | Cornice drop |
 | Scrapyard (park) | Clear noon | Half-pipe, jumps | Snowcat graveyard | none |
 
-**Modes**: Race vs AI, Time Attack (ghost), Trick Attack, Gate Challenge, Training, 2-player split-screen.
+**Modes**: Race, Time Attack (ghost), Trick Attack and Gate Challenge, all against the AI; Training; 2-player split-screen;
+Championship (every race in turn, for one or two).
 
 ## Architecture
 
@@ -63,7 +64,7 @@ src/
   camera/    chase camera
   fx/        snow spray, carved trail, falling snow, shadow, sky
   audio/     loads and mixes the recordings, music player
-  modes/     the rules of each mode: ghost, trick clock, gates, lessons
+  modes/     the rules of each mode: ghost, trick clock, gates, lessons, championship
   hut/       the menu's room: building, painted textures, the riders and boards in it
   ui/        two original typefaces, HUD, menu flow and lettering, pause/options/records sheet
   shaders/
@@ -82,7 +83,8 @@ tools/       build and capture scripts
   looks never moves anything. `tests/placement.gd` compares the ground and every obstacle with version 2.5.
 - `Main` renders the 3D world into a sub-viewport, which gives both picture modes and split-screen from one path.
 - A `Seat` is one player's view: viewport, camera, HUD, sound and score. Seats share one 3D world.
-- A `GameMode` holds the rules that differ between modes. `Session` remembers what was picked, `Records` keeps best times and ghosts.
+- A `GameMode` holds the rules that differ between modes: what puts one rider ahead of another (`Race.rank`), what the
+  standings say, and what it tells the rivals to go for. `Tour` keeps a championship's points between its races. `Session` remembers what was picked, `Records` keeps best times and ghosts.
 - A board is a set of multipliers on the rider's tuning (`boards.gd`). `tests/boards.gd` checks none is best everywhere.
 
 - `Settings`, `Bindings` and `Records` each own their part of the files in `user://`. `Sheet` is the one list widget behind

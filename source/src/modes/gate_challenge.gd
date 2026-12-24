@@ -1,20 +1,32 @@
 class_name GateChallenge
 extends GameMode
-## A slalom laid over the course. Missed gates cost time.
+## A slalom laid over the course. Missed gates cost time, for the rivals too.
 
 const PENALTY := 2.0
 const HALF := 3.8             ## Half the gap between the poles.
 
 var gates: Array[Vector2] = []    ## (s, u)
-var hit := 0
-var missed := 0
-var _next := 0
+var runs: Array[Run] = []         ## One for each rider, in the order of the race.
+var hit: int:
+	get: return runs[0].hit
+var missed: int:
+	get: return runs[0].missed
 var _flags: Array[MeshInstance3D] = []
 var _marker := MeshInstance3D.new()
 
 
+## How one rider is getting on.
+class Run extends RefCounted:
+	var next := 0
+	var hit := 0
+	var missed := 0
+
+
 func setup() -> void:
 	gates = lay(game.field.course)
+	for e: Race.Entry in game.race.entries:
+		runs.append(Run.new())
+	game.race.rank = heading_for
 	_build(game.view)
 
 
@@ -78,28 +90,61 @@ func shows(i: int, eye: Vector3) -> bool:
 
 func reset() -> void:
 	super()
-	hit = 0
-	missed = 0
-	_next = 0
+	for i in runs.size():
+		runs[i] = Run.new()
+	for e in rivals():
+		brief(e.rival, gates)
 	_show()
 
 
+## Gives a rival a line through the gates. Everyone cuts them differently.
+static func brief(r: Rival, through: Array[Vector2]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = r.seed_value
+	var bold := rng.randf_range(-1.0, 1.0)
+	r.shortcuts = false
+	r.look_time = 0.55
+	r.top = 21.5 + 2.5 * rng.randf()
+	r.path.clear()
+	for g in through:
+		r.path.append(Vector2(g.x, g.y + bold + rng.randf_range(-1.0, 1.0)))
+
+
+## The time a rider is on course to finish in, misses included. Decides the order.
+func heading_for(e: Race.Entry) -> float:
+	var to_go: float = game.field.course.finish_s - e.rider.progress.x
+	return handicap(e) + (e.time if e.time > 0.0 else game.race.clock + to_go / 20.0)
+
+
+func handicap(e: Race.Entry) -> float:
+	return runs[game.race.entries.find(e)].missed * PENALTY
+
+
 func step(_dt: float) -> void:
+	judge()
+
+
+func judge() -> void:
 	var seat: Seat = game.seats[0]
-	while _next < gates.size() and seat.rider.progress.x >= gates[_next].x:
-		var off := absf(seat.rider.progress.y - gates[_next].y)
-		if off <= HALF:
-			hit += 1
-			seat.audio.play("gate", 0.5)
-		else:
-			missed += 1
-			seat.hud.split("MISSED  +%.2f" % PENALTY, false)
-			seat.audio.play("miss", 0.5)
-		_next += 1
-		_show()
+	for i in runs.size():
+		var run := runs[i]
+		var at: Vector2 = game.race.entries[i].rider.progress
+		while run.next < gates.size() and at.x >= gates[run.next].x:
+			var through := absf(at.y - gates[run.next].y) <= HALF
+			run.next += 1
+			run.hit += 1 if through else 0
+			run.missed += 0 if through else 1
+			if i > 0:
+				continue
+			if not through:
+				seat.hud.split("MISSED  +%.2f" % PENALTY, false)
+			seat.audio.play("gate" if through else "miss", 0.5)
+			_show()
 
 
 func draw(_dt: float) -> void:
+	if game.seats[0].done:
+		judge()      # the others are still coming down
 	if _marker.visible:
 		_marker.rotation.y = game.now * 2.5
 		_marker.position.y = _marker.get_meta("y") + 0.25 * sin(game.now * 5.0)
@@ -107,18 +152,20 @@ func draw(_dt: float) -> void:
 
 func _show() -> void:
 	game.seats[0].hud.third = ["GATES", "%d/%d" % [hit, gates.size()]]
-	_marker.visible = _next < gates.size()
+	var next := runs[0].next
+	_marker.visible = next < gates.size()
 	if _marker.visible:
-		_marker.position = game.view.frame(gates[_next].x, gates[_next].y).origin + Vector3.UP * 3.4
+		_marker.position = game.view.frame(gates[next].x, gates[next].y).origin + Vector3.UP * 3.4
 		_marker.set_meta("y", _marker.position.y)
 
 
 func time_for(seat: Seat) -> float:
-	return super(seat) + missed * PENALTY
+	return super(seat) + handicap(seat.entry)
 
 
 func crossed(seat: Seat) -> void:
-	var total := seat.entry.time + missed * PENALTY
+	judge()
+	var total := seat.entry.time + handicap(seat.entry)
 	var fresh := not watched and Records.submit(key, Session.course, total)
 	seat.hud.new_best = fresh
 	if fresh:

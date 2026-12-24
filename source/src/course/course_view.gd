@@ -4,13 +4,13 @@ extends Node3D
 
 const CHUNK := 32
 const YARD := 48.0         ## Metres a side of the squares that scenery is gathered into.
-const COARSE := 125.0    ## Metres at which the ground is drawn half as finely.
+const COARSE := 108.0    ## Metres at which the ground is drawn half as finely.
 ## What is only drawn over part of the way: the side of the squares it is gathered
 ## into, how far off it changes over, and who it changes over with.
 const TIERS := {
-	"kit_near": [24.0, 36.0, "near"],        # trim, icicles and the like
+	"kit_near": [24.0, 28.0, "near"],        # trim, icicles and the like
 	"kit_people": [24.0, 46.0, "people"], "crowd0_far": [24.0, 46.0, "people"], "crowd1_far": [24.0, 46.0, "people"],
-	"kit_house": [24.0, 62.0, "house"], "kit_house_far": [24.0, 62.0, "house"], "cliff_fine": [24.0, 62.0, "house"],
+	"kit_house": [24.0, 43.0, "house"], "kit_house_far": [24.0, 43.0, "house"], "cliff_fine": [24.0, 62.0, "cliff"],
 	"kit_fine": [YARD, 82.0, "fine"], "kit_far": [YARD, 82.0, "fine"], "contact": [YARD, 82.0, "fine"],
 }
 
@@ -553,15 +553,35 @@ func wind_turn() -> float:
 
 
 func add_multi(mm: MultiMesh, mat: Material = null) -> void:
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = mm
-	node.material_override = mat if mat else Materials.prop()
-	var box := AABB()
+	# In squares, so that what is behind the camera or far down the hill is left out.
+	var squares := {}
 	for i in mm.instance_count:
 		var at := mm.get_instance_transform(i).origin
-		box = AABB(at, Vector3.ZERO) if i == 0 else box.expand(at)
-	node.visibility_range_end = _seen_to(box)
-	add_child(node)
+		var key := Vector2i(floori(at.x / 96.0), floori(at.z / 96.0))
+		if not squares.has(key):
+			squares[key] = []
+		squares[key].append(i)
+	for key: Vector2i in squares:
+		var list: Array = squares[key]
+		var part := MultiMesh.new()
+		part.transform_format = mm.transform_format
+		part.use_colors = mm.use_colors
+		part.use_custom_data = mm.use_custom_data
+		part.mesh = mm.mesh
+		part.instance_count = list.size()
+		var box := AABB(mm.get_instance_transform(list[0]).origin, Vector3.ZERO)
+		for i in list.size():
+			part.set_instance_transform(i, mm.get_instance_transform(list[i]))
+			if mm.use_colors:
+				part.set_instance_color(i, mm.get_instance_color(list[i]))
+			if mm.use_custom_data:
+				part.set_instance_custom_data(i, mm.get_instance_custom_data(list[i]))
+			box = box.expand(mm.get_instance_transform(list[i]).origin)
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = part
+		node.material_override = mat if mat else Materials.prop()
+		node.visibility_range_end = _seen_to(box)
+		add_child(node)
 
 
 ## How far away to stop drawing something. The engine measures to the middle of

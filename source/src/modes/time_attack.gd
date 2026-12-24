@@ -1,6 +1,7 @@
 class_name TimeAttack
 extends GameMode
-## Alone on the hill with the ghost of the best run.
+## Against the clock and the ghost of the best run. The rivals ride for their own
+## best time: unlike in a race, nobody waits for anybody.
 
 var ghost: Ghost
 
@@ -14,6 +15,13 @@ func setup() -> void:
 func reset() -> void:
 	super()
 	ghost.restart()
+	for e in rivals():
+		brief(e.rival)
+
+
+static func brief(r: Rival) -> void:
+	r.waits = false
+	r.push = 0.20
 
 
 func step(_dt: float) -> void:

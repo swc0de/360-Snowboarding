@@ -16,6 +16,8 @@ jobs() {
 	for c in emberwood lanternfall glassthroat kilowatt whiteroom; do echo "race_$c --script res://tests/race.gd -- $c 8"; done
 	echo "boards --script res://tests/boards.gd"
 	echo "play --fixed-fps 60 res://tests/play.tscn"
+	for m in single versus; do echo "championship_$m --fixed-fps 60 --script res://tests/championship.gd -- $m"; done
+	for c in emberwood lanternfall glassthroat kilowatt whiteroom scrapyard; do echo "rivals_$c --script res://tests/rivals.gd -- $c 2"; done
 	for m in walk modes courses; do echo "menu_$m --fixed-fps 60 --script res://tests/switch.gd -- $m"; done
 	for m in time tricks gates training versus; do echo "mode_$m --fixed-fps 60 res://tests/modes.tscn -- $m"; done
 	# Every course: main line and shortcut, a beginner, and riders with random hands.

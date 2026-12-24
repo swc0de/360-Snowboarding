@@ -109,7 +109,7 @@ func _layout() -> void:
 		r.position = ((win - r.size) * 0.5).floor()
 
 
-## "title", "mode", "course", "rider", "board" or "ready".
+## "title", "mode", "party", "course", "rider", "board" or "ready".
 func station() -> String:
 	return "title" if step < 0 else steps[step].rstrip("01")
 
@@ -124,6 +124,7 @@ func count() -> int:
 	match station():
 		"title": return FRONT.size()
 		"mode": return Session.MODES.size()
+		"party": return 2
 		"course": return Session.courses_for(Session.mode).size()
 		"rider": return Roster.LIST.size()
 		"board": return Boards.LIST.size()
@@ -140,7 +141,9 @@ func _picked() -> int:
 ## Rebuilds whatever the last change touched.
 func _refresh() -> void:
 	Session.settle()
-	steps.assign(["mode", "course", "rider0", "board0"])
+	# A championship goes to every slope, so there is none to pick: only how many are riding.
+	var tour := Session.mode == Session.Mode.CHAMPIONSHIP
+	steps.assign(["mode", "party" if tour else "course", "rider0", "board0"])
 	if Session.players() == 2:
 		steps.append_array(["rider1", "board1"])
 	steps.append("ready")
@@ -148,6 +151,9 @@ func _refresh() -> void:
 	var key: String = Session.MODES[Session.mode].key
 	var top := Records.best(key, Session.course)
 	best = "" if top <= 0.0 else ("BEST  %d" % int(top) if Session.mode == Session.Mode.TRICKS else "BEST  " + Hud.clock(top))
+	if tour:
+		top = Records.best(Records.TOUR, "points")
+		best = "" if top <= 0.0 or Session.duo else "BEST  %d POINTS" % int(top)
 	for i in 2:
 		if i < Session.players() and (station() == "ready" or station() == "board" and turn() == i):
 			cast.outfit(i, Session.riders[i], Session.boards[i] if station() == "ready" else -1)
@@ -161,6 +167,8 @@ func _view() -> Array:
 		"mode":
 			var card := hut.cards[Session.mode].position
 			return [Vector3(2.80, 1.60, -0.15), Vector3(2.95, 1.33, -3.3).lerp(card - Vector3(0, 0.22, 0), 0.10), 42.0]
+		"party":
+			return [Vector3(3.00, 1.50, -0.85), Hut.NOTICE + Vector3(0.71, -0.29, 0), 42.0]
 		"course":
 			return [Vector3(-0.95, 1.55, 0.30), Vector3(-4.5, 1.42, 0.22), 46.0]
 		"rider":
@@ -227,17 +235,17 @@ func _process(dt: float) -> void:
 	# People and boards change places while the camera is looking elsewhere.
 	if _walked > 0.45:
 		_shown = station()
-	var dim: float = {"title": 1.0, "mode": 0.95, "course": 0.85, "rider": 0.80, "board": 0.50, "ready": 1.0}[station()]
+	var dim: float = {"title": 1.0, "mode": 0.95, "party": 0.90, "course": 0.85, "rider": 0.80, "board": 0.50, "ready": 1.0}[station()]
 	_level = lerpf(_level, dim, 1.0 - exp(-5.0 * dt))
 	hut.live(_level, dt, _now)
 	cast.live(_shown, turn(), _picked() if _shown == station() else -1, _cam.position, dt, _now)
 	for i in hut.cards.size():
-		var on := station() == "mode" and i == Session.mode
+		var on := station() in ["mode", "party"] and i == Session.mode
 		var card := hut.cards[i]
-		card.scale = card.scale.lerp(Vector3.ONE * (1.22 if on else 1.0), 1.0 - exp(-14.0 * dt))
+		card.scale = card.scale.lerp(Vector3.ONE * ((1.10 if i == Session.Mode.CHAMPIONSHIP else 1.22) if on else 1.0), 1.0 - exp(-14.0 * dt))
 		card.position.z = lerpf(card.position.z, Hut.NOTICE.z + (0.14 if on else 0.025 + 0.002 * i), 1.0 - exp(-14.0 * dt))
 		var m: ShaderMaterial = (card.get_child(0) as MeshInstance3D).material_override
-		m.set_shader_parameter("lift", (card.scale.x - 1.0) * 2.2)
+		m.set_shader_parameter("lift", (card.scale.x - 1.0) * (4.8 if i == Session.Mode.CHAMPIONSHIP else 2.2))
 	_page.queue_redraw()
 
 
@@ -320,7 +328,14 @@ func _input(e: InputEvent) -> void:
 	elif go.y and station() == "title":
 		_change(go.y)
 	elif go.y and station() == "mode":
-		_change(go.y * 3)      # the notices hang in two rows of three
+		_change(_across_rows(go.y))
+
+
+## The notices hang in two rows of three, with the championship's beside both.
+func _across_rows(by: int) -> int:
+	if Session.mode == Session.Mode.CHAMPIONSHIP:
+		return (Session.Mode.TRICKS if by < 0 else Session.Mode.VERSUS) - Session.mode
+	return 3 if Session.mode < 3 else -3
 
 
 func _change(by: int) -> void:
@@ -330,6 +345,8 @@ func _change(by: int) -> void:
 			front = posmod(front + by, FRONT.size())
 		"mode":
 			Session.mode = posmod(Session.mode + by, Session.MODES.size()) as Session.Mode
+		"party":
+			Session.duo = not Session.duo
 		"course":
 			var fine := Session.courses_for(Session.mode)
 			Session.course = fine[posmod(fine.find(Session.course) + by, fine.size())]
@@ -374,5 +391,8 @@ func _back() -> void:
 
 func _start() -> void:
 	Session.save()
+	if Session.mode == Session.Mode.CHAMPIONSHIP:
+		Championship.begin()
+		Session.course = Session.tour.course()
 	leaving = 0.0
 	_audio.open_door()

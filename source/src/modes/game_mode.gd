@@ -7,6 +7,9 @@ extends RefCounted
 var game: Node              ## src/core/main.gd
 var key := "race"
 var watched := false        ## A demo is riding: do not touch the records.
+var again := "RACE AGAIN"   ## What the button does once it is over.
+var restarts := true        ## Whether a run can be started over.
+var splits := true          ## Whether the gap at the split flags means anything.
 
 
 static func make(mode: Session.Mode) -> GameMode:
@@ -16,6 +19,7 @@ static func make(mode: Session.Mode) -> GameMode:
 		Session.Mode.TRICKS: m = TrickAttack.new()
 		Session.Mode.GATES: m = GateChallenge.new()
 		Session.Mode.TRAINING: m = Training.new()
+		Session.Mode.CHAMPIONSHIP: m = Championship.new()
 		_: m = GameMode.new()
 	m.key = Session.MODES[mode].key
 	return m
@@ -32,6 +36,21 @@ func reset() -> void:
 		seat.hud.best = Records.best(key, Session.course)
 
 
+## The window has changed shape.
+func layout(_area: Rect2) -> void:
+	pass
+
+
+## The button was pressed after the results.
+func next() -> void:
+	game.restart()
+
+
+## Back to the hut.
+func leave() -> void:
+	pass
+
+
 ## Every physics step while riding.
 func step(_dt: float) -> void:
 	pass
@@ -45,6 +64,26 @@ func draw(_dt: float) -> void:
 ## Seconds for the TIME row.
 func time_for(seat: Seat) -> float:
 	return seat.entry.time if seat.entry.time > 0.0 else game.race.clock
+
+
+## Seconds added to a rider's time so far.
+func handicap(_e: Race.Entry) -> float:
+	return 0.0
+
+
+## How a rider did, for the standings.
+func result_of(e: Race.Entry) -> String:
+	return Hud.clock(e.time + handicap(e)) if e.time > 0.0 else "RIDING"
+
+
+## The riders nobody is playing.
+func rivals() -> Array[Race.Entry]:
+	return game.race.entries.slice(game.race.humans)
+
+
+## A rival went over the finish line.
+func rival_crossed(_e: Race.Entry) -> void:
+	pass
 
 
 ## The seat went over the finish line.

@@ -12,7 +12,7 @@ const SPAN := {
 	"wool": Vector2(0.64, 0.64), "blanket": Vector2(0.80, 0.80), "bark": Vector2(0.9, 0.45), "split": Vector2(0.9, 0.45),
 }
 
-const CARDS: Array[String] = ["RACE", "TIME", "TRICKS", "GATES", "TRAINING", "VERSUS"]
+const CARDS: Array[String] = ["RACE", "TIME", "TRICKS", "GATES", "TRAINING", "VERSUS", "CHAMPIONSHIP"]
 
 static var _cache := {}
 static var _words: Array[Image] = []      # The names on the cards, lettered.
@@ -593,7 +593,7 @@ static func _snow() -> Paint:
 	return p
 
 
-# --- The six notices on the board --------------------------------------------
+# --- The notices on the board --------------------------------------------
 
 const PAPER: Array[Color] = [Color(0.76, 0.10, 0.08), Color(0.08, 0.22, 0.58), Color(0.92, 0.42, 0.06), Color(0.06, 0.32, 0.18), Color(0.90, 0.84, 0.68), Color(0.12, 0.12, 0.15)]
 const BONE := Color(0.94, 0.90, 0.80)
@@ -602,6 +602,8 @@ const INK := Color(0.07, 0.07, 0.09)
 
 ## A screen-printed poster for one mode: a bold sign over its name.
 static func _card(n: int) -> Paint:
+	if n == 6:
+		return _cup()
 	var base := PAPER[n]
 	var p := Paint.new(64, 80, base, 230 + n)
 	p.rect(3, 3, 58, 54, base.lightened(0.10) if n != 4 else Color(0.97, 0.93, 0.80))
@@ -662,6 +664,50 @@ static func _card(n: int) -> Paint:
 	# Curled, thumbed corners.
 	for i in 5:
 		p.rect(0, 79 - i, 5 - i, 1, base.darkened(0.5))
+	return p
+
+
+## The championship's poster: a tall one, with the cup over the five slopes and
+## its name running up the side.
+static func _cup() -> Paint:
+	var base := Color(0.07, 0.15, 0.36)
+	var gold := Color(0.94, 0.70, 0.20)
+	var p := Paint.new(48, 143, base, 236)
+	p.rect(16, 3, 29, 137, base.lightened(0.08))
+	# Rays behind the cup.
+	for i in 9:
+		var a := -PI + PI * i / 8.0
+		p.line(Vector2(30, 40), Vector2(30, 40) + Vector2(cos(a), sin(a)) * 34.0, base.lightened(0.20), 1.0, 2)
+	# Handles, bowl, stem and foot.
+	for x: float in [21.0, 40.0]:
+		for i in 14:
+			var a := TAU * i / 14.0
+			p.dot(int(x + cos(a) * 4.0), int(28 + sin(a) * 5.0), gold.darkened(0.15))
+	for y in 22:
+		var half := int(9.0 * sqrt(1.0 - pow(y / 22.0, 2.4))) + 1
+		for x in range(-half, half + 1):
+			p.dot(30 + x, 20 + y, gold.lightened(0.35) if x == -half + 3 else gold.darkened(0.30 * clampf(float(x) / half, 0.0, 1.0)))
+	p.rect(20, 18, 21, 3, gold.lightened(0.25))
+	p.rect(29, 41, 4, 8, gold.darkened(0.15))
+	p.rect(24, 49, 14, 3, gold)
+	p.rect(21, 52, 20, 5, INK)
+	# A peak for each race, down to the finish.
+	for i in 5:
+		var top := 64 + i * 15
+		var tint: Color = [Color(0.92, 0.42, 0.10), Color(0.70, 0.34, 0.62), Color(0.36, 0.70, 0.92), Color(0.20, 0.80, 0.66), BONE][i]
+		for y in 11:
+			p.rect(30 - y, top + y, y * 2 + 1, 1, tint.darkened(0.25) if y > 4 else BONE)
+	p.rect(0, 0, 15, 143, INK)
+	_letter()
+	var word := _words[6].duplicate() as Image
+	word.rotate_90(COUNTERCLOCKWISE)
+	if word.get_height() > 137:
+		word.resize(word.get_width(), 137, Image.INTERPOLATE_BILINEAR)
+	p.img.blend_rect(word, Rect2i(Vector2i.ZERO, word.get_size()), Vector2i((15 - word.get_width()) / 2, (143 - word.get_height()) / 2))
+	p.grime(0, 0, 48, 143, Vector2(9, 9), 0.18)
+	p.rect(0, 0, 48, 1, base.lightened(0.3))
+	for i in 5:
+		p.rect(0, 142 - i, 5 - i, 1, base.darkened(0.5))
 	return p
 
 

@@ -201,6 +201,7 @@ func _in_the_run() -> void:
 	print("In a run")
 	Setup._been = true
 	Session.mode = Session.Mode.TIME
+	Session.alone = true
 	Session.course = "kilowatt"
 	change_scene_to_file("res://src/core/main.tscn")
 	await _wait(5.0)
