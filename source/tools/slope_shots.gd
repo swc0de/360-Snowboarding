@@ -62,6 +62,17 @@ const SPOTS := {
 		["channel", Vector3(1372, 0, 3.0), Vector3(1430, 0, 2.0), 66],
 		["finish", Vector3(1690, 6, 3.5), Vector3(1770, -8, 3.0), 62],
 	],
+	"deadlode": [
+		["start", Vector3(8, 4, 4.0), Vector3(60, -4, 3.0), 62],
+		["jump", Vector3(170, 1, 3.0), Vector3(262, 0, 6.0), 62],
+		["quarry", Vector3(400, -2, 3.0), Vector3(460, 2, 2.0), 66],
+		["shortcut", Vector3(690, 8, 4.0), Vector3(790, 20, 3.0), 62],
+		["trestle", Vector3(806, 4, 4.0), Vector3(862, 28, 3.0), 62],
+		["landmark", Vector3(1016, 0, 5.0), Vector3(1086, 0, 7.0), 66],
+		["mill", Vector3(1096, 0, 3.0), Vector3(1150, 0, 3.0), 70],
+		["street", Vector3(1212, -2, 3.0), Vector3(1280, 2, 3.0), 66],
+		["finish", Vector3(1646, 0, 5.0), Vector3(1720, 10, 2.0), 62],
+	],
 	"scrapyard": [
 		["start", Vector3(14, 3, 4.0), Vector3(60, 0, 2.0), 62],
 		["landmark", Vector3(905, -8, 3.5), Vector3(935, -33, 2.0), 64],

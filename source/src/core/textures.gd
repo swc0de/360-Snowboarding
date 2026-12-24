@@ -5,6 +5,10 @@ extends RefCounted
 
 static var _cache := {}
 static var _jobs := {}         ## Being painted: name -> [task, [the picture]]
+## Pictures with lettering on them. They are painted on the main thread, when asked
+## for: BitFont's letters are shared with it, and drawing them from two threads at
+## once could lock both for good.
+const LETTERED: Array[String] = ["gas", "signs"]
 
 
 static func get_tex(name: String) -> ImageTexture:
@@ -24,7 +28,7 @@ static func get_tex(name: String) -> ImageTexture:
 ## Starts painting these on other threads, for whoever asks for them later.
 static func prepare(names: Array) -> void:
 	for name: String in names:
-		if _cache.has(name) or _jobs.has(name):
+		if _cache.has(name) or _jobs.has(name) or name in LETTERED:
 			continue
 		var out := [null]
 		var id := WorkerThreadPool.add_task(func() -> void:
@@ -57,6 +61,10 @@ static func _paint(name: String) -> Image:
 		"basalt": return _basalt()
 		"hexed": return _hexed()
 		"gas": return _gas_sign()
+		"barnwood": return _barnwood()
+		"tin": return _tin()
+		"signs": return _signs()
+		"quarry": return _quarry()
 		_: push_error("No texture named " + name)
 	return null
 
@@ -588,6 +596,128 @@ static func _gas_sign() -> Image:
 	for i in 14:
 		p.rect(int(_hash(i, 0, 92) * 62), int(_hash(i, 1, 92) * 62), 2, 1 + i % 3, Color(0.42, 0.24, 0.14), 0.8)
 	return p.img
+
+
+## Boards nailed up a lifetime ago: silver where the sun gets at them, brown under
+## the splits, with rust running from every nail. Eight boards across.
+static func _barnwood() -> Image:
+	const N := 128
+	var img := _new(N, N)
+	for y in N:
+		for x in N:
+			var b := x / 16
+			var i := x % 16
+			var own := _hash(b, 1, 301)
+			var v := 0.36 + 0.17 * own
+			v += 0.15 * (tile_noise(x / 1.6, y / 25.6 + own * 5.0, 80, 5, 302) - 0.5) + 0.07 * (_hash(x, y, 303) - 0.5)
+			var c := Color(v * 1.03, v * 1.0, v * 0.97).lerp(Color(v * 1.12, v * 0.86, v * 0.66), 0.75 * smoothstep(0.42, 0.8, tile_noise(x / 16.0 + 0.5, y / 21.33, 8, 6, 304)))
+			# Splits run up from the ends, along the grain.
+			var at := 3.0 + 10.0 * _hash(b, 2, 305) + 0.9 * tile_noise(b * 3.0, y / 12.8, 24, 10, 306)
+			var far := 128.0 * (0.22 + 0.5 * _hash(b, 3, 305))
+			if absf(i - at) < 0.8 and (y > N - far if b % 2 else y < far):
+				c = c * 0.38
+			# A knot here and there.
+			var k := Vector2(i - 8.0, (y - 128.0 * _hash(b, 4, 305)) * 0.55)
+			if own > 0.45 and k.length() < 2.6:
+				c = c * lerpf(0.45, 0.85, k.length() / 2.6)
+			# Nails, and what has run down from them.
+			for row: int in [10, 74]:
+				var d := posmod(y - row, N)
+				for n: int in [3, 12]:
+					if d < 2 and absi(i - n) < 1:
+						c = Color(0.20, 0.13, 0.10)
+					elif d < 22 and absi(i - n) < 2:
+						c = c.lerp(Color(0.40, 0.22, 0.12), 0.62 * (1.0 - d / 22.0) * (1.0 if i == n else 0.5))
+			if i == 0:
+				c = c * 0.30
+			elif i == 15:
+				c = c * 0.72
+			elif i == 1:
+				c = c * 1.14
+			img.set_pixel(x, y, c)
+	return img
+
+
+## Corrugated iron, rusting from its laps and its nail holes.
+static func _tin() -> Image:
+	const N := 64
+	var img := _new(N, N)
+	for y in N:
+		for x in N:
+			var wave := 0.5 + 0.5 * cos(x * TAU / 8.0)
+			var v := 0.40 + 0.26 * wave + 0.07 * (_hash(x, y, 311) - 0.5)
+			var c := Color(v * 0.96, v * 1.0, v * 1.06)
+			var r := tile_noise(x / 8.0, y / 16.0, 8, 4, 312) * 0.6 + 0.4 * tile_noise(x / 3.2, y / 8.0, 20, 8, 313)
+			r += 0.40 * smoothstep(12.0, 0.0, float(posmod(y - 32, 64))) + 0.40 * smoothstep(9.0, 0.0, float(y)) + 0.10 * (1.0 - wave)
+			c = c.lerp(Color(0.52, 0.27, 0.13) * (0.62 + 0.55 * wave + 0.3 * (_hash(x, y, 314) - 0.5)), smoothstep(0.50, 0.74, r))
+			if y == 0 or y == 32:
+				c = c * 0.45
+			if x % 16 == 0 and (y == 4 or y == 36):
+				c = Color(0.14, 0.09, 0.07)
+			img.set_pixel(x, y, c)
+	return img
+
+
+## What the town had to say for itself, one board under another, in paint that
+## has mostly gone. The last one is still being taken seriously.
+const TOWN: Array[String] = ["SALOON", "GENERAL STORE", "ASSAY OFFICE", "GRAND HOTEL", "MINERS BANK", "SILVER QUEEN MILL", "DEADLODE", "DANGER DYNAMITE"]
+
+static func _signs() -> Image:
+	var p := Paint.new(192, 192, Color(0.42, 0.40, 0.38), 320)
+	var paints := [Color(0.42, 0.13, 0.10), Color(0.15, 0.26, 0.20), Color(0.34, 0.24, 0.13), Color(0.16, 0.22, 0.34), Color(0.13, 0.12, 0.12), Color(0.26, 0.17, 0.13), Color(0.20, 0.25, 0.24), Color(0.66, 0.12, 0.08)]
+	var inks := [Color(0.94, 0.80, 0.48), Color(0.90, 0.84, 0.66), Color(0.94, 0.84, 0.58), Color(0.92, 0.86, 0.70), Color(0.90, 0.72, 0.34), Color(0.96, 0.92, 0.82), Color(0.92, 0.90, 0.82), Color(0.96, 0.92, 0.84)]
+	for i in 8:
+		var y0 := i * 24
+		p.rect(0, y0, 192, 24, paints[i])
+		p.rect(2, y0 + 2, 188, 1, inks[i], 0.7)
+		p.rect(2, y0 + 21, 188, 1, inks[i], 0.7)
+		var ink: Color = inks[i]
+		var word := BitFont.image(TOWN[i], BitFont.MED, [ink, ink, ink.darkened(0.12)] as Array[Color])
+		p.img.blend_rect(word, Rect2i(Vector2i.ZERO, word.get_size()), Vector2i((192 - word.get_width()) / 2, y0 + (24 - word.get_height()) / 2))
+	for y in 192:
+		for x in 192:
+			var bare := tile_noise(x / 12.0, y / 1.6, 16, 120, 321) * 0.55 + tile_noise(x / 16.0, y / 12.0, 12, 16, 322) * 0.45
+			var c := p.img.get_pixel(x, y)
+			var v := 0.40 + 0.14 * tile_noise(x / 24.0, y / 1.5, 8, 128, 323)
+			c = c.lerp(Color(v * 1.04, v, v * 0.94), smoothstep(0.54, 0.70, bare) * 0.85)
+			c = c * (0.90 + 0.18 * _hash(x, y, 324))
+			if y % 12 == 11:
+				c = c * 0.62
+			c.a = 1.0
+			p.img.set_pixel(x, y, c)
+	for i in 8:
+		for x: int in [6, 60, 130, 185]:
+			p.rect(x, i * 24 + 4, 1, 10, Color(0.36, 0.20, 0.12), 0.6)
+			p.dot(x, i * 24 + 4, Color(0.12, 0.09, 0.08))
+	return p.img
+
+
+## Rock that was cut, not weathered: beds split off along lines of drill holes,
+## warm ochre with rust seeping out between them.
+static func _quarry() -> Image:
+	const N := 128
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	for y in N:
+		for x in N:
+			var bed := y / 32
+			var down := y % 32
+			var shift := bed * 23
+			var bx := posmod(x + shift, N)
+			var block := bx / 43
+			var v := 0.40 + 0.10 * _hash(block, bed, 331) + 0.16 * (_grain(x, y, N, N, 332) - 0.45)
+			v += 0.10 * (tile_noise(x / 21.33, y / 9.14, 6, 14, 333) - 0.5)
+			# Half-round grooves where it was drilled, one every eighth of a block.
+			var groove := absf(posmod(bx, 11) - 5.0)
+			if groove < 1.6 and _hash(bx / 11, bed, 334) > 0.35 and down < 12 + 18 * _hash(bx / 11, bed, 335):
+				v *= 0.74 + 0.14 * groove
+			v *= lerpf(0.58, 1.0, smoothstep(0.0, 2.2, minf(down, 31.0 - down * 0.5)))
+			v *= lerpf(0.74, 1.0, smoothstep(0.0, 1.6, float(posmod(bx, 43))))
+			var c := Color(v * 0.98, v * 0.99, v * 1.02)
+			var rust := smoothstep(0.66, 0.95, tile_noise(x / 9.14, y / 42.67, 14, 3, 336) + 0.22 * (1.0 - down / 32.0))
+			c = c.lerp(Color(v * 1.12, v * 0.88, v * 0.68), 0.6 * rust)
+			c.a = 1.0 if down < 4 and _hash(bx / 6, bed, 337) > 0.3 else 0.0
+			img.set_pixel(x, y, c)
+	return img
 
 
 ## Fluorescent tubes behind dirty glass.
