@@ -6,6 +6,7 @@ extends MeshKit
 
 const T := SlopePaint.Tile
 
+var waiting := []      ## For the scenery's stock: [Prop, SlopeKit, slope] still to be lit and added.
 var rng := RandomNumberGenerator.new()    ## For looks only. Never for where things stand.
 
 
@@ -61,14 +62,28 @@ func bar(a: Vector3, b: Vector3, w: float, h: float, col := Color.WHITE, up := V
 		var tall := clampf(thick / 0.6, 0.12, 1.0)
 		var from := rng.randf() * (1.0 - tall)
 		var first := verts.size()
+		# Added straight to the arrays: bars and plates are most of what is ever built.
+		var c0 := corner[side]
+		var c1 := corner[(side + 1) % 4]
+		var v0 := uv_rect.position.y + from * uv_rect.size.y
+		var v1 := uv_rect.position.y + (from + tall) * uv_rect.size.y
 		for i in n + 1:
 			var p := a + run * (float(i) / n)
-			vert(p + corner[side], col, Vector2(_pong(i), from))
-			vert(p + corner[(side + 1) % 4], col, Vector2(_pong(i), from + tall))
+			var u := uv_rect.position.x + float(i % 2) * uv_rect.size.x
+			verts.append(p + c0)
+			verts.append(p + c1)
+			colors.append(col)
+			colors.append(col)
+			uvs.append(Vector2(u, v0))
+			uvs.append(Vector2(u, v1))
 		for i in n:
 			var q := first + i * 2
-			tri(q, q + 3, q + 1)
-			tri(q, q + 2, q + 3)
+			indices.append(q)
+			indices.append(q + 3)
+			indices.append(q + 1)
+			indices.append(q)
+			indices.append(q + 2)
+			indices.append(q + 3)
 	if caps & 1:
 		face(a + corner[0], a + corner[1], a + corner[2], a + corner[3], col * 1.1)
 	if caps & 2:
@@ -134,13 +149,25 @@ func plate(a: Vector3, b: Vector3, c: Vector3, d: Vector3, nx: int, ny: int, col
 		var t := float(j) / ny
 		var l := a.lerp(d, t)
 		var r := b.lerp(c, t)
+		var v := uv_rect.position.y + float(j % 2) * uv_rect.size.y
 		for i in nx + 1:
-			vert(l.lerp(r, float(i) / nx), col, Vector2(_pong(i), _pong(j)))
+			verts.append(l.lerp(r, float(i) / nx))
+			colors.append(col)
+			uvs.append(Vector2(uv_rect.position.x + float(i % 2) * uv_rect.size.x, v))
+	_grid(first, nx, ny)
+
+
+## Two triangles for every cell of a grid of points.
+func _grid(first: int, nx: int, ny: int) -> void:
 	for j in ny:
 		for i in nx:
 			var q := first + j * (nx + 1) + i
-			tri(q, q + 1, q + nx + 2)
-			tri(q, q + nx + 2, q + nx + 1)
+			indices.append(q)
+			indices.append(q + 1)
+			indices.append(q + nx + 2)
+			indices.append(q)
+			indices.append(q + nx + 2)
+			indices.append(q + nx + 1)
 
 
 ## The same from both sides: cloth, sheet metal, netting.
@@ -207,19 +234,20 @@ func blanket(o: Vector3, x: Vector3, z: Vector3, thick: float, nx := 3, nz := 3,
 	vs.append_array([1.0 + ez, 1.0 + ez * 0.6])
 	var wide := us.size()
 	var deep := vs.size()
+	var highs := PackedFloat32Array([-0.05 * thick, 0.30 * thick, thick])
+	var tints := PackedColorArray([col * 0.70, col * 0.90, col])
 	for j in deep:
+		var v := uv_rect.position.y + float(j % 2) * uv_rect.size.y
 		for i in wide:
 			var rim := mini(mini(i, wide - 1 - i), mini(j, deep - 1 - j))
 			var bump := rng.randf_range(0.78, 1.22)
-			var high: float = [-0.05, 0.30, 1.0][mini(rim, 2)] * thick * bump - (0.03 if rim == 0 else 0.0)
+			var ring := mini(rim, 2)
+			var high := highs[ring] * bump - (0.03 if rim == 0 else 0.0)
 			var wander := Vector2(rng.randf_range(-1, 1) / lx, rng.randf_range(-1, 1) / lz) * (over * 0.5 if rim < 2 else 0.0)
-			vert(o + x * (us[i] + wander.x) + z * (vs[j] + wander.y) + up * high,
-				col * ([0.70, 0.90, 1.0][mini(rim, 2)] as float), Vector2(_pong(i), _pong(j)))
-	for j in deep - 1:
-		for i in wide - 1:
-			var q := first + j * wide + i
-			tri(q, q + 1, q + wide + 1)
-			tri(q, q + wide + 1, q + wide)
+			verts.append(o + x * (us[i] + wander.x) + z * (vs[j] + wander.y) + up * high)
+			colors.append(tints[ring])
+			uvs.append(Vector2(uv_rect.position.x + float(i % 2) * uv_rect.size.x, v))
+	_grid(first, wide - 1, deep - 1)
 	_face_up(first, up)
 
 
@@ -351,6 +379,16 @@ func stone(center: Vector3, size: Vector3, cuts: int, snow := 1.0, id := T.MOSS,
 			var fall := lerpf(0.66, 1.0, smoothstep(-0.4, 0.5, q.y))
 			vert(p + lift, (Color.WHITE if white else col) * shade * fall, uv * 0.5 + Vector2(0.5, 0.5))
 		tri(first, first + 1, first + 2)
+
+
+## Leaves out the triangles that face `way`, where there is a wall behind.
+func drop_facing(way: Vector3) -> void:
+	var kept := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		var a := verts[indices[i]]
+		if (verts[indices[i + 2]] - a).cross(verts[indices[i + 1]] - a).normalized().dot(way) < 0.9:
+			kept.append_array(indices.slice(i, i + 3))
+	indices = kept
 
 
 ## A small raised head: a bolt, a rivet.

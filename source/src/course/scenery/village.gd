@@ -26,6 +26,7 @@ static func _solid(view: CourseView, at: Vector3, r: float) -> void:
 static func houses(view: CourseView, from: float, to: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
+	var jobs: Array[Callable] = []
 	var last := -1
 	for side: float in [-1.0, 1.0]:
 		var s := from + (6.0 if side > 0.0 else 0.0)
@@ -36,18 +37,19 @@ static func houses(view: CourseView, from: float, to: float) -> void:
 			var edge := CourseDef.key_at(view.course.width_keys, s)
 			var u := (edge + rng.randf_range(4.6, 6.4) + deep * 0.5) * side
 			if not (view.course.on_trail(s, u, deep * 0.5 + 6.0) or (absf(s - Lanternfall.TOWER_S) < 13.0 and side > 0.0)):
-				last = _house(view, s, u, side, Vector3(deep, tall, wide), rng, true, last)
+				last = _house(view, s, u, side, Vector3(deep, tall, wide), rng, true, last, jobs)
 			# Another row behind, seen over the roofs.
 			if rng.randf() < 0.8:
 				var back := (edge + rng.randf_range(20.0, 27.0)) * side
 				if not view.course.on_trail(s, back, 10.0):
-					_house(view, s + 4.0, back, side, Vector3(8.0, rng.randf_range(5.5, 9.0), 9.0), rng, false, -1)
+					_house(view, s + 4.0, back, side, Vector3(8.0, rng.randf_range(5.5, 9.0), 9.0), rng, false, -1, jobs)
 			s += wide + rng.randf_range(2.5, 7.0)
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int) -> void: jobs[i].call(), jobs.size(), -1, true))
 
 
 ## `size` is depth from the lane, height and width along it. Gives back its style,
 ## so that the next one can differ.
-static func _house(view: CourseView, s: float, u: float, side: float, size: Vector3, rng: RandomNumberGenerator, front: bool, last: int) -> int:
+static func _house(view: CourseView, s: float, u: float, side: float, size: Vector3, rng: RandomNumberGenerator, front: bool, last: int, jobs: Array[Callable]) -> int:
 	var xf := view.frame(s, u)
 	xf.basis = xf.basis * Basis(Vector3.UP, rng.randf_range(-0.10, 0.10))
 	var shade := Color(rng.randf_range(0.75, 1.0), rng.randf_range(0.70, 0.95), rng.randf_range(0.65, 0.9))
@@ -62,11 +64,19 @@ static func _house(view: CourseView, s: float, u: float, side: float, size: Vect
 	var p := Prop.new(view, xf, 5000 + int(s * 3.0) + (7 if side > 0.0 else 0))
 	# The whole house is a near thing. From further off a plain one stands in for it.
 	p.k = p.fine
+	p.tier = "house"
 	p.fine_drift = true
 	var own := p.rng
 	var style := own.randi_range(0, 5)
 	if style == last:
 		style = (style + own.randi_range(1, 5)) % 6
+	jobs.append(_raise.bind(p, side, size, h, shade, chimney, front, style))
+	return style
+
+
+## Puts the house up. Runs on a worker thread.
+static func _raise(p: Prop, side: float, size: Vector3, h: Vector3, shade: Color, chimney: bool, front: bool, style: int) -> void:
+	var own := p.rng
 	var look: Array = LOOKS[style]
 	var wall: Color = (look[2] as Color) * Color.WHITE.lerp(shade, 0.55)
 	var wood: Color = look[3]
@@ -84,40 +94,41 @@ static func _house(view: CourseView, s: float, u: float, side: float, size: Vect
 	sides.append([Vector3(0, 0, 1), h.x, h.z])
 	sides.append([Vector3(0, 0, -1), h.x, h.z])
 	sides.append([Vector3(side, 0, 0), h.z, h.x])
-	var rock := view.stock("cliff_fine", xf.origin)
+	var rock := p.ground("cliff_fine")
 	for i in 4:
 		var out: Vector3 = sides[i][0]
 		var right := Vector3.UP.cross(out)
 		var half: float = sides[i][1]
 		var dist: float = sides[i][2]
 		_stone_wall(rock, p, out * (dist + 0.10), right * (half + 0.10), low.x - 0.5, stone_top, Color(1.05, 0.96, 0.92))
+		var cell := 2.6 if i < 2 else 9.0      # nobody rides past the other two
 		if stone_top < upper and jut > 0.0:
-			_wall(k, look[1], out * dist, right * half, stone_top, upper, wall, 0.75)
-			_wall(k, look[1], out * (dist + jut), right * (half + jut), upper, top, wall, 0.62)
-		elif jut > 0.0:
-			_wall(k, look[1], out * (dist + jut), right * (half + jut), stone_top, top, wall, 0.62)
+			_wall(k, look[1], out * dist, right * half, stone_top, upper, wall, 0.75, cell)
+			_wall(k, look[1], out * (dist + jut), right * (half + jut), upper, top, wall, 0.62, cell)
 		else:
-			_wall(k, look[1], out * dist, right * half, stone_top, top, wall, 0.62)
+			_wall(k, look[1], out * (dist + jut), right * (half + jut), stone_top, top, wall, 0.62, cell)
 		# Timbers stand proud of the wall: corner posts, sills and plates.
 		var d := dist + jut
 		var w := half + jut
 		k.tile(T.PLANK)
-		if front or i < 2:
-			for y: float in ([stone_top + 0.08, upper, top - 0.12] if style != Style.LOG else [stone_top + 0.08, top - 0.12]):
+		if i < 2:
+			for y: float in ([stone_top + 0.08, upper, top - 0.12] if style != Style.LOG and front else [stone_top + 0.08, top - 0.12]):
 				if y < top - 0.6 or y == top - 0.12:
 					k.bar(out * (d if y >= upper else dist) - right * (w if y >= upper else half) + Vector3.UP * y, out * (d if y >= upper else dist) + right * (w if y >= upper else half) + Vector3.UP * y, 0.16, 0.24, wood, Vector3.UP, 0, 5.0)
-		if i in [0, 3] and front:
+		if i == 0 and front:
 			for e: float in [-1.0, 1.0]:
 				k.bar(out * d + right * w * e + Vector3.UP * maxf(stone_top, upper if jut > 0.0 else stone_top), out * d + right * w * e + Vector3.UP * top, 0.26, 0.26, wood * 0.95, out, 0, 6.0)
 		if front and i < 2 and style in [Style.TIMBERED, Style.SHOP]:
 			# Studs and struts, near by.
-			var n := maxi(roundi(w * 2.0 / 2.2), 2)
+			var n := maxi(int(half * 2.0 / 2.3), 2)      # one between each two windows
 			for j in range(1, n):
 				var x := right * lerpf(-w, w, float(j) / n)
 				p.fine.tile(T.PLANK).bar(out * d + x + Vector3.UP * upper, out * d + x + Vector3.UP * top, 0.12, 0.18, wood * 0.95, out, 0, 6.0)
 			for e: float in [-1.0, 1.0]:
-				p.fine.bar(out * d + right * (w - 0.1) * e + Vector3.UP * (top - 0.2), out * d + right * (w - 2.0 * w / n + 0.1) * e + Vector3.UP * upper, 0.10, 0.17, wood * 0.9, out, 0, 6.0)
+				p.fine.bar(out * d + right * (w - 0.1) * e + Vector3.UP * (upper + 0.80), out * d + right * (w - 0.80) * e + Vector3.UP * (upper + 0.08), 0.10, 0.17, wood * 0.9, out, 0, 6.0)
 	_far_house(p, h, top, low.x - 0.5, stone_top, look[1], wall, chimney)
+	if front:
+		_far_front(p, h, side, top, upper, stone_top, wood, style, jut)
 	_gables(p, h, top, size.x * 0.42, jut, wall if style == Style.LOG else (Color(0.95, 0.68, 0.50) * wall.get_luminance() * 1.1), wood, front)
 	Trackside.roof(p, Vector3(0, top, 0), h.x + jut, h.z + jut, size.x * 0.42, 0.95, own.randf_range(0.36, 0.60), 8 if front else 0, wood * 1.1, 3 if front else 2)
 	if chimney:
@@ -150,13 +161,13 @@ static func _house(view: CourseView, s: float, u: float, side: float, size: Vect
 				_window(p, at, right, out, 0.40, 0.52 if level == 0 or top - upper > 1.9 else 0.42, lit.call(), wood, look[4], front and i < 2, level == 1 and i == 0 and style in [Style.TIMBERED, Style.STONE, Style.PAINTED])
 	if not front:
 		p.done()
-		return style
+		return
 
 	# The front door, on the lane, and the way up to it.
 	var out := Vector3(-side, 0, 0)
 	var right := Vector3.UP.cross(out)
 	var mid := out * (h.x + 0.14) + Vector3(0, sill, door_at)
-	Trackside._door(k, p.fine, mid, right, out, 0.50, [Color(0.55, 0.75, 0.62), Color(0.95, 0.40, 0.30), Color(0.50, 0.62, 0.90), Color(0.85, 0.62, 0.42), Color(0.45, 0.62, 0.78), Color(0.80, 0.58, 0.42)][style])
+	Trackside._door(k, p.near, mid, right, out, 0.50, [Color(0.55, 0.75, 0.62), Color(0.95, 0.40, 0.30), Color(0.50, 0.62, 0.90), Color(0.85, 0.62, 0.42), Color(0.45, 0.62, 0.78), Color(0.80, 0.58, 0.42)][style])
 	_steps(p, mid, right, out, 0.72, sill)
 	# A little roof over it.
 	if style != Style.SHOP:
@@ -166,7 +177,7 @@ static func _house(view: CourseView, s: float, u: float, side: float, size: Vect
 			p.fine.tile(T.PLANK).bar(mid + right * e + Vector3.UP * 1.95, mid + right * e + out * 0.80 + Vector3.UP * 2.32, 0.08, 0.10, wood, Vector3.UP, 2)
 		var o := a + Vector3.UP * 0.03 - right * 0.95
 		p.fine.blanket(o, right * 1.9, out * 0.92 + Vector3.DOWN * 0.33, 0.17, 2, 1, 0.07)
-		p.fine.icicles(a - right * 0.9 + out * 0.95 + Vector3.DOWN * 0.34, a + right * 0.9 + out * 0.95 + Vector3.DOWN * 0.34, 5, 0.35)
+		p.near.icicles(a - right * 0.9 + out * 0.95 + Vector3.DOWN * 0.34, a + right * 0.9 + out * 0.95 + Vector3.DOWN * 0.34, 5, 0.35)
 	match style:
 		Style.SHOP: _shop(p, mid, right, out, sill, own)
 		Style.BARN: _barn(p, out * h.x, right, out, h.z, door_at, sill, top, wood)
@@ -177,10 +188,10 @@ static func _house(view: CourseView, s: float, u: float, side: float, size: Vect
 	if style in [Style.LOG, Style.BARN, Style.TIMBERED]:
 		var z := h.z * 0.30
 		var foot := out * (h.x + 0.42) + Vector3(0, 0, z)
-		Trackside.wood_stack(p.fine, Vector3(foot.x, p.snow_y(foot.x, z + 1.4) - 0.1, z - 0.9), Vector3.BACK, 2.1, 1.0, 0.42)
-	p.skirt(0, 0, h.x + 0.12, h.z + 0.12, 0.42, 1.0, 0.75, 2.4)
+		p.near.append(_logs(own.randi_range(0, 2)), Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(foot.x, p.snow_y(foot.x, z + 1.4) - 0.1, z + 0.15)))
+		p.fine.tile(T.BARK).crate(Vector3(foot.x, p.snow_y(foot.x, z + 1.4) + 0.38, z + 0.15), Vector3(0.34, 0.90, 2.0), SlopeKit.grey(0.6), Basis.IDENTITY, 9.0, 2)
+	p.skirt(0, 0, h.x + 0.12, h.z + 0.12, 0.42, 1.0, 0.75, 3.0)
 	p.done()
-	return style
 
 
 ## What a house is from a hundred metres: walls, a stone foot, a roof with snow on.
@@ -216,12 +227,39 @@ static func _far_house(p: Prop, h: Vector3, top: float, low: float, stone_top: f
 		f.tile(T.STONE).crate(Vector3(h.x * 0.4, top + rise * 0.9 + 0.5, h.z * 0.4), Vector3(0.84, 2.4, 0.84), Color(1.0, 0.84, 0.76), Basis.IDENTITY, 9.0, 2)
 
 
+## Its timbers and balcony, flat, so that nothing seems to vanish as it changes over.
+static func _far_front(p: Prop, h: Vector3, side: float, top: float, upper: float, stone_top: float, wood: Color, style: int, jut: float) -> void:
+	var f := p.far
+	for i in 2:
+		var out := Vector3(-side, 0, 0) if i == 0 else Vector3.BACK
+		var right := Vector3.UP.cross(out)
+		var w := h.z if i == 0 else h.x
+		var at := out * ((h.x if i == 0 else h.z) + 0.03)
+		f.tile(T.PLANK)
+		var strip := func(x0: float, y0: float, x1: float, y1: float, c: Color) -> void:
+			f.face(at + right * x0 + Vector3.UP * y1, at + right * x1 + Vector3.UP * y1, at + right * x1 + Vector3.UP * y0, at + right * x0 + Vector3.UP * y0, c)
+		if style != Style.LOG:
+			strip.call(-w, upper - 0.13, w, upper + 0.13, wood * 0.9)
+		strip.call(-w, stone_top - 0.04, w, stone_top + 0.2, wood * 0.9)
+		if style in [Style.TIMBERED, Style.SHOP]:
+			var n := maxi(int(w * 2.0 / 2.3), 2)
+			for j in n + 1:
+				var x := lerpf(-w + 0.1, w - 0.1, float(j) / n)
+				strip.call(x - 0.1, upper, x + 0.1, top, wood * 0.85)
+	if top - upper > 1.4 and style in [Style.LOG, Style.PAINTED, Style.STONE]:
+		var out := Vector3(-side, 0, 0) if style == Style.STONE else Vector3.BACK
+		var right := Vector3.UP.cross(out)
+		var half := h.z * 0.72 if style == Style.STONE else h.x * 0.86
+		var a := out * ((h.x if style == Style.STONE else h.z) + jut + 1.0) + Vector3.UP * upper
+		f.tile(T.PLANK).face(a - right * half + Vector3.UP * 0.95, a + right * half + Vector3.UP * 0.95, a + right * half - Vector3.UP * 0.15, a - right * half - Vector3.UP * 0.15, wood * 0.85)
+
+
 ## A length of wall, darker up under the eaves. `at` is its middle, `right` half of it.
-static func _wall(k: SlopeKit, id: int, at: Vector3, right: Vector3, y0: float, y1: float, col: Color, eaves: float) -> void:
+static func _wall(k: SlopeKit, id: int, at: Vector3, right: Vector3, y0: float, y1: float, col: Color, eaves: float, cell := 2.6) -> void:
 	if y1 - y0 < 0.05:
 		return
 	k.tile(id)
-	var n := maxi(roundi(right.length() * 2.0 / 2.6), 1)
+	var n := maxi(roundi(right.length() * 2.0 / cell), 1)
 	var first := k.verts.size()
 	var ys := [y1, lerpf(y1, y0, minf(0.9 / (y1 - y0), 0.5)), y0]
 	for j in 3:
@@ -275,7 +313,7 @@ static func _gables(p: Prop, h: Vector3, top: float, rise: float, jut: float, co
 				k.tri(first, first + 2, first + 1)
 				k.tri(first, first + 3, first + 2)
 		if front and z > 0.0:
-			_window(p, Vector3(0, top + rise * 0.36, zz), Vector3.RIGHT, Vector3.BACK, 0.36, 0.42, p.rng.randf() < 0.45, wood, Color.TRANSPARENT, true, false)
+			_window(p, Vector3(0, top + rise * 0.36, zz), Vector3.RIGHT, Vector3.BACK, 0.36, 0.42, p.rng.randf() < 0.45, wood, Color.TRANSPARENT, front, false)
 
 
 ## The pane is seen from afar; frame, bars, sill, shutters and flowers only near by.
@@ -298,36 +336,80 @@ static func _window(p: Prop, at: Vector3, right: Vector3, out: Vector3, hw: floa
 	if k == p.fine and (lit or full):       # the one far away is a little proud of its wall
 		p.far.uv_rect = k.uv_rect
 		p.far.face(pane + out * 0.05 - right * hw + up * hh, pane + out * 0.05 + right * hw + up * hh, pane + out * 0.05 + right * hw - up * hh, pane + out * 0.05 - right * hw - up * hh, k.colors[first + 2] * 0.92)
+	# The casing, flat; close to, its boards stand out from it.
+	var pale := wood.lerp(Color(1.1, 1.0, 0.88), 0.45)
+	var w := right * (hw + 0.10)
+	var h := up * (hh + 0.10)
+	k.tile(T.PLANK, 0, 0, 1, 0.5).face(at + out * 0.012 - w + h, at + out * 0.012 + w + h, at + out * 0.012 + w - h, at + out * 0.012 - w - h, pale * 0.85)
 	if not full:
 		return
-	var f := p.fine
-	f.tile(T.PLANK, 0, 0, 1, 0.5)
-	var pale := wood.lerp(Color(1.1, 1.0, 0.88), 0.45)
-	for x: float in [-1.0, 1.0]:
-		f.bar(at + right * (hw + 0.05) * x - up * (hh + 0.05), at + right * (hw + 0.05) * x + up * (hh + 0.05), 0.11, 0.16, pale, out, 0)
-	f.bar(at - right * (hw + 0.14) + up * (hh + 0.05), at + right * (hw + 0.14) + up * (hh + 0.05), 0.20, 0.12, pale)
-	f.bar(at - right * (hw + 0.14) - up * (hh + 0.05) + out * 0.04, at + right * (hw + 0.14) - up * (hh + 0.05) + out * 0.04, 0.26, 0.09, pale * 0.9)
-	f.bar(pane - right * hw, pane + right * hw, 0.05, 0.045, pale * 0.8, up, 0)
-	f.bar(pane - up * hh, pane + up * hh, 0.045, 0.05, pale * 0.8, out, 0)
-	f.ridge(at - right * (hw + 0.12) - up * hh + out * 0.10, at + right * (hw + 0.12) - up * hh + out * 0.10, 0.10, 0.11, 2)
 	if shutters.a > 0.0:
 		for x: float in [-1.0, 1.0]:
-			var a := at + right * (hw + 0.13) * x + out * 0.05
-			var b := a + right * hw * 0.95 * x
-			if x < 0.0:
-				var c := a
-				a = b
-				b = c
-			f.tile(T.PLANK, 0, 0, 1, 0.8).face(a + up * (hh + 0.03), b + up * (hh + 0.03), b - up * (hh + 0.03), a - up * (hh + 0.03), shutters * p.rng.randf_range(0.8, 1.0))
-			for y: float in [-0.6, 0.6]:
-				f.tile(T.PLANK, 0, 0, 1, 0.3).bar(a + out * 0.02 + up * hh * y, b + out * 0.02 + up * hh * y, 0.04, 0.08, shutters * 0.7, up, 0)
+			var a := at + right * (hw * (1.0 if x > 0.0 else 1.95) + 0.13) * x + out * 0.05
+			var b := a + right * hw * 0.95
+			k.tile(T.PLANK, 0, 0, 1, 0.8).face(a + up * (hh + 0.03), b + up * (hh + 0.03), b - up * (hh + 0.03), a - up * (hh + 0.03), shutters * p.rng.randf_range(0.8, 1.0))
 	if box:
 		var b := at - up * (hh + 0.24) + out * 0.17
-		f.tile(T.PLANK).crate(b, Vector3(absf(right.x) * hw * 2.2 + absf(out.x) * 0.24, 0.20, absf(right.z) * hw * 2.2 + absf(out.z) * 0.24), wood * 0.9, Basis.IDENTITY, 9.0, 2)
+		k.tile(T.PLANK).crate(b, Vector3(absf(right.x) * hw * 2.2 + absf(out.x) * 0.24, 0.20, absf(right.z) * hw * 2.2 + absf(out.z) * 0.24), wood * 0.9, Basis.IDENTITY, 9.0, 2)
+	p.near.append(_trim(hw, hh, wood, shutters, box), Transform3D(Basis(right, up, out), at))
+
+
+## Three stacks of firewood to choose from, cut ends towards -X.
+static func _logs(which: int) -> SlopeKit:
+	_trim_lock.lock()
+	if not _trims.has(which):
+		var kit := SlopeKit.new(40 + which)
+		Trackside.wood_stack(kit, Vector3(0, 0, -1.05), Vector3.BACK, 2.1, 0.85 + 0.12 * which, 0.42, 1.0)
+		_trims[which] = kit
+	var out: SlopeKit = _trims[which]
+	_trim_lock.unlock()
+	return out
+
+
+## What stands out round a window, made once for each kind and stamped wherever
+## it is wanted: casing, sill, glazing bars, the ledges of the shutters, flowers.
+static var _trims := {}
+static var _trim_lock := Mutex.new()
+
+
+static func _trim(hw: float, hh: float, wood: Color, shutters: Color, box: bool) -> SlopeKit:
+	var key := [hw, hh, wood, shutters, box]
+	_trim_lock.lock()
+	if not _trims.has(key):
+		_trims[key] = _make_trim(hw, hh, wood, shutters, box)
+	var kit: SlopeKit = _trims[key]
+	_trim_lock.unlock()
+	return kit
+
+
+static func _make_trim(hw: float, hh: float, wood: Color, shutters: Color, box: bool) -> SlopeKit:
+	var f := SlopeKit.new(7)
+	var up := Vector3.UP
+	var right := Vector3.RIGHT
+	var out := Vector3.BACK
+	var pane := out * 0.025
+	var pale := wood.lerp(Color(1.1, 1.0, 0.88), 0.45)
+	f.tile(T.PLANK, 0, 0, 1, 0.5)
+	for x: float in [-1.0, 1.0]:
+		f.bar(right * (hw + 0.05) * x - up * (hh + 0.05), right * (hw + 0.05) * x + up * (hh + 0.05), 0.11, 0.16, pale, out, 0)
+	f.bar(-right * (hw + 0.14) + up * (hh + 0.05), right * (hw + 0.14) + up * (hh + 0.05), 0.20, 0.12, pale)
+	f.bar(-right * (hw + 0.14) - up * (hh + 0.05) + out * 0.04, right * (hw + 0.14) - up * (hh + 0.05) + out * 0.04, 0.26, 0.09, pale * 0.9)
+	f.bar(pane - right * hw, pane + right * hw, 0.05, 0.045, pale * 0.8, up, 0)
+	f.bar(pane - up * hh, pane + up * hh, 0.045, 0.05, pale * 0.8, out, 0)
+	f.ridge(-right * (hw + 0.12) - up * hh + out * 0.10, right * (hw + 0.12) - up * hh + out * 0.10, 0.10, 0.11, 2)
+	if shutters.a > 0.0:
+		for x: float in [-1.0, 1.0]:
+			for y: float in [-0.6, 0.6]:
+				var a := right * (hw + 0.13) * x + out * 0.07 + up * hh * y
+				f.tile(T.PLANK, 0, 0, 1, 0.3).bar(a, a + right * hw * 0.95 * x, 0.04, 0.08, shutters * 0.7, up, 0)
+	if box:
+		var b := -up * (hh + 0.24) + out * 0.17
 		for i in 5:
 			var q := b + right * hw * (i - 2) * 0.42 + up * 0.08
-			f.tile(T.CLOTH, 0.3, 0.3, 0.6, 0.6).tube([q, q + up * p.rng.randf_range(0.14, 0.26) + right * p.rng.randf_range(-0.06, 0.06)], [0.09, 0.02], 3, Color(0.22, 0.36, 0.22))
+			f.tile(T.CLOTH, 0.3, 0.3, 0.6, 0.6).tube([q, q + up * f.rng.randf_range(0.14, 0.26) + right * f.rng.randf_range(-0.06, 0.06)], [0.09, 0.02], 3, Color(0.22, 0.36, 0.22))
 		f.ridge(b - right * hw + up * 0.10, b + right * hw + up * 0.10, 0.09, 0.09, 3)
+	f.drop_facing(-out)
+	return f
 
 
 static func _steps(p: Prop, mid: Vector3, right: Vector3, out: Vector3, half: float, sill: float) -> void:
@@ -339,7 +421,7 @@ static func _steps(p: Prop, mid: Vector3, right: Vector3, out: Vector3, half: fl
 		at.y = top - 0.35
 		p.k.tile(T.STONE).crate(at, Vector3(0.32 if absf(out.x) > 0.5 else half * 2.0, 0.70, half * 2.0 if absf(out.x) > 0.5 else 0.32), SlopeKit.grey(p.rng.randf_range(0.95, 1.2)), Basis.IDENTITY, 9.0, 2)
 		if i > 0:
-			p.fine.ridge(at + Vector3.UP * 0.35 + right * half * (0.5 if i % 2 else -0.95), at + Vector3.UP * 0.35 + right * half * (0.95 if i % 2 else -0.5), 0.13, 0.07, 1)
+			p.near.ridge(at + Vector3.UP * 0.35 + right * half * (0.5 if i % 2 else -0.95), at + Vector3.UP * 0.35 + right * half * (0.95 if i % 2 else -0.5), 0.13, 0.07, 1)
 
 
 static func _balcony(p: Prop, at: Vector3, right: Vector3, out: Vector3, half: float, wood: Color) -> void:
@@ -354,15 +436,17 @@ static func _balcony(p: Prop, at: Vector3, right: Vector3, out: Vector3, half: f
 	k.ridge(at - right * half + out * deep + Vector3.UP * 0.98, at + right * half + out * deep + Vector3.UP * 0.98, 0.10, 0.15, 5)
 	# Sawn boards for a balustrade, with gaps between.
 	var n := int(half * 2.0 / 0.30)
+	var back := out * (deep - 0.05)      # the shade between them, and all there is to see from far off
+	p.fine.tile(T.PLANK).leaf(at - right * half + back + Vector3.UP * 0.88, at + right * half + back + Vector3.UP * 0.88, at + right * half + back, at - right * half + back, 3, 1, c * 0.72, 0.7)
 	for i in n:
 		var x := right * lerpf(-half, half, (i + 0.5) / n) + out * deep
-		p.fine.tile(T.PLANK, 0, 0.1, 0.5, 0.5).leaf(at + x - right * 0.105 + Vector3.UP * 0.90, at + x + right * 0.105 + Vector3.UP * 0.90, at + x + right * 0.105, at + x - right * 0.105, 1, 1, c * p.rng.randf_range(0.80, 1.05), 0.6)
+		p.near.tile(T.PLANK, 0, 0.1, 0.5, 0.5).leaf(at + x - right * 0.105 + Vector3.UP * 0.90, at + x + right * 0.105 + Vector3.UP * 0.90, at + x + right * 0.105, at + x - right * 0.105, 1, 1, c * p.rng.randf_range(0.80, 1.05), 0.6)
 	for e: float in [-1.0, 1.0]:
 		var x := right * half * e
 		p.fine.tile(T.PLANK).bar(at + x + Vector3.UP * 0.94, at + x + out * deep + Vector3.UP * 0.94, 0.10, 0.08, c)
 		p.fine.leaf(at + x + Vector3.UP * 0.85, at + x + out * deep + Vector3.UP * 0.85, at + x + out * deep, at + x, 1, 1, c * 0.8, 1.0)
 		k.tile(T.PLANK).bar(at + x * 0.94 + Vector3.DOWN * 1.05, at + x * 0.94 + out * deep * 0.9 + Vector3.DOWN * 0.16, 0.13, 0.15, c * 0.85, Vector3.UP, 0)
-	p.fine.icicles(at - right * half + out * (deep + 0.03) + Vector3.DOWN * 0.17, at + right * half + out * (deep + 0.03) + Vector3.DOWN * 0.17, int(half * 3.0), 0.45)
+	p.near.icicles(at - right * half + out * (deep + 0.03) + Vector3.DOWN * 0.17, at + right * half + out * (deep + 0.03) + Vector3.DOWN * 0.17, int(half * 3.0), 0.45)
 
 
 ## A stack of stone with a slab on top, pots, and snow melted back round the flue.
@@ -388,7 +472,7 @@ static func _shop(p: Prop, door: Vector3, right: Vector3, out: Vector3, sill: fl
 		var q := at + right * (-0.85 + i * 0.34) + out * 0.035
 		var w := own.randf_range(0.07, 0.14)
 		var tall := own.randf_range(0.18, 0.5)
-		p.fine.tile(T.CLOTH, 0.4, 0.4, 0.6, 0.6).face(q - right * w + Vector3.UP * (tall - 0.70), q + right * w + Vector3.UP * (tall - 0.70), q + right * w * 1.2 + Vector3.DOWN * 0.70, q - right * w * 1.2 + Vector3.DOWN * 0.70, Color(0.42, 0.20, 0.14))
+		p.near.tile(T.CLOTH, 0.4, 0.4, 0.6, 0.6).face(q - right * w + Vector3.UP * (tall - 0.70), q + right * w + Vector3.UP * (tall - 0.70), q + right * w * 1.2 + Vector3.DOWN * 0.70, q - right * w * 1.2 + Vector3.DOWN * 0.70, Color(0.42, 0.20, 0.14))
 	# Striped cloth, weighed down.
 	var a := door + right * 0.60 + Vector3.UP * 2.62
 	for i in 8:
@@ -400,10 +484,10 @@ static func _shop(p: Prop, door: Vector3, right: Vector3, out: Vector3, sill: fl
 		p.fine.tile(T.CLOTH).leaf(a + x0 + hang, a + x1 + hang, a + x1 + hang + Vector3.DOWN * 0.20, a + x0 + hang + Vector3.DOWN * 0.20, 1, 1, c * 0.85, 0.8)
 	p.k.blanket(a + right * 0.1 + out * 0.10 + Vector3.DOWN * 0.03, right * 2.8, out * 0.70 + Vector3.DOWN * 0.37, 0.15, 3, 1, 0.06)
 	var s := door + right * -0.95 + Vector3.UP * 2.75
-	p.fine.tile(T.STEEL).rod(s, s + out * 1.1, 0.025, 0.02, 4, SlopeKit.grey(0.35))
-	p.fine.rod(s + Vector3.UP * 0.4, s + out * 0.9, 0.015, 0.015, 3, SlopeKit.grey(0.35))
+	p.near.tile(T.STEEL).rod(s, s + out * 1.1, 0.025, 0.02, 4, SlopeKit.grey(0.35))
+	p.near.rod(s + Vector3.UP * 0.4, s + out * 0.9, 0.015, 0.015, 3, SlopeKit.grey(0.35))
 	p.fine.tile(T.PLANK).crate(s + out * 0.68 + Vector3.DOWN * 0.42, Vector3(absf(out.x) * 0.72 + 0.05, 0.62, absf(out.z) * 0.72 + 0.05), Color(1.15, 0.80, 0.42))
-	p.fine.ridge(s + out * 0.32 + Vector3.DOWN * 0.11, s + out * 1.04 + Vector3.DOWN * 0.11, 0.05, 0.08, 2)
+	p.near.ridge(s + out * 0.32 + Vector3.DOWN * 0.11, s + out * 1.04 + Vector3.DOWN * 0.11, 0.05, 0.08, 2)
 
 
 ## Wide doors on strap hinges, and a hay loft over them with a hoist.
@@ -427,7 +511,7 @@ static func _barn(p: Prop, at: Vector3, right: Vector3, out: Vector3, half: floa
 		p.k.tile(T.TREAD, 0.1, 0.45, 0.2, 0.5).face(loft - right * 0.7 + Vector3.UP * 0.7, loft + right * 0.7 + Vector3.UP * 0.7, loft + right * 0.7 - Vector3.UP * 0.6, loft - right * 0.7 - Vector3.UP * 0.6, SlopeKit.grey(0.7))
 		for i in 7:
 			var q := loft + right * (-0.6 + i * 0.2) + Vector3.DOWN * 0.5
-			p.fine.tile(T.ROPE).tube([q, q + out * p.rng.randf_range(0.08, 0.28) + Vector3.DOWN * p.rng.randf_range(-0.2, 0.2)], [0.12, 0.05], 3, Color(1.3, 1.05, 0.55))
+			p.near.tile(T.ROPE).tube([q, q + out * p.rng.randf_range(0.08, 0.28) + Vector3.DOWN * p.rng.randf_range(-0.2, 0.2)], [0.12, 0.05], 3, Color(1.3, 1.05, 0.55))
 		p.fine.tile(T.PLANK).bar(loft + Vector3.UP * 0.95 - out * 0.1, loft + Vector3.UP * 0.95 + out * 1.0, 0.14, 0.16, wood)
 		p.fine.tile(T.ROPE).rod(loft + Vector3.UP * 0.9 + out * 0.9, loft + Vector3.DOWN * 0.7 + out * 0.9, 0.02, 0.02, 3)
 
@@ -483,6 +567,7 @@ static func _eave(view: CourseView, top: Array[Vector3], foot: Array[Vector3], s
 	if out.dot(fl - tl) < 0.0:
 		var t := tl; tl = tr; tr = t
 		t = fl; fl = fr; fr = t
+		l = 1 - l
 		right = -right
 		out = -out
 	const DROP := 0.50
@@ -507,7 +592,8 @@ static func _eave(view: CourseView, top: Array[Vector3], foot: Array[Vector3], s
 	for i in N + 1:
 		var a := tl.lerp(tr, float(i) / N)
 		var b := el.lerp(er, float(i) / N)
-		var reach := 0.62 + 0.22 * sin((s + 6.0 * i / N) * 1.1) + 0.14 * sin((s + 6.0 * i / N) * 2.7 + 1.0)
+		var along := s + 6.0 * (float(i) / N if l == 0 else 1.0 - float(i) / N)      # so that one stretch runs on into the next
+		var reach := 0.70 + 0.17 * sin(along * 0.9) + 0.09 * sin(along * 2.3 + 1.0)
 		var lie := view.light_at(a.x + o.x, a.z + o.z, Vector3.UP)
 		for q: Array in [[-0.04, 0.03, 1.0], [0.5, 0.20, 1.0], [0.92, 0.24, 0.97], [1.03, 0.10, 0.80], [0.98, 0.0, 0.6]]:
 			k.vert(a.lerp(b, clampf(reach * q[0], -0.02, 1.08)) + Vector3.UP * (q[1] as float), Color.WHITE * lie * (q[2] as float), Vector2(i % 2, fposmod(q[0] * 1.6, 1.0)))
@@ -524,7 +610,7 @@ static func _eave(view: CourseView, top: Array[Vector3], foot: Array[Vector3], s
 			p.fine.tile(T.STONE).rod(a, tl.lerp(tr, (i + 1.05) / 7.0) + Vector3.UP * 0.05, 0.12, 0.14, 5, Color(1.25, 0.82, 0.68))
 	# Gutter on its brackets, and what drips from it.
 	p.fine.tile(T.STEEL).tube([el + out * 0.09, er + out * 0.09], [0.085], 5, SlopeKit.grey(0.62))
-	p.fine.icicles(el + out * 0.10 + Vector3.DOWN * 0.06, er + out * 0.10 + Vector3.DOWN * 0.06, 17, 0.75)
+	p.near.icicles(el + out * 0.10 + Vector3.DOWN * 0.06, er + out * 0.10 + Vector3.DOWN * 0.06, 17, 0.75)
 	for i in 6:
 		var q := (i + 0.5) / 6.0
 		p.fine.tile(T.PLANK).bar(fl.lerp(fr, q) * Vector3(1, 0, 1) + Vector3.UP * (lerpf(el.y, er.y, q) + 0.06), el.lerp(er, q) + Vector3.DOWN * 0.12, 0.10, 0.15, wood * 0.8, Vector3.UP, 2)
@@ -546,15 +632,18 @@ static func _eave(view: CourseView, top: Array[Vector3], foot: Array[Vector3], s
 			var a := w + i * 3 + j
 			k.tri(a, a + 3, a + 4)
 			k.tri(a, a + 4, a + 1)
-	_stone_wall(view.stock("cliff", o), p, (wl + wr) * 0.5 + out * 0.08, (wr - wl) * 0.5, low, maxf(fl.y, fr.y) + 0.30, Color(1.05, 0.96, 0.92))
+	for i in 2:      # the stone steps down with the hill
+		var a := wl.lerp(wr, i * 0.5)
+		var b := wl.lerp(wr, i * 0.5 + 0.5)
+		_stone_wall(p.ground("cliff"), p, (a + b) * 0.5 + out * 0.08, (b - a) * 0.5, low, maxf(p.snow_y(a.x, a.z), p.snow_y(b.x, b.z)) + 0.25, Color(1.05, 0.96, 0.92))
 	var beam := Color(0.52, 0.36, 0.27)
 	k.tile(T.PLANK).bar(wr + Vector3.UP * low, wr + Vector3.UP * (er.y + 0.1), 0.22, 0.24, beam, out, 0, 6.0)
-	if tall > 1.25:
+	if tall > 0.4:
 		for i in 2:
-			var q := (i + 0.5) / 2.0
+			var q := 0.33 + 0.34 * i
 			var at := wl.lerp(wr, q) + Vector3.UP * (lerpf(el.y, er.y, q) - 0.92)
 			var ground := p.snow_y(at.x, at.z)
-			if i == 1 and tall > 2.35 and posmod(s / 6, 2) == 0:
+			if i == 1 and lerpf(el.y, er.y, q) - ground > 2.75 and posmod(s / 6, 2) == 0:
 				var sill := ground + 0.25
 				var mid := wl.lerp(wr, q) + Vector3.UP * sill + out * 0.14
 				Trackside._door(k, p.fine, mid, right, out, 0.48, [Color(0.55, 0.75, 0.62), Color(0.95, 0.40, 0.30), Color(0.50, 0.62, 0.90)][house])

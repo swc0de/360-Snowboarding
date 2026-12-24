@@ -4,9 +4,15 @@ extends Node3D
 
 const CHUNK := 32
 const YARD := 48.0         ## Metres a side of the squares that scenery is gathered into.
-const COARSE := 150.0    ## Metres at which the ground is drawn half as finely.
-const RANGED: Array[String] = ["kit_fine", "kit_far", "contact", "cliff_fine", "crowd0_far", "crowd1_far"]
-const FINE := 100.0        ## How far off small parts are still drawn.
+const COARSE := 125.0    ## Metres at which the ground is drawn half as finely.
+## What is only drawn over part of the way: the side of the squares it is gathered
+## into, how far off it changes over, and who it changes over with.
+const TIERS := {
+	"kit_near": [24.0, 36.0, "near"],        # trim, icicles and the like
+	"kit_people": [24.0, 46.0, "people"], "crowd0_far": [24.0, 46.0, "people"], "crowd1_far": [24.0, 46.0, "people"],
+	"kit_house": [24.0, 62.0, "house"], "kit_house_far": [24.0, 62.0, "house"], "cliff_fine": [24.0, 62.0, "house"],
+	"kit_fine": [YARD, 82.0, "fine"], "kit_far": [YARD, 82.0, "fine"], "contact": [YARD, 82.0, "fine"],
+}
 
 var field: TerrainField
 var course: CourseDef
@@ -17,6 +23,7 @@ var _sun: Vector3
 var _peaks: Image
 var _cloud: Image
 var _rng := RandomNumberGenerator.new()
+var _lock := Mutex.new()
 var _stock := {}           ## [material, square] -> the kit everything there is added to.
 var _mats := {}            ## Material by name.
 var _late: Array[Vector3] = []   ## Solid things that are new since 2.5: added after all the old ones.
@@ -88,22 +95,39 @@ func _bake_nodes() -> void:
 	var nx := field.nx
 	var nz := field.nz
 	var h := field.heights
-	_node_h.resize(nx * nz)
-	_node_n.resize(nx * nz)
+	var inside := field.inside
 	_sun_seen.resize(nx * nz)
 	_sun_seen.fill(1.0)
-	var inv := 0.5 / TerrainField.CELL
-	for j in range(1, nz - 1):
-		for i in range(1, nx - 1):
-			var k := j * nx + i
-			if field.inside[k] == 0 and field.inside[k + 1] == 0 and field.inside[k - 1] == 0 \
-					and field.inside[k + nx] == 0 and field.inside[k - nx] == 0:
-				continue
-			var up := h[k - nx - 1] * 0.125 + h[k - nx] * 0.75 + h[k - nx + 1] * 0.125
-			var mid := h[k - 1] * 0.125 + h[k] * 0.75 + h[k + 1] * 0.125
-			var dn := h[k + nx - 1] * 0.125 + h[k + nx] * 0.75 + h[k + nx + 1] * 0.125
-			_node_h[k] = up * 0.125 + mid * 0.75 + dn * 0.125
-			_node_n[k] = Vector3((h[k - 1] - h[k + 1]) * inv, 1.0, (up - dn) * inv).normalized()
+	const INV := 0.5 / TerrainField.CELL
+	# In strips of rows, each on a thread of its own.
+	const STRIPS := 12
+	var made := []
+	made.resize(STRIPS)
+	var work := func(n: int) -> void:
+		var from := nz * n / STRIPS
+		var to := nz * (n + 1) / STRIPS
+		var highs := PackedFloat32Array()
+		var ups := PackedVector3Array()
+		highs.resize((to - from) * nx)
+		ups.resize((to - from) * nx)
+		for j in range(maxi(from, 1), mini(to, nz - 1)):
+			for i in range(1, nx - 1):
+				var k := j * nx + i
+				if inside[k] == 0 and inside[k + 1] == 0 and inside[k - 1] == 0 \
+						and inside[k + nx] == 0 and inside[k - nx] == 0:
+					continue
+				var up := h[k - nx - 1] * 0.125 + h[k - nx] * 0.75 + h[k - nx + 1] * 0.125
+				var mid := h[k - 1] * 0.125 + h[k] * 0.75 + h[k + 1] * 0.125
+				var dn := h[k + nx - 1] * 0.125 + h[k + nx] * 0.75 + h[k + nx + 1] * 0.125
+				highs[k - from * nx] = up * 0.125 + mid * 0.75 + dn * 0.125
+				ups[k - from * nx] = Vector3((h[k - 1] - h[k + 1]) * INV, 1.0, (up - dn) * INV).normalized()
+		made[n] = [highs, ups]
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, STRIPS, -1, true))
+	_node_h.clear()
+	_node_n.clear()
+	for one: Array in made:
+		_node_h.append_array(one[0])
+		_node_n.append_array(one[1])
 
 
 ## Long, soft shadows baked into the snow: from the hill itself and from trees.
@@ -318,7 +342,8 @@ func _chunk(ci: int, cj: int) -> Array:
 
 ## The kit that things of this material are added to round here.
 func stock(mat: String, at: Vector3) -> SlopeKit:
-	var key := [mat, floori(at.x / YARD), floori(at.z / YARD)]
+	var yard: float = TIERS[mat][0] if TIERS.has(mat) else YARD
+	var key := [mat, floori(at.x / yard), floori(at.z / yard)]
 	if not _stock.has(key):
 		_stock[key] = SlopeKit.new()
 	return _stock[key]
@@ -340,7 +365,7 @@ func material(name: String) -> ShaderMaterial:
 	if not _mats.has(name):
 		var m: ShaderMaterial
 		match name:
-			"kit", "kit_fine", "kit_far":
+			"kit", "kit_near", "kit_people", "kit_house", "kit_house_far", "kit_fine", "kit_far":
 				m = Materials.shader_tex("lamp", Textures.get_tex("kit"))
 				m.set_shader_parameter("fill", course.look.get("prop_fill", 0.12))
 			"crowd0", "crowd1", "crowd0_far", "crowd1_far":
@@ -353,6 +378,13 @@ func material(name: String) -> ShaderMaterial:
 	return _mats[name]
 
 
+## Leaves part of a prop to be added to the stock. Props may be built on several threads.
+func hand(mat: String, at: Vector3, what: Array) -> void:
+	_lock.lock()
+	stock(mat, at).waiting.append(what)
+	_lock.unlock()
+
+
 ## Turns the gathered kits into meshes. The sums are shared between threads.
 func _unload() -> void:
 	var keys := _stock.keys()
@@ -360,8 +392,14 @@ func _unload() -> void:
 	var made := []
 	made.resize(kits.size())
 	var work := func(i: int) -> void:
-		if kits[i].indices.size():
-			made[i] = kits[i].surface(true)
+		var kit: SlopeKit = kits[i]
+		for w: Array in kit.waiting:
+			if w[0]:
+				(w[0] as Prop).settle(w[1], w[2])
+			kit.append(w[1], (w[0] as Prop).xf if w[0] else Transform3D.IDENTITY)
+		kit.waiting.clear()
+		if kit.indices.size():
+			made[i] = kit.surface(true)
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, kits.size(), -1, true))
 	var boxes := {}      # near and far versions of one square must change over at one distance
 	var nodes: Array[MeshInstance3D] = []
@@ -373,8 +411,8 @@ func _unload() -> void:
 			m = MeshInstance3D.new()
 			m.mesh = mesh
 			m.material_override = material(keys[i][0])
-			var square := Vector2i(keys[i][1], keys[i][2])
-			if keys[i][0] in RANGED:
+			if TIERS.has(keys[i][0]):
+				var square := [TIERS[keys[i][0]][2], keys[i][1], keys[i][2]]
 				boxes[square] = (boxes[square] as AABB).merge(mesh.get_aabb()) if boxes.has(square) else mesh.get_aabb()
 		nodes.append(m)
 	for i in keys.size():
@@ -382,10 +420,11 @@ func _unload() -> void:
 		if m == null:
 			continue
 		m.visibility_range_end = _seen_to(m.mesh.get_aabb())
-		if keys[i][0] in RANGED:
-			var box: AABB = boxes[Vector2i(keys[i][1], keys[i][2])]
+		if TIERS.has(keys[i][0]):
+			var tier: Array = TIERS[keys[i][0]]
+			var box: AABB = boxes[[tier[2], keys[i][1], keys[i][2]]]
 			m.custom_aabb = box
-			var reach := FINE + minf(box.size.length() * 0.5, YARD * 0.75)
+			var reach: float = tier[1] + minf(box.size.length() * 0.5, tier[0] * 0.75)
 			if (keys[i][0] as String).ends_with("_far"):
 				m.visibility_range_begin = reach
 			else:

@@ -179,6 +179,7 @@ static func stand(view: CourseView, xf: Transform3D, n: int, scale: float, card:
 	prepare()
 	_finish()
 	var p := Prop.new(view, xf, n)
+	p.tier = "people"
 	p.fine_drift = true
 	p.soil = 0.3
 	p.damp = 0.2

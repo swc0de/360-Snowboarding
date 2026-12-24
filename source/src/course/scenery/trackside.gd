@@ -597,6 +597,7 @@ static func window(k: SlopeKit, fine: SlopeKit, mid: Vector3, right: Vector3, ou
 ## `base` is the middle of the wall plate.
 static func roof(p: Prop, base: Vector3, hx: float, hz: float, rise: float, over: float, snow: float, tails: int, wood := WOOD, cells := 4) -> void:
 	var k := p.k
+	var small := p.near if p.k == p.fine else p.fine
 	var pitch := rise / hx
 	var out := hx + over
 	var low := base.y - over * pitch
@@ -616,16 +617,16 @@ static func roof(p: Prop, base: Vector3, hx: float, hz: float, rise: float, over
 			k.bar(Vector3(base.x, ridge + 0.08, base.z) + e, Vector3(base.x + out * way, low + 0.08, base.z) + e, 0.09, 0.26, wood * 0.88, Vector3.UP, 2)
 		for i in tails:
 			var z := lerpf(-hz, hz, (i + 0.5) / tails)
-			p.fine.tile(T.PLANK).bar(Vector3(base.x + (hx - 0.1) * way, base.y - 0.03, base.z + z), Vector3(base.x + (out - 0.06) * way, low + 0.02, base.z + z), 0.10, 0.17, wood * 0.72, Vector3.UP, 2)
+			small.tile(T.PLANK).bar(Vector3(base.x + (hx - 0.1) * way, base.y - 0.03, base.z + z), Vector3(base.x + (out - 0.06) * way, low + 0.02, base.z + z), 0.10, 0.17, wood * 0.72, Vector3.UP, 2)
 		var o := Vector3(base.x - 0.05 * way, ridge + 0.14, base.z - zz * way)
 		k.blanket(o, Vector3(base.x + out * way, low + 0.14, base.z - zz * way) - o, Vector3(0, 0, zz * 2.0 * way), snow, cells - 1, cells, 0.16)
-		p.fine.icicles(low_a + Vector3(0.10 * way, 0.08, 0), low_b + Vector3(0.10 * way, 0.08, 0), int(zz * 4.0), 0.75)
+		small.icicles(low_a + Vector3(0.10 * way, 0.08, 0), low_b + Vector3(0.10 * way, 0.08, 0), int(zz * 4.0), 0.75)
 	# Snow bridging the ridge.
 	k.ridge(Vector3(base.x, ridge + 0.06 + snow * 0.85, base.z - zz * 0.98), Vector3(base.x, ridge + 0.06 + snow * 0.85, base.z + zz * 0.98), 0.55, 0.34, 5)
 
 
 ## Split firewood, stacked between two stakes, cut ends out.
-static func wood_stack(k: SlopeKit, at: Vector3, along: Vector3, long: float, high: float, deep: float) -> void:
+static func wood_stack(k: SlopeKit, at: Vector3, along: Vector3, long: float, high: float, deep: float, show := 0.0) -> void:
 	var out := along.cross(Vector3.UP).normalized() * deep
 	var r := 0.105
 	var rows := int(high / (r * 1.8))
@@ -635,7 +636,7 @@ static func wood_stack(k: SlopeKit, at: Vector3, along: Vector3, long: float, hi
 			var q := at + along * (r + (i + 0.5 * (j % 2)) * r * 2.0) + Vector3.UP * (r + j * r * 1.75)
 			var c := SlopeKit.grey(k.rng.randf_range(0.72, 1.08))
 			k.tile(T.GRAIN)
-			for f: float in [-1.0, 1.0]:
+			for f: float in ([show] if show else [-1.0, 1.0]):      # which end is looked at
 				var x := along * r * f
 				var y := Vector3.UP * r
 				k.face(q + out * 0.5 * f - x + y, q + out * 0.5 * f + x + y, q + out * 0.5 * f + x - y, q + out * 0.5 * f - x - y, c)

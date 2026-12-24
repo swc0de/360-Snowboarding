@@ -4,7 +4,7 @@ extends RefCounted
 ## which gives the rounded shading of period hardware.
 
 var verts := PackedVector3Array()
-var normals := PackedVector3Array()
+var normals := PackedVector3Array()   ## Worked out by `surface`, from the faces.
 var colors := PackedColorArray()
 var uvs := PackedVector2Array()
 var indices := PackedInt32Array()
@@ -23,12 +23,13 @@ func vert(p: Vector3, c: Color, uv := Vector2.ZERO) -> int:
 	verts.append(p)
 	colors.append(c)
 	uvs.append(uv_rect.position + uv * uv_rect.size)
-	normals.append(Vector3.ZERO)
 	return verts.size() - 1
 
 
 func tri(a: int, b: int, c: int) -> void:
-	indices.append_array([a, b, c])
+	indices.append(a)      # one by one: no array to make, and it is called a great deal
+	indices.append(b)
+	indices.append(c)
 
 
 ## A flat four-sided face with its own vertices, so its edges stay hard.
@@ -154,7 +155,6 @@ func append(other: MeshKit, xf := Transform3D.IDENTITY) -> void:
 	verts.append_array(xf * other.verts)
 	colors.append_array(other.colors)
 	uvs.append_array(other.uvs)
-	normals.append_array(other.normals)
 	for i in other._seams:
 		_seams.append(base + i)
 	for i: int in other.fixed:
@@ -182,8 +182,8 @@ func build(bright := false) -> ArrayMesh:
 
 ## The arrays `build` makes a mesh of. Safe to work out on another thread.
 func surface(bright := false) -> Array:
-	for i in normals.size():
-		normals[i] = Vector3.ZERO
+	normals.resize(verts.size())
+	normals.fill(Vector3.ZERO)
 	for i in range(0, indices.size(), 3):
 		var a := indices[i]
 		var b := indices[i + 1]

@@ -12,12 +12,15 @@ var view: CourseView
 var xf: Transform3D
 var k: SlopeKit                 ## What can be seen from afar.
 var fine: SlopeKit              ## Small parts, only drawn close by.
+var near: SlopeKit              ## The smallest, drawn only from a few houses off.
 var far: SlopeKit               ## A cheap stand-in for `fine`, drawn only where `fine` is not.
+var tier := "fine"              ## Which of CourseView.TIERS `fine` belongs to: fine, house or people.
 var fine_drift := false         ## The skirt of snow counts as a small part too.
 var rng: RandomNumberGenerator  ## For looks only. Never for where things stand.
 var soil := 0.9                 ## Metres up from the snow over which the shade fades.
 var damp := 0.42                ## How dark it is at the foot.
 var tone := Color.WHITE         ## Light reaching this spot, against open daylight.
+var _world := {}                ## Kits built in the hill's own space, by material.
 var _g := GroundSample.new()
 var _back: Transform3D
 
@@ -29,6 +32,7 @@ func _init(owner: CourseView, at: Transform3D, dice := 1) -> void:
 	k = SlopeKit.new(dice)
 	fine = SlopeKit.new(dice + 71)
 	far = SlopeKit.new(dice + 72)
+	near = SlopeKit.new(dice + 73)
 	rng = k.rng
 	tone = view.light_at(xf.origin.x, xf.origin.z, Vector3.UP)
 
@@ -130,7 +134,7 @@ func drift(ring: PackedVector2Array, high: float, wide: float, dark := 0.55) -> 
 
 ## The dark patch round a foot. Laid on the snow by a shader of its own.
 func shadow(ring: PackedVector2Array, out: PackedVector2Array, from: float, to: float, dark: float) -> void:
-	var kit := view.stock("contact", xf.origin)
+	var kit := ground("contact")
 	var first := kit.verts.size()
 	var n := ring.size()
 	for i in n:
@@ -151,20 +155,35 @@ func done() -> void:
 	view.field.sample(xf.origin.x, xf.origin.z, _g)
 	var n := _back.basis * _g.normal
 	var slope := Vector2(-n.x / n.y, -n.z / n.y)
-	for kit: SlopeKit in ([k, fine, far] if k != fine else [fine, far]):
-		if kit.verts.is_empty():
-			continue
-		for i in kit.verts.size():
-			var uv := kit.uvs[i]
-			# Lamps are lamps, and snow that has drifted up already matches the hill.
-			if (uv.x > 0.75 and uv.y > 0.75) or kit.fixed.has(i):
-				continue
-			var v := kit.verts[i]
-			var up := v.y - v.x * slope.x - v.z * slope.y
-			var c := kit.colors[i] * tone
-			if up < soil and not (uv.x > 0.75 and uv.y < 0.25):
-				c *= lerpf(1.0 - damp, 1.0, smoothstep(-0.1, soil, up))
-			kit.colors[i] = c
-	for part: Array in [["kit", k], ["kit_fine", fine], ["kit_far", far]]:
+	for part: Array in [["kit", k], ["kit_near", near], ["kit_" + tier, fine], ["kit_far" if tier == "fine" else "kit_%s_far" % tier, far]]:
 		if part[1].verts.size() and not (part[0] == "kit" and k == fine):
-			view.stock(part[0], xf.origin).append(part[1], xf)
+			view.hand(part[0], xf.origin, [self, part[1], slope])
+	for mat: String in _world:
+		view.hand(mat, xf.origin, [null, _world[mat]])
+
+
+## A kit in the hill's own space, for what is not made of the common sheet.
+func ground(mat: String) -> SlopeKit:
+	if not _world.has(mat):
+		_world[mat] = SlopeKit.new(3)
+	return _world[mat]
+
+
+## Shade at the foot. Runs on a worker thread, once everything stands.
+func settle(kit: SlopeKit, slope: Vector2) -> void:
+	var verts := kit.verts
+	var uvs := kit.uvs
+	var colors := kit.colors
+	var fixed := kit.fixed
+	for i in verts.size():
+		var uv := uvs[i]
+		# Lamps are lamps, and snow that has drifted up already matches the hill.
+		if uv.x > 0.75 and uv.y > 0.75 or fixed.has(i):
+			continue
+		var v := verts[i]
+		var up := v.y - v.x * slope.x - v.z * slope.y
+		var c := colors[i] * tone
+		if up < soil and not (uv.x > 0.75 and uv.y < 0.25):
+			c *= lerpf(1.0 - damp, 1.0, smoothstep(-0.1, soil, up))
+		colors[i] = c
+	kit.colors = colors
