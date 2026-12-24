@@ -12,7 +12,10 @@ const SPAN := {
 	"wool": Vector2(0.64, 0.64), "blanket": Vector2(0.80, 0.80), "bark": Vector2(0.9, 0.45), "split": Vector2(0.9, 0.45),
 }
 
+const CARDS: Array[String] = ["RACE", "TIME", "TRICKS", "GATES", "TRAINING", "VERSUS"]
+
 static var _cache := {}
+static var _words: Array[Image] = []      # The names on the cards, lettered.
 
 
 static func get_tex(name: String) -> ImageTexture:
@@ -23,7 +26,11 @@ static func get_tex(name: String) -> ImageTexture:
 
 ## Paints the room's textures side by side, on as many threads as there are.
 static func prepare() -> void:
-	var todo := (ROOM + HutPrints.NAMES).filter(func(n: String) -> bool: return not _cache.has(n))
+	var cards: Array[String] = []
+	for i in CARDS.size():
+		cards.append("card%d" % i)
+	_letter()
+	var todo := (ROOM + HutPrints.NAMES + cards).filter(func(n: String) -> bool: return not _cache.has(n))
 	if todo.is_empty():
 		return
 	var done: Array[Paint] = []
@@ -32,6 +39,14 @@ static func prepare() -> void:
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	for i in todo.size():
 		_cache[todo[i]] = done[i].texture()
+
+
+## The lettering has textures of its own, so it is not for the threads.
+static func _letter() -> void:
+	if _words.is_empty():
+		var ramp: Array[Color] = [BONE, BONE, BONE]
+		for i in CARDS.size():
+			_words.append(BitFont.image(CARDS[i], BitFont.SMALL if i == 4 else BitFont.MED, ramp))
 
 
 static func _paint(name: String) -> Paint:
@@ -637,9 +652,8 @@ static func _card(n: int) -> Paint:
 				p.line(Vector2(q[0], 9), Vector2(q[1], 52), BONE, 1.0, 10)
 				p.line(Vector2(q[0], 10), Vector2(q[1], 51), q[2], 1.0, 7)
 	p.rect(0, 58, 64, 22, INK)
-	var text := Array(String(["RACE", "TIME", "TRICKS", "GATES", "TRAINING", "VERSUS"][n]).split("|"))
-	var ramp: Array[Color] = [BONE, BONE, BONE]
-	var word := BitFont.image(text[0], BitFont.SMALL if n == 4 else BitFont.MED, ramp)
+	_letter()
+	var word := _words[n].duplicate() as Image
 	if word.get_width() > 62:
 		word.resize(62, word.get_height(), Image.INTERPOLATE_BILINEAR)
 	p.img.blend_rect(word, Rect2i(Vector2i.ZERO, word.get_size()), Vector2i(maxi((66 - word.get_width()) / 2, 1), 69 - word.get_height() / 2))

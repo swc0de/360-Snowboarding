@@ -813,7 +813,7 @@ func _firewood() -> void:
 		var kind := 0 if dice.randf() < 0.46 else dice.randi_range(1, 2)
 		_billet(Transform3D(Basis(Vector3.BACK, dice.randf() * TAU), Vector3(q.x, q.y, -2.80 + dice.randf_range(-0.075, 0.055))), q.z * 1.03, kind, 0.42, dice)
 	# Nothing but dark behind the gaps.
-	_kit("bark").sheet(Vector3(-3.70, 1.02, -3.02), Vector3(1.42, 0, 0), Vector3(0, -1.02, 0), 1, 1, Color(0.10, 0.08, 0.08))
+	_kit("bark").sheet(Vector3(-3.70, 0.78, -3.02), Vector3(1.42, 0, 0), Vector3(0, -0.78, 0), 1, 1, Color(0.17, 0.14, 0.13))
 	var k := _kit("beam")
 	var post := Color(1.55, 1.50, 1.40)
 	for x: float in [-3.72, -2.24]:
@@ -1489,7 +1489,7 @@ func _clutter() -> void:
 	_picture("summit", Vector3(1.38, 1.98, -3.345), 0.46, 0.042, Color(0.58, 0.40, 0.29), tilt.call(0.035))
 	_picture("lift", Vector3(1.51, 1.49, -3.345), 0.27, 0.030, Color(1.12, 0.94, 0.66), tilt.call(-0.028))
 	_picture("map", Vector3(2.28, 1.62, 3.345), 0.66, 0.034, Color(0.74, 0.62, 0.50), Basis(Vector3.UP, PI) * (tilt.call(0.02) as Basis))
-	_poster(Vector3(-2.86, 1.68, -3.355), 0.44)
+	_poster(Vector3(-3.42, 1.70, -3.355), 0.44)
 	# A lamp over the middle of the room.
 	_lamp(Vector3(0.7, 1.98, 0.3), 2.515, true)
 
