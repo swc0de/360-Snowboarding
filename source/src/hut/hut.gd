@@ -182,11 +182,17 @@ static func _dim(p: Vector3, near: Array[Array]) -> float:
 
 ## Where something long needs vertices, from 0 to 1: at the ends, wherever a
 ## shadow starts or stops, and often enough in between for the lamplight.
-static func _cuts(from: Vector3, run: Vector3, near: Array[Array], step := 0.8) -> PackedFloat32Array:
+static func _cuts(from: Vector3, run: Vector3, near: Array[Array], step := 0.9) -> PackedFloat32Array:
 	var long := run.length()
 	var d := run / long
 	var marks: Array[float] = [long]
 	for q in near:
+		# Only for shadows the line comes close to: the rest is too faint to see.
+		var box: AABB = q[0]
+		var span := AABB(from, Vector3.ZERO).expand(from + run)
+		var apart := (Vector3(span.position.max(box.position)) - Vector3(span.end.min(box.end))).max(Vector3.ZERO)
+		if (apart - apart * d.abs()).length() > q[1] * 0.6:
+			continue
 		var a := ((q[0] as AABB).position - from).dot(d)
 		var b := ((q[0] as AABB).end - from).dot(d)
 		marks.append_array([minf(a, b) - q[1], minf(a, b), maxf(a, b), maxf(a, b) + q[1]])
@@ -194,9 +200,9 @@ static func _cuts(from: Vector3, run: Vector3, near: Array[Array], step := 0.8) 
 	var out := PackedFloat32Array([0.0])
 	for m in marks:
 		var last := out[-1] * long
-		if m > long or m < long and (m < 0.12 or m - last < 0.12):
+		if m > long or m < long and (m < 0.16 or m - last < 0.16):
 			continue
-		if m == long and m - last < 0.12 and out.size() > 1:
+		if m == long and m - last < 0.16 and out.size() > 1:
 			out[-1] = 1.0
 			continue
 		var n := maxi(ceili((m - last) / step), 1)
@@ -871,67 +877,220 @@ func _picture(at: Vector3, size: Vector2, tilt: Vector3, thick := 0.0) -> void:
 		k.box(at + b * Vector3(0, 0, -thick * 0.4), Vector3(0.04, size.y * 0.8, 0.02), Color.WHITE, b * Basis(Vector3.RIGHT, 0.4))
 
 
+# --- Window -----------------------------------------------------------------
+
+const CLOTH := -4.25        ## How far left the curtains hang.
+
+
 func _window() -> void:
-	var x := -HALF.x + 0.02
 	var z0 := -WINDOW.position.x     # `along` runs towards -Z on this wall
 	var z1 := -WINDOW.end.x
 	var y0 := WINDOW.position.y
 	var y1 := WINDOW.end.y
 	var mid := Vector3(-HALF.x, (y0 + y1) * 0.5, (z0 + z1) * 0.5)
-	var wide := (z0 - z1) / 3.0
+	var bay := (z0 - z1) / 3.0
+	var ym := y0 + 0.92
+	var glass := -HALF.x - 0.10
+	# The glass: two panes to each of three sashes, set deep in the wall.
+	var panes := MeshKit.new()
 	for i in 3:
-		var k := MeshKit.new()
-		k.sheet(Vector3(x - 0.12, y1, z0 - wide * i), Vector3(0, 0, -wide), Vector3(0, y0 - y1, 0), 1, 1, Color.WHITE)
-		_panes.append(_pane(mid, Vector3.FORWARD, Vector2(4.7, 2.64)))
-		_mesh(k, _panes[-1])
-	var trim := Color(1.55, 1.58, 1.50)
-	for y: float in [y0 - 0.02, y1 + 0.04]:
-		_timber(Vector3(x + 0.05, y, z0 + 0.14), Vector3(x + 0.05, y, z1 - 0.14), Vector2(0.26, 0.15), "beam", trim)
-	for i in 4:
-		var z := z0 - wide * i
-		_timber(Vector3(x + 0.03, y0, z), Vector3(x + 0.03, y1, z), Vector2(0.18, 0.13) if i in [0, 3] else Vector2(0.10, 0.07), "beam", trim)
-	_timber(Vector3(x + 0.02, y0 + 0.92, z0), Vector3(x + 0.02, y0 + 0.92, z1), Vector2(0.08, 0.05), "beam", trim)
-	# Snow banked against the glass, outside.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9
+		for q: Vector2 in [Vector2(y1 - 0.036, ym + 0.008), Vector2(ym - 0.008, y0 + 0.046)]:
+			var a := z0 - bay * i - (0.068 if i else 0.038)
+			var b := z0 - bay * (i + 1) + (0.068 if i < 2 else 0.038)
+			panes.sheet(Vector3(glass, q.x, a), Vector3(0, 0, b - a), Vector3(0, q.y - q.x, 0), 1, 1, Color.WHITE)
+	_panes.append(_pane(mid, Vector3.FORWARD, Vector2(4.7, 2.64)))
+	_mesh(panes, _panes[-1])
+	var pine := _kit("pine")
+	var raw := Color(1.06, 0.98, 0.88)
+	var paint := Color(0.26, 0.42, 0.34)          # what is left of a coat of green
+	# Lining through the thickness of the wall, casing over the logs, a deep sill.
+	var deep := glass * 0.5 - 0.02 - 4.36 * 0.5
+	pine.timber(Vector3(deep, y0, z0 + 0.015), Vector3(deep, y1, z0 + 0.015), Vector2(0.03, 0.26), raw * 0.72, 0.0, 0.7, 0, 7)
+	pine.timber(Vector3(deep, y0, z1 - 0.015), Vector3(deep, y1, z1 - 0.015), Vector2(0.03, 0.26), raw * 0.72, 0.0, 0.7, 0, 13)
+	pine.timber(Vector3(deep, y1 + 0.015, z0), Vector3(deep, y1 + 0.015, z1), Vector2(0.26, 0.03), raw * 0.55, 0.0, 0.7, 0, 14)
+	for z: float in [z0 + 0.075, z1 - 0.075]:
+		pine.timber(Vector3(-4.36, y0 - 0.02, z), Vector3(-4.36, y1 + 0.08, z), Vector2(0.14, 0.05), raw, 0.012, 0.75, 0, 1)
+	pine.timber(Vector3(-4.35, y1 + 0.14, z0 + 0.20), Vector3(-4.35, y1 + 0.14, z1 - 0.20), Vector2(0.075, 0.15), raw * 1.04, 0.016)
+	pine.timber(Vector3(-4.415, y0 - 0.028, z0 + 0.20), Vector3(-4.415, y0 - 0.028, z1 - 0.20), Vector2(0.39, 0.055), raw * 1.12, 0.014)
+	pine.timber(Vector3(-4.36, y0 - 0.11, z0 + 0.14), Vector3(-4.36, y0 - 0.11, z1 - 0.14), Vector2(0.045, 0.11), raw * 0.82, 0.008)
+	for z: float in [z0 + 0.075, z1 - 0.075]:             # pegs where they are joined
+		for y: float in [y1 + 0.11, y1 + 0.17]:
+			pine.box(Vector3(-4.311, y, z), Vector3(0.010, 0.022, 0.022), raw * 0.55)
+	# Sashes, with mullions standing proud between them.
+	var iron := _kit("plain")
+	for i: int in [1, 2]:
+		iron.timber(Vector3(-4.525, y0, z0 - bay * i), Vector3(-4.525, y1, z0 - bay * i), Vector2(0.060, 0.12), paint * 0.95, 0.010, 0.8, 0, 1)
+	for i in 3:
+		var a := z0 - bay * i - (0.03 if i else 0.0)
+		var b := z0 - bay * (i + 1) + (0.03 if i < 2 else 0.0)
+		for z: float in [a - 0.024, b + 0.024]:
+			iron.timber(Vector3(-4.565, y0, z), Vector3(-4.565, y1, z), Vector2(0.048, 0.045), paint, 0.008, 0.75, 0, 1)
+		for q: Vector2 in [Vector2(y0 + 0.030, 0.060), Vector2(ym, 0.034), Vector2(y1 - 0.024, 0.048)]:
+			iron.timber(Vector3(-4.564, q.x, a), Vector3(-4.564, q.x, b), Vector2(0.045, q.y), paint, 0.008, 0.75, 0, 2)
+	# The middle one opens: hinges and a brass latch.
+	var brass := Color(1.02, 0.74, 0.32)
+	for y: float in [y0 + 0.25, y1 - 0.25]:
+		iron.box(Vector3(-4.535, y, z0 - bay - 0.052), Vector3(0.012, 0.09, 0.035), IRON * 1.6)
+	var hand := Vector3(-4.532, y0 + 0.62, z0 - bay * 2.0 + 0.054)
+	iron.box(hand, Vector3(0.010, 0.10, 0.030), brass * 0.8)
+	iron.tube([hand + Vector3(0.006, 0.02, 0), hand + Vector3(0.034, 0.02, 0), hand + Vector3(0.036, 0.012, 0.075)], 0.008, brass)
+	_banked(glass, z0, bay, y0 + 0.052, ym + 0.014, y1 - 0.045)
+	_curtains(z0, z1, y1)
+	_bench()
+	_telescope(Vector3(-3.50, 1.18, 2.00))
+
+
+## Snow lying against the glass outside, and icicles hanging from the eaves.
+func _banked(glass: float, z0: float, bay: float, low: float, bar: float, high: float) -> void:
 	var snow := _kit("snow")
-	var steps := 18
-	var edge := func(i: int) -> Vector3:
-		var corner := absf(fposmod(float(i) / 6.0, 1.0) - 0.5) * 2.0
-		return Vector3(x - 0.085, y0 + 0.07 + 0.16 * corner * corner + 0.03 * sin(i * 2.3), lerpf(z0, z1, float(i) / steps))
-	for i in steps:
-		var a: Vector3 = edge.call(i)
-		var b: Vector3 = edge.call(i + 1)
-		var tint := Color(1.02, 1.16, 1.38)
-		snow.face(a, b, Vector3(b.x + 0.02, y0, b.z), Vector3(a.x + 0.02, y0, a.z), tint)
-	# Check curtains drawn back, on a pole.
-	_timber(Vector3(x + 0.24, y1 + 0.24, z0 + 0.34), Vector3(x + 0.24, y1 + 0.24, z1 - 0.34), Vector2(0.035, 0.035), "beam", trim)
-	var cloth := _kit("wool")
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 9
+	var white := Color(0.96, 1.10, 1.32)
+	var blue := Color(0.62, 0.80, 1.12)
+	for i in 3:
+		var a := z0 - bay * i - 0.06
+		var b := z0 - bay * (i + 1) + 0.06
+		var rows: Array[PackedVector3Array] = [[], [], []]
+		for j in 10:
+			var t := j / 9.0
+			var corner := absf(t - (0.5 + 0.12 * (i - 1))) * 2.0
+			var top := 0.035 + 0.115 * corner * corner + dice.randf_range(-0.012, 0.014)
+			var z := lerpf(a, b, t)
+			rows[0].append(Vector3(glass + 0.003, low + top, z))
+			rows[1].append(Vector3(glass + 0.016, low + top * 0.62 - 0.004, z))
+			rows[2].append(Vector3(glass + 0.018, low - 0.02, z))
+		snow.drape(rows, [white, white, blue] as Array[Color], true)
+		# A little drift in the corners of the upper panes.
+		for s: float in [1.0, -1.0]:
+			var c := a if s > 0.0 else b
+			var wide := dice.randf_range(0.13, 0.26)
+			var tall := dice.randf_range(0.05, 0.09)
+			var p := [Vector3(glass + 0.010, bar + tall, c), Vector3(glass + 0.012, bar + tall * 0.3, c - wide * 0.5 * s), Vector3(glass + 0.012, bar - 0.01, c - wide * s), Vector3(glass + 0.012, bar - 0.01, c)]
+			var f := snow.verts.size()
+			for q in 4:
+				snow.vert(p[q], [white, white, blue, blue][q])
+			for t: Array in [[0, 1, 3], [1, 2, 3]]:
+				if s > 0.0:
+					snow.tri(f + t[0], f + t[1], f + t[2])
+				else:
+					snow.tri(f + t[0], f + t[2], f + t[1])
+		for j in dice.randi_range(3, 5):
+			var z := lerpf(a, b, dice.randf_range(0.04, 0.96))
+			var r := dice.randf_range(0.007, 0.013)
+			var f := snow.vert(Vector3(glass + 0.006, high + 0.01, z + r), white)
+			snow.vert(Vector3(glass + 0.006, high + 0.01, z - r), white)
+			snow.vert(Vector3(glass + 0.006, high - dice.randf_range(0.05, 0.15), z), blue)
+			snow.tri(f, f + 1, f + 2)
+
+
+## Heavy check curtains on rings, tied back at each side.
+func _curtains(z0: float, z1: float, y1: float) -> void:
+	var iron := _kit("plain")
+	var y := y1 + 0.27
+	iron.tube([Vector3(CLOTH, y, z0 + 0.50), Vector3(CLOTH, y, z1 - 0.50)], 0.017, Color(0.62, 0.42, 0.24), 5)
 	for s: float in [1.0, -1.0]:
-		var side := z0 + 0.30 if s > 0.0 else z1 - 0.30
+		var tip := Vector3(CLOTH, y, z0 + 0.50 if s > 0.0 else z1 - 0.50)
+		iron.turned(Transform3D(Basis(Vector3.RIGHT, PI * 0.5 * s), tip), [[0.050, 0.006, IRON * 1.8], [0.028, 0.026, IRON * 1.7], [0.0, 0.016, IRON * 1.3]], 6, true, false)
+	for z: float in [z0 + 0.44, (z0 + z1) * 0.5, z1 - 0.44]:
+		iron.tube([Vector3(-4.42, y + 0.02, z), Vector3(CLOTH, y - 0.012, z)], 0.012, IRON * 1.1)
+	var cloth := _kit("wool")
+	# [height, how wide, how deep the folds are, how far it is pulled aside]
+	var fall := [[y - 0.045, 1.0, 0.020, 0.0], [2.36, 0.96, 0.030, 0.0], [2.0, 0.78, 0.036, 0.04], [1.66, 0.44, 0.026, 0.11], [1.54, 0.42, 0.024, 0.11], [1.26, 0.66, 0.040, 0.07], [0.92, 0.80, 0.046, 0.04], [0.655, 0.86, 0.050, 0.03], [0.65, 0.86, 0.056, 0.03], [0.59, 0.87, 0.056, 0.03]]
+	for s: float in [1.0, -1.0]:
+		var home := z0 + 0.19 if s > 0.0 else z1 - 0.19
+		var rows: Array[PackedVector3Array] = []
+		for q: Array in fall:
+			var line := PackedVector3Array()
+			for i in 13:
+				var t := i / 12.0 - 0.5
+				var bump := (0.5 + 0.5 * absf(sin(i * 2.1 + s))) * (1.0 if i % 2 else -1.0)
+				line.append(Vector3(CLOTH + q[2] * bump, q[0], home + q[3] * s - t * 0.46 * q[1]))
+			rows.append(line)
+		var hem: Array[Color] = [Color(1, 1, 1), Color(1, 1, 1), Color(0.95, 0.95, 0.95), Color(0.62, 0.62, 0.62), Color(0.60, 0.60, 0.60), Color(0.92, 0.92, 0.92), Color(0.95, 0.95, 0.95), Color(0.92, 0.92, 0.92), Color(0.50, 0.50, 0.50), Color(0.72, 0.72, 0.72)]
+		cloth.drape(rows, hem, true, func(i: int, _p: Vector3) -> float: return 1.18 if i % 2 else 0.50, Vector2(0.3, 0.1))
+		# The tie, hooked to the wall.
+		var band: Array[PackedVector3Array] = [[], []]
 		for i in 5:
-			var fold := func(j: int) -> Vector3: return Vector3(x + 0.20 + 0.06 * (j % 2), 0, side - s * j * 0.085)
-			var a: Vector3 = fold.call(i if s > 0.0 else 5 - i)
-			var b: Vector3 = fold.call(i + 1 if s > 0.0 else 4 - i)
-			var up := Vector3(0, y1 + 0.24, 0)
-			cloth.uv_rect = Rect2(i * 0.25, 0, 0.25, 1)
-			cloth.sheet(a + up, b - a, Vector3(0, y0 - y1 - 0.55, 0), 1, 3, Color.WHITE if i % 2 else Color(0.72, 0.70, 0.70), Vector2(1, 3))
-	cloth.uv_rect = Rect2(0, 0, 1, 1)
-	# Bench below, with a blanket over it and a telescope beside it.
-	_timber(Vector3(-4.02, 0.44, 1.5), Vector3(-4.02, 0.44, -1.2), Vector2(0.44, 0.07), "beam", trim)
-	for z: float in [1.3, -1.0]:
-		_timber(Vector3(-4.02, 0, z), Vector3(-4.02, 0.42, z), Vector2(0.36, 0.08), "beam", trim)
-	cloth.box(Vector3(-4.02, 0.49, 0.75), Vector3(0.47, 0.035, 0.8), Color.WHITE)
-	cloth.face(Vector3(-3.785, 0.50, 1.15), Vector3(-3.785, 0.50, 0.35), Vector3(-3.77, 0.20, 0.35), Vector3(-3.77, 0.20, 1.15), Color(0.85, 0.85, 0.85))
-	var hub := Vector3(-3.50, 1.18, 2.00)
+			var t := i / 4.0 - 0.5
+			for j in 2:
+				band[j].append(Vector3(CLOTH + 0.044 - 0.075 * absf(t) * absf(t) * 4.0, 1.635 - 0.075 * j - 0.03 * t * s, home + 0.11 * s - t * 0.25))
+		iron.drape(band, [Color(0.60, 0.44, 0.16), Color(0.42, 0.30, 0.11)] as Array[Color], true)
+		for i in 5:
+			var at := Vector3(CLOTH, y - 0.012, home + (i / 4.0 - 0.5) * 0.41)
+			iron.hoop(at, Vector3(0.0, 0.0, 1.0), 0.030, 0.007, Color(0.86, 0.62, 0.28), 6, 2)
+
+
+## Two boards on splayed legs, pegged through, with a blanket thrown over.
+func _bench() -> void:
+	var pine := _kit("pine")
+	var wood := Color(0.86, 0.80, 0.72)
+	var x := -4.02
+	for e: float in [-1.0, 1.0]:
+		pine.timber(Vector3(x + 0.110 * e, 0.44, 1.50 + 0.012 * e), Vector3(x + 0.110 * e, 0.44, -1.20 + 0.010 * e), Vector2(0.208, 0.062), wood * (1.0 + 0.05 * e), 0.014, 1.0, 3, 1)
+	var cut := _kit("cut")
+	for z: float in [1.18, -0.90]:
+		for e: float in [-1.0, 1.0]:
+			pine.timber(Vector3(x + 0.19 * e, 0.0, z + 0.05 * signf(z)), Vector3(x + 0.11 * e, 0.41, z), Vector2(0.10, 0.075), wood * 0.78, 0.012, 0.65, 0)
+			cut.box(Vector3(x + 0.11 * e, 0.471, z), Vector3(0.048, 0.008, 0.055), Color(1.25, 1.15, 1.0))
+		pine.timber(Vector3(x - 0.15, 0.20, z + 0.02 * signf(z)), Vector3(x + 0.15, 0.20, z + 0.02 * signf(z)), Vector2(0.035, 0.06), wood * 0.65, 0.0, 1.0, 0)
+	pine.timber(Vector3(x, 0.20, 1.24), Vector3(x, 0.20, -0.96), Vector2(0.04, 0.07), wood * 0.70, 0.008)
+	# The blanket: folded once, one corner slipping off the front.
+	var wool := _kit("blanket")
+	var rows: Array[PackedVector3Array] = [[], [], [], [], [], [], []]
+	for i in 9:
+		var t := i / 8.0
+		var z := lerpf(1.10, 0.28, t)
+		var puff := 0.012 * sin(i * 2.4) + 0.010 * sin(i * 1.1)
+		var slip := 0.06 * t + 0.10 * t * t
+		var line := [Vector3(x - 0.22, 0.50 + puff, z), Vector3(x - 0.05, 0.528 + puff, z + 0.01), Vector3(x + 0.16, 0.522 - puff, z), Vector3(x + 0.232, 0.500 + puff * 0.5, z - 0.005),
+			Vector3(x + 0.246 + puff * 0.4, 0.40, z), Vector3(x + 0.250 + 0.022 * sin(i * 1.9), 0.31 - slip * 0.6, z + 0.006), Vector3(x + 0.256 + 0.030 * sin(i * 1.9), 0.235 - slip, z + 0.012)]
+		for j in 7:
+			rows[j].append(line[j])
+	wool.drape(rows, [Color(0.75, 0.75, 0.75), Color(1.08, 1.08, 1.08), Color(1.10, 1.10, 1.10), Color(1.0, 1.0, 1.0), Color(0.80, 0.80, 0.80), Color(0.82, 0.82, 0.82), Color(0.78, 0.78, 0.78)] as Array[Color], true,
+		func(i: int, _p: Vector3) -> float: return 1.0 + 0.14 * sin(i * 1.9), Vector2(0, 0.02))
+	for i in 17:                 # fringe
+		var t := (i + 0.5) / 17.0 * 8.0
+		var j := int(t)
+		var p := rows[6][j].lerp(rows[6][mini(j + 1, 8)], t - j)
+		wool.face(p + Vector3(0, 0.004, 0.013), p + Vector3(0, 0.004, -0.013), p + Vector3(0.006, -0.048, -0.007), p + Vector3(0.006, -0.048, 0.009), Color(0.92, 0.88, 0.78))
+		for q in 4:
+			wool.uvs[-1 - q] = Vector2(0.5, 0.02)
+	for e: float in [1.112, 0.268]:       # the side edge, so it has some thickness
+		var s := signf(e - 0.6)
+		var lo := Vector3(x - 0.22, 0.474, e)
+		var up := Vector3(0, 0.040, 0)
+		wool.face(lo + up + (Vector3.ZERO if s > 0.0 else Vector3(0.45, 0, 0)), lo + up + (Vector3(0.45, 0, 0) if s > 0.0 else Vector3.ZERO), lo + (Vector3(0.45, 0, 0) if s > 0.0 else Vector3.ZERO), lo + (Vector3.ZERO if s > 0.0 else Vector3(0.45, 0, 0)), Color(0.55, 0.52, 0.48))
+	blob(Vector3(-4.0, 0, 0.15), Vector2(1.2, 3.4))
+
+
+## A brass telescope on a tripod, turned on the mountain.
+func _telescope(hub: Vector3) -> void:
+	var k := _kit("plain")
+	var brass := Color(1.02, 0.72, 0.30)
+	var hide := Color(0.20, 0.13, 0.10)
+	var aim := Vector3(-0.80, 0.12, -0.55).normalized()
+	var side := aim.cross(Vector3.UP).normalized()
+	var at := Transform3D(Basis(side, aim, side.cross(aim)), hub + Vector3(0, 0.09, 0))
+	k.turned(at, [[0.50, 0.050, Color(0.42, 0.62, 0.95)], [0.498, 0.062, IRON], [0.37, 0.060, IRON * 0.9], [0.365, 0.048, brass], [0.07, 0.048, brass], [0.065, 0.054, brass * 1.3], [0.035, 0.054, brass * 1.3], [0.030, 0.038, hide],
+		[-0.17, 0.038, hide], [-0.175, 0.042, brass * 1.3], [-0.20, 0.042, brass], [-0.205, 0.027, brass], [-0.31, 0.027, brass * 0.9], [-0.315, 0.036, IRON], [-0.35, 0.030, IRON * 0.8]], 8)
+	k.turned(Transform3D(Basis(aim, side, aim.cross(side)), at.origin - aim * 0.12 - Vector3(0, 0.02, 0)), [[0.075, 0.018, brass * 1.2], [0.055, 0.020, brass * 1.2], [-0.055, 0.020, brass], [-0.075, 0.018, brass]], 6)   # focusing wheel
+	k.turned(Transform3D(Basis.IDENTITY, hub), [[0.045, 0.026, brass], [0.0, 0.028, brass * 0.8], [-0.02, 0.062, IRON * 1.3], [-0.055, 0.066, IRON]], 7)
+	var pine := _kit("pine")
+	var knees := PackedVector3Array()
 	for i in 3:
 		var a := TAU * i / 3.0 + 0.5
-		_timber(hub, Vector3(hub.x + cos(a) * 0.34, 0.0, hub.z + sin(a) * 0.34), Vector2(0.035, 0.035), "beam", trim)
-	var aim := Vector3(-0.80, 0.12, -0.55).normalized()
-	_timber(hub - aim * 0.34 + Vector3.UP * 0.05, hub + aim * 0.22 + Vector3.UP * 0.05, Vector2(0.07, 0.07), "plain", Color(0.80, 0.55, 0.22))
-	_timber(hub + aim * 0.20 + Vector3.UP * 0.05, hub + aim * 0.48 + Vector3.UP * 0.05, Vector2(0.095, 0.095), "plain", Color(0.16, 0.14, 0.16))
+		var out := Vector3(cos(a), 0, sin(a))
+		var top := hub + out * 0.050 + Vector3(0, -0.05, 0)
+		var foot := Vector3(hub.x, 0.0, hub.z) + out * 0.40
+		var knee := top.lerp(foot, 0.52)
+		pine.timber(top, knee, Vector2(0.050, 0.026), Color(0.78, 0.62, 0.46), 0.0, 1.0, 0)
+		pine.timber(top.lerp(foot, 0.46), foot + Vector3(0, 0.06, 0), Vector2(0.030, 0.022), Color(0.90, 0.74, 0.56), 0.0, 1.0, 0)
+		k.box(knee, Vector3(0.050, 0.035, 0.050), brass * 0.9, Basis(Vector3.UP, -a))
+		k.tube([foot + Vector3(0, 0.07, 0), foot], 0.017, IRON * 1.2, 4, 0.35)
+		knees.append(top.lerp(foot, 0.62))
+	for i in 3:
+		k.tube([knees[i], Vector3(hub.x, knees[i].y - 0.02, hub.z)], 0.006, brass * 0.7, 3)
 	blob(Vector3(hub.x, 0, hub.z), Vector2(0.9, 0.9))
-	blob(Vector3(-4.0, 0, 0.15), Vector2(1.2, 3.4))
 
 
 func _pane(mid: Vector3, across: Vector3, size: Vector2) -> ShaderMaterial:
@@ -993,13 +1152,23 @@ func _lamp(at: Vector3) -> void:
 	_glow(at + Vector3(0, 0.01, 0), 0.55, Vector3(0.75, 0.48, 0.18))
 
 
+# --- Door -------------------------------------------------------------------
+
 ## The way out: a plank door, opening on to the chosen slope.
 func _doorway() -> void:
-	var trim := Color(1.36, 1.28, 1.16)
+	var pine := _kit("pine")
+	var wood := Color(0.80, 0.70, 0.60)
 	var z := HALF.y - 0.04
 	for s: float in [-1.0, 1.0]:
-		_timber(Vector3(0.56 * s, 0, z), Vector3(0.56 * s, 2.16, z), Vector2(0.30, 0.13), "beam", trim)
-	_timber(Vector3(-0.68, 2.20, z), Vector3(0.68, 2.20, z), Vector2(0.30, 0.16), "beam", trim)
+		pine.timber(Vector3(0.56 * s, 0, z), Vector3(0.56 * s, 2.14, z), Vector2(0.30, 0.13), wood, 0.016, 0.7, 0, 2)
+	pine.timber(Vector3(-0.72, 2.189, z), Vector3(0.72, 2.189, z), Vector2(0.32, 0.19), wood * 1.08, 0.020)
+	for s: float in [-1.0, 1.0]:
+		for y: float in [2.15, 2.23]:
+			pine.box(Vector3(0.56 * s, y, z - 0.163), Vector3(0.026, 0.026, 0.012), wood * 0.5)
+	# A threshold hollowed by boots.
+	var tread := func(p: Vector3) -> Color: return Color(1.0, 0.95, 0.88) * (0.62 + 0.62 * (1.0 - smoothstep(0.10, 0.42, absf(p.x))))
+	pine.board(Vector3(0.50, 0.036, 3.62), Vector3(-1.0, 0, 0), Vector3(0, 0, -0.33), PackedFloat32Array([0.0, 0.2, 0.5, 0.8, 1.0]), Rect2(0.1, 0.2, 0.83, 0.5), tread)
+	pine.board(Vector3(0.50, 0.036, 3.29), Vector3(-1.0, 0, 0), Vector3(0, -0.036, 0), PackedFloat32Array([0.0, 0.2, 0.5, 0.8, 1.0]), Rect2(0.1, 0.1, 0.83, 0.06), func(p: Vector3) -> Color: return tread.call(p) * 0.6)
 	# Seen through the opening.
 	var out := MeshKit.new()
 	out.sheet(Vector3(3.2, 2.85, HALF.y + 1.6), Vector3(-6.4, 0, 0), Vector3(0, -3.6, 0), 1, 1, Color.WHITE)
@@ -1008,34 +1177,181 @@ func _doorway() -> void:
 	m.set_shader_parameter("frost", 0.0)
 	_panes.append(m)
 	_mesh(out, m)
-	var snow := _kit("snow")
 	door.position = Vector3(0.5, 0, HALF.y - 0.06)
 	add_child(door)
-	var leaf := MeshKit.new()
-	leaf.sheet(Vector3(0, 2.1, 0), Vector3(-1, 0, 0), Vector3(0, -2.1, 0), 3, 5, Color(1.0, 0.86, 0.78), Vector2(1.0, 2.1))
-	for i in leaf.uvs.size():    # boards run up the door
-		leaf.uvs[i] = Vector2(leaf.uvs[i].y, leaf.uvs[i].x)
-	leaf.sheet(Vector3(-1, 2.1, 0.05), Vector3(1, 0, 0), Vector3(0, -2.1, 0), 1, 1, Color(0.5, 0.5, 0.6))
-	_mesh(leaf, _mat("plank"), door)
-	var iron := MeshKit.new()
-	for y: float in [0.35, 1.75]:
-		iron.box(Vector3(-0.36, y, -0.015), Vector3(0.70, 0.07, 0.02), Color(0.16, 0.14, 0.15))
-	iron.box(Vector3(-0.90, 1.02, -0.045), Vector3(0.035, 0.16, 0.035), Color(0.75, 0.55, 0.25))
+	_leaf()
+	# The keeper the latch drops into.
+	var iron := _kit("plain")
+	iron.box(Vector3(-0.512, 1.17, 3.386), Vector3(0.034, 0.075, 0.030), IRON * 1.5)
+	_entrance(z)
+
+
+## The door itself, hung on `door`: five planks, two ledges and a brace, long
+## strap hinges bolted through, a thumb latch. The room is on its -Z side.
+func _leaf() -> void:
+	var planks := HutKit.new(31)
+	planks.span = HutPaint.SPAN["roof"]
+	var wide := [0.21, 0.18, 0.22, 0.19, 0.20]
+	var x := 0.0
+	for i in 5:
+		var tone := Color(1.42, 1.30, 1.14) * ([1.0, 0.88, 1.06, 0.93, 1.02][i] as float)
+		var proud := -0.004 * float(i % 2)
+		planks.board(Vector3(x, 0.012, proud), Vector3(0, 2.08, 0), Vector3(-wide[i], 0, 0), PackedFloat32Array([0.0, 0.10, 0.26, 0.5, 0.75, 1.0]), Rect2(0.13 + i * 0.29, (i * 3 % 4) * 0.25, 2.08 / planks.span.x, 0.25),
+			func(p: Vector3) -> Color:
+				var hand := 1.0 + 0.22 * (1.0 - smoothstep(0.10, 0.42, Vector2(p.x + 0.88, p.y - 1.05).length()))     # rubbed by hands
+				return tone * hand * (0.55 + 0.45 * smoothstep(0.0, 0.45, p.y)) * (0.82 if p.y > 2.0 else 1.0))
+		x -= wide[i]
+	planks.sheet(Vector3(-1, 2.1, 0.05), Vector3(1, 0, 0), Vector3(0, -2.1, 0), 1, 1, Color(0.5, 0.5, 0.6))
+	planks.box(Vector3(-0.5, 1.05, 0.026), Vector3(0.998, 2.09, 0.044), Color(0.5, 0.45, 0.42))
+	_mesh(planks, _mat("roof"), door)
+	var pine := HutKit.new(32)
+	pine.span = HutPaint.SPAN["pine"]
+	var wood := Color(0.92, 0.80, 0.68)
+	for y: float in [0.34, 1.76]:
+		pine.timber(Vector3(-0.04, y, -0.018), Vector3(-0.96, y, -0.018), Vector2(0.030, 0.150), wood, 0.010, 0.85, 3, 0, 0.5)
+	pine.timber(Vector3(-0.13, 0.425, -0.016), Vector3(-0.87, 1.675, -0.016), Vector2(0.026, 0.140), wood * 0.90, 0.008, 0.6, 0, 0, 0.5)
+	_mesh(pine, _mat("pine"), door)
+	var iron := HutKit.new(33)
+	var bolt := IRON * 2.0
+	for y: float in [0.34, 1.76]:
+		# The strap narrows to a spearhead.
+		var p := [[0.0, 0.034], [-0.10, 0.034], [-0.60, 0.020], [-0.66, 0.040], [-0.76, 0.002]]
+		for i in 4:
+			for face: float in [1.0]:
+				iron.face(Vector3(p[i][0], y + p[i][1], -0.038), Vector3(p[i + 1][0], y + p[i + 1][1], -0.038), Vector3(p[i + 1][0], y - p[i + 1][1], -0.038), Vector3(p[i][0], y - p[i][1], -0.038), IRON * 1.25)
+			iron.face(Vector3(p[i][0], y + p[i][1], -0.032), Vector3(p[i + 1][0], y + p[i + 1][1], -0.032), Vector3(p[i + 1][0], y + p[i + 1][1], -0.038), Vector3(p[i][0], y + p[i][1], -0.038), IRON * 2.0)
+		for bx: float in [-0.07, -0.26, -0.45, -0.665]:
+			iron.turned(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(bx, y, -0.037)), [[0.012, 0.008, bolt * 1.2], [0.0, 0.016, bolt * 0.8]], 5, true, false)
+		iron.turned(Transform3D(Basis.IDENTITY, Vector3(0.006, y, -0.034)), [[0.062, 0.014, IRON * 1.5], [-0.062, 0.014, IRON]], 6)
+	var brass := Color(0.95, 0.70, 0.34)
+	iron.box(Vector3(-0.90, 1.06, -0.010), Vector3(0.060, 0.30, 0.010), IRON * 1.2)
+	iron.tube([Vector3(-0.90, 1.17, -0.012), Vector3(-0.90, 1.15, -0.062), Vector3(-0.90, 0.99, -0.062), Vector3(-0.90, 0.96, -0.012)], 0.011, brass, 5)
+	iron.box(Vector3(-0.90, 1.195, -0.030), Vector3(0.030, 0.008, 0.036), brass * 1.1)
+	iron.box(Vector3(-0.895, 1.170, -0.026), Vector3(0.21, 0.024, 0.012), IRON * 1.7)
 	_mesh(iron, _mat("plain"), door)
-	# Snow trodden in under the door, and the mat it melts on.
-	for q: Array in [[-0.32, 3.18, 0.20], [0.05, 3.25, 0.26], [0.38, 3.12, 0.16], [0.15, 2.95, 0.10], [-0.12, 3.02, 0.12]]:
-		var at := Vector3(q[0], 0.012, q[1])
-		snow.loft([[at + Vector3(0, 0.035, 0), q[2] * 0.4, q[2] * 0.3, Color(1.10, 1.32, 1.62)], [at, q[2], q[2] * 0.7, Color(0.86, 1.06, 1.36)]], 7, true, false)
-	_kit("wool").sheet(Vector3(-0.55, 0.008, 2.55), Vector3(1.1, 0, 0), Vector3(0, 0, 0.75), 2, 2, Color(0.55, 0.55, 0.58), Vector2(2, 1.3))
-	# Coats, a scarf and a shovel by the door.
-	_timber(Vector3(1.9, 1.75, z - 0.06), Vector3(0.95, 1.75, z - 0.06), Vector2(0.04, 0.12), "beam", trim)
-	for q: Array in [[1.12, Color(0.05, 0.24, 0.14)], [1.42, Color(0.72, 0.12, 0.08)], [1.72, Color(0.07, 0.16, 0.42)]]:
-		var at := Vector3(q[0], 0, z - 0.15)
-		_kit("plain").loft([[at + Vector3(0, 1.76, 0), 0.04, 0.05, q[1]], [at + Vector3(0, 1.62, 0), 0.13, 0.08, q[1]], [at + Vector3(0, 1.25, 0), 0.13, 0.07, (q[1] as Color).darkened(0.2)],
-			[at + Vector3(0, 0.92, 0), 0.16, 0.08, (q[1] as Color).darkened(0.3)]], 7)
-	var shaft := Vector3(-1.05, 0.05, z - 0.18)
-	_timber(shaft + Vector3(0, 0.35, 0), shaft + Vector3(-0.08, 1.35, 0.10), Vector2(0.035, 0.035), "beam", trim)
-	_kit("plain").box(shaft + Vector3(0.015, 0.20, -0.02), Vector3(0.26, 0.36, 0.03), Color(0.78, 0.15, 0.08), Basis(Vector3.FORWARD, 0.08))
+
+
+## What gets left at the door: snow, wet boot marks, boots, coats and the shovel.
+func _entrance(z: float) -> void:
+	var mat := _kit("mat")
+	mat.patch(4, 3, Vector2(1, 1), func(q: Vector2) -> Vector3: return Vector3(lerpf(-0.50, 0.50, q.x), 0.012 + 0.010 * float(q.y == 0.0 or q.x == 1.0), lerpf(2.58, 3.18, q.y)), func(_p: Vector3) -> Color: return Color(0.86, 0.84, 0.82))
+	for i in range(mat.verts.size()):
+		mat.uvs[i] = Vector2(mat.verts[i].x + 0.5, (mat.verts[i].z - 2.58) / 0.6)
+	var snow := _kit("snow")
+	var white := Color(1.05, 1.20, 1.42)
+	var blue := Color(0.55, 0.70, 0.98)
+	for q: Array in [[-0.34, 3.235, 0.15, 0.040, 0.07], [0.08, 3.225, 0.21, 0.055, 0.085], [0.40, 3.22, 0.11, 0.032, 0.06], [0.22, 3.02, 0.07, 0.030, 0.05], [-0.16, 2.92, 0.05, 0.020, 0.04], [-0.62, 3.05, 0.06, 0.018, 0.045], [0.58, 2.86, 0.045, 0.014, 0.035]]:
+		snow.lump(Vector3(q[0], 0.016, q[1]), Vector3(q[2], q[3], q[4]), white, blue, 6)
+	# Boot marks in from the door, fainter with every step.
+	var wet := MeshKit.new()
+	for i in 9:
+		var t := i / 8.0
+		var at := Vector3(0.10, 0, 2.45).lerp(Vector3(0.62, 0, -0.10), t) + Vector3(0.115 if i % 2 else -0.115, 0, 0)
+		var turn := Basis(Vector3.UP, -0.2 + (0.12 if i % 2 else -0.12))
+		var c := Color.WHITE * lerpf(1.0, 0.30, t)
+		for q: Array in [[Vector3(0, 0, -0.065), 0.075, 0.115], [Vector3(0, 0, 0.095), 0.062, 0.062]]:
+			_decal(wet, at + turn * (q[0] as Vector3), turn * Vector3(q[1], 0, 0), turn * Vector3(0, 0, q[2]), c)
+	for q: Array in [[0.30, 2.78, 0.44, 0.30], [-0.42, 2.92, 0.34, 0.26], [0.0, 2.55, 0.5, 0.22], [-0.70, 3.08, 0.2, 0.15]]:
+		_decal(wet, Vector3(q[0], 0, q[1]), Vector3(q[2], 0, 0), Vector3(0, 0, q[3]), Color.WHITE * 0.9)
+	_mesh(wet, Materials.shader("blob")).position.y = 0.006
+	_glow(Vector3(0.36, 0.008, 2.74), 0.16, Vector3(0.10, 0.12, 0.16), false)
+	_glow(Vector3(-0.50, 0.008, 2.90), 0.12, Vector3(0.08, 0.10, 0.14), false)
+	# Coats on their hooks.
+	var pine := _kit("pine")
+	pine.timber(Vector3(-1.38, 1.74, z - 0.075), Vector3(-2.70, 1.74, z - 0.075), Vector2(0.035, 0.13), Color(0.84, 0.72, 0.60), 0.010)
+	var iron := _kit("plain")
+	for i in 4:
+		var x := -1.55 - i * 0.335
+		var hook := Vector3(x, 1.72, z - 0.09)
+		iron.box(hook + Vector3(0, 0.02, 0), Vector3(0.030, 0.070, 0.012), IRON * 1.3)
+		iron.tube([hook + Vector3(0, 0.0, -0.005), hook + Vector3(0, -0.012, -0.055), hook + Vector3(0, 0.030, -0.080)], 0.007, IRON * 1.7, 4, 0.7)
+	_coat(Vector3(-1.55, 1.715, z - 0.155), Color(0.09, 0.30, 0.20), Color(0.86, 0.50, 0.10), 0.80, 0.10)
+	_coat(Vector3(-1.885, 1.715, z - 0.155), Color(0.74, 0.14, 0.09), Color(0.12, 0.12, 0.15), 0.70, -0.14)
+	_coat(Vector3(-2.22, 1.715, z - 0.150), Color(0.13, 0.23, 0.50), Color(0.88, 0.80, 0.62), 0.76, 0.08)
+	_scarf(Vector3(-2.555, 1.715, z - 0.155))
+	# Boots under them, on a mat of their own.
+	mat.board(Vector3(-2.50, 0.010, 2.98), Vector3(1.02, 0, 0), Vector3(0, 0, 0.36), PackedFloat32Array([0.0, 0.5, 1.0]), Rect2(0, 0, 1, 1), func(_p: Vector3) -> Color: return Color(0.55, 0.55, 0.60))
+	for q: Array in [[-1.66, 3.16, 0.10, 0], [-1.82, 3.18, -0.06, 0], [-2.16, 3.14, 0.35, 1], [-2.30, 3.19, -0.12, 1]]:
+		_boot(Transform3D(Basis(Vector3.UP, q[2]), Vector3(q[0], 0.012, q[1])), [Color(0.46, 0.28, 0.15), Color(0.17, 0.19, 0.25)][q[3]], [Color(0.86, 0.80, 0.68), Color(0.70, 0.14, 0.10)][q[3]])
+	_shovel(Vector3(-1.02, 0.0, z - 0.21))
+
+
+## Adds a soft dark patch to `k`, reaching `u` and `v` from its middle.
+static func _decal(k: MeshKit, at: Vector3, u: Vector3, v: Vector3, c: Color) -> void:
+	k.face(at - u - v, at + u - v, at + u + v, at - u + v, c)
+
+
+## A ski jacket hung by its loop, facing the room. `hang` is its length, `turn`
+## how it has swung round.
+func _coat(at: Vector3, col: Color, trim: Color, hang: float, turn: float) -> void:
+	var k := _kit("coat")
+	var first := k.verts.size()
+	# [height, half width, half depth, colour]
+	var cut := [[-0.03, 0.055, 0.042, trim * 0.7], [-0.12, 0.150, 0.068, col], [-0.27, 0.166, 0.080, col], [-0.275, 0.166, 0.081, trim], [-0.36, 0.166, 0.082, trim], [-0.365, 0.166, 0.081, col * 0.9],
+		[-hang + 0.05, 0.178, 0.088, col * 0.72], [-hang + 0.045, 0.184, 0.092, trim * 0.7], [-hang, 0.180, 0.090, trim * 0.55]]
+	var rings := []
+	var zip := PackedVector3Array()
+	for q: Array in cut:
+		rings.append([Vector3(0, q[0], 0), q[1], q[2], q[3]])
+		if zip.is_empty() or zip[-1].y - q[0] > 0.08:
+			zip.append(Vector3(0.0, q[0], -q[2] - 0.003))
+	k.loft(rings, 8, true, true)
+	k.tube(zip, 0.007, Color(0.78, 0.78, 0.80), 3)
+	for s: float in [-1.0, 1.0]:
+		var arm := PackedVector3Array([Vector3(0.115 * s, -0.095, 0.0), Vector3(0.185 * s, -0.20, -0.004), Vector3(0.208 * s, -0.42, -0.016), Vector3(0.196 * s, -0.60, -0.034)])
+		k.tube(arm, 0.058, col * 0.90, 5, 0.78)
+		k.tube([arm[3] + Vector3(0, 0.012, 0), arm[3] + Vector3(-0.002 * s, -0.045, -0.006)], 0.049, trim * 0.8, 5, 0.92)
+		k.face(Vector3(0.135 * s + 0.035, -0.50, -0.080), Vector3(0.135 * s - 0.045, -0.485, -0.092), Vector3(0.135 * s - 0.045, -0.500, -0.094), Vector3(0.135 * s + 0.035, -0.515, -0.082), Color(0.10, 0.10, 0.12))     # pocket
+		# Collar, standing open.
+		k.face(Vector3(0.012, -0.095, -0.066), Vector3(0.075 * s, 0.022, -0.040), Vector3(0.092 * s, -0.030, -0.052), Vector3(0.055 * s, -0.115, -0.074), trim * 1.05) if s < 0.0 else k.face(Vector3(0.055 * s, -0.115, -0.074), Vector3(0.092 * s, -0.030, -0.052), Vector3(0.075 * s, 0.022, -0.040), Vector3(0.012, -0.095, -0.066), trim * 1.05)
+	k.pose(first, Transform3D(Basis(Vector3.UP, turn), at))
+
+
+## A long scarf thrown over the last hook, striped at its ends.
+func _scarf(at: Vector3) -> void:
+	var k := _kit("coat")
+	var wool := Color(0.78, 0.56, 0.16)
+	var navy := Color(0.12, 0.15, 0.30)
+	for s: float in [-1.0, 1.0]:
+		var long := 0.78 if s > 0.0 else 0.60
+		var drop := [0.0, 0.10, long - 0.20, long - 0.195, long - 0.13, long - 0.125, long - 0.07, long - 0.065, long]
+		for i in 8:
+			var a := Vector3((0.012 + 0.030 * minf(i, 1)) * s + 0.006 * sin(i * 1.3), 0.02 - drop[i], -0.030 - 0.010 * s)
+			var b := Vector3(0.042 * s + 0.006 * sin(i * 1.3 + 1.3), 0.02 - drop[i + 1], -0.030 - 0.010 * s)
+			var w := Vector3(0.036, 0, 0.006)
+			if i in [2, 4, 6]:        # nothing but the step from one colour to the next
+				continue
+			k.face(at + a + w, at + a - w, at + b - w, at + b + w, (navy if i in [3, 5] else wool) * (1.0 if s > 0.0 else 0.75))
+
+
+## A snow boot standing up, its toe towards the room.
+func _boot(xf: Transform3D, col: Color, lining: Color) -> void:
+	var k := _kit("coat")
+	var first := k.verts.size()
+	k.loft([[Vector3(0, 0.292, 0.040), 0.046, 0.054, Color(0.05, 0.04, 0.04)], [Vector3(0, 0.300, 0.040), 0.060, 0.068, lining], [Vector3(0, 0.250, 0.038), 0.058, 0.066, lining * 0.8], [Vector3(0, 0.245, 0.036), 0.050, 0.060, col], [Vector3(0, 0.130, 0.022), 0.050, 0.066, col],
+		[Vector3(0, 0.080, -0.028), 0.054, 0.118, col * 0.95], [Vector3(0, 0.036, -0.040), 0.057, 0.136, col * 0.85], [Vector3(0, 0.032, -0.040), 0.062, 0.144, Color(0.10, 0.09, 0.09)], [Vector3(0, 0.0, -0.040), 0.060, 0.140, Color(0.06, 0.05, 0.05)]], 8, true, false, 0.5)
+	for i in 3:
+		var lace := Vector3(0, 0.130 + i * 0.036, -0.052 + i * 0.011)
+		k.face(lace + Vector3(0.028, 0.005, 0.006), lace + Vector3(-0.028, 0.005, 0.006), lace + Vector3(-0.028, -0.005, 0.0), lace + Vector3(0.028, -0.005, 0.0), Color(0.88, 0.83, 0.72))
+	k.pose(first, xf)
+
+
+## A wide scoop on a long shaft with a D-grip, leaning on the wall.
+func _shovel(foot: Vector3) -> void:
+	var red := Color(0.66, 0.15, 0.09)
+	var k := _kit("plain")
+	var pan := func(q: Vector2) -> Vector3:
+		var x := (q.x - 0.5) * 2.0
+		return foot + Vector3(-x * lerpf(0.185, 0.215, q.y), lerpf(0.42, 0.015, q.y), lerpf(0.075, -0.050, q.y * q.y) - 0.055 * x * x * (1.0 - 0.35 * q.y))
+	k.patch(4, 4, Vector2(0.4, 0.4), pan, func(p: Vector3) -> Color: return Color(0.62, 0.62, 0.66) if p.y < 0.05 else red * (0.85 + 0.35 * smoothstep(0.10, 0.4, p.y)))
+	k.patch(4, 4, Vector2(0.4, 0.4), func(q: Vector2) -> Vector3: return pan.call(Vector2(1.0 - q.x, q.y)) + Vector3(0, 0, 0.008), func(_p: Vector3) -> Color: return red * 0.45)
+	var neck := foot + Vector3(0, 0.30, 0.040)
+	var top := foot + Vector3(-0.055, 1.28, 0.120)
+	k.tube([neck, neck.lerp(top, 0.13)], 0.024, red * 0.7, 6, 0.8)
+	_kit("pine").tube([neck.lerp(top, 0.10), top], 0.0165, Color(1.12, 0.92, 0.70), 5)
+	var up := (top - neck).normalized()
+	k.tube([top - up * 0.02, top + Vector3(0.060, 0.040, 0), top + Vector3(0.056, 0.125, 0), top + Vector3(-0.060, 0.125, 0), top + Vector3(-0.062, 0.040, 0), top - up * 0.02], 0.0125, Color(0.14, 0.13, 0.15), 5)
+	_kit("snow").lump(foot + Vector3(0.05, 0.045, -0.075), Vector3(0.10, 0.045, 0.035), Color(1.0, 1.14, 1.34), Color(0.7, 0.85, 1.1), 6)
 
 
 ## What people leave lying about.

@@ -4,7 +4,7 @@ render_mode unshaded, shadows_disabled;
 
 // Glass with the chosen slope behind it. The picture hangs `deep` metres beyond
 // the glass, so it shifts as the camera moves; snow falls past and frost creeps
-// in from the edges of each pane.
+// in from the corners of each pane.
 uniform sampler2D now : filter_linear, repeat_disable;
 uniform sampler2D was : filter_linear, repeat_disable;
 uniform float change = 1.0;      // 0 shows the last course, 1 the current one.
@@ -41,8 +41,10 @@ void fragment() {
 	vec3 c = x >= 0.0 && x <= 1.0 ? tex3(now, vec2(x, uv.y)).rgb : tex3(was, vec2(x + side, uv.y)).rgb;
 	vec2 wide = vec2(uv.x * 1.8, uv.y);
 	c = mix(c, vec3(0.95, 0.97, 1.0), 0.85 * max(flakes(wide, 10.0, 0.14, 1.0), flakes(wide, 19.0, 0.08, 4.0)));
+	// Thickest where two edges of a pane meet, and lower down.
 	vec2 e = min(UV, 1.0 - UV);
-	float rime = smoothstep(0.20, 0.0, min(e.x, e.y) + 0.08 * cell(floor(UV * 36.0)) - 0.10 * UV.y);
+	float corner = min(e.x + e.y, 0.45) * 0.62 + min(e.x, e.y) * 0.45;
+	float rime = smoothstep(0.22, 0.02, corner + 0.07 * cell(floor(UV * vec2(34.0, 28.0))) - 0.09 * UV.y);
 	c = mix(c, vec3(0.80, 0.88, 0.98), rime * 0.8 * frost);
 	ALBEDO = c * bright;
 }

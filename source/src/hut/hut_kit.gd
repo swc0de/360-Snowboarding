@@ -251,3 +251,20 @@ func drape(rows: Array[PackedVector3Array], tints: Array[Color], soft := false, 
 		for i in wide - 1:
 			tri(a + i, a + i + 1, b + i + 1)
 			tri(a + i, b + i + 1, b + i)
+
+
+## A trodden lump of snow or a cushion: low, round and uneven.
+func lump(at: Vector3, size: Vector3, col: Color, rim: Color, sides := 7) -> void:
+	var first := verts.size()
+	vert(at + Vector3(0, size.y, 0), col, Vector2(0.5, 0.5))
+	for r in 2:
+		for i in sides:
+			var a := TAU * i / sides
+			var out := (0.58 if r == 0 else 1.0) * rng.randf_range(0.82, 1.15)
+			var q := Vector3(cos(a) * size.x * out, size.y * (rng.randf_range(0.62, 0.9) if r == 0 else 0.0), sin(a) * size.z * out)
+			vert(at + q, col if r == 0 else rim, Vector2(0.5, 0.5) + Vector2(cos(a), sin(a)) * (0.25 if r == 0 else 0.5))
+	for i in sides:
+		var j := (i + 1) % sides
+		tri(first, first + 1 + i, first + 1 + j)
+		tri(first + 1 + i, first + 1 + sides + i, first + 1 + sides + j)
+		tri(first + 1 + i, first + 1 + sides + j, first + 1 + j)

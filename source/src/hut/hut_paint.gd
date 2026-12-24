@@ -4,12 +4,12 @@ extends RefCounted
 ## pixels a side like the rest of the game.
 
 ## What the room itself needs, painted all at once. The rest is painted when asked for.
-const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "cut", "bark", "split", "plank", "floor", "roof", "beam", "pine", "table", "stone", "rock", "slab", "ash", "coal", "ski", "rug", "plain", "cork", "snow", "mail", "wool"]
+const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "cut", "bark", "split", "plank", "floor", "roof", "beam", "pine", "table", "stone", "rock", "slab", "ash", "coal", "ski", "rug", "mat", "blanket", "coat", "plain", "cork", "snow", "mail", "wool"]
 ## Metres covered by one turn of a texture: about 2 cm to the pixel, for all of them.
 const SPAN := {
 	"log": Vector2(2.56, 0.45), "chink": Vector2(1.28, 0.06), "floor": Vector2(2.56, 0.88), "roof": Vector2(2.56, 0.96), "beam": Vector2(2.4, 0.6), "pine": Vector2(1.2, 0.6),
 	"stone": Vector2(2.2, 1.1), "rock": Vector2(1.0, 1.0), "slab": Vector2(1.5, 1.5), "ash": Vector2(1.0, 0.5),
-	"bark": Vector2(0.9, 0.45), "split": Vector2(0.9, 0.45),
+	"wool": Vector2(0.64, 0.64), "blanket": Vector2(0.80, 0.80), "bark": Vector2(0.9, 0.45), "split": Vector2(0.9, 0.45),
 }
 
 static var _cache := {}
@@ -54,6 +54,9 @@ static func _paint(name: String) -> Paint:
 		"stone": return _stone()
 		"slab": return _slab()
 		"rug": return _rug()
+		"mat": return _mat()
+		"blanket": return _blanket()
+		"coat": return _coat()
 		"plain": return _plain()
 		"cork": return _cork()
 		"snow": return _snow()
@@ -463,6 +466,42 @@ static func _rug() -> Paint:
 		for y: int in [0, 1, 62, 63]:
 			p.dot(x, y, Color(0.82, 0.75, 0.60) if x % 3 else Color(0.25, 0.15, 0.12))
 	p.grime(0, 0, 64, 64, Vector2(7, 7), 0.35)
+	return p
+
+
+## Coconut matting, with a darker border worn away where people stand.
+static func _mat() -> Paint:
+	var p := Paint.new(64, 32, Color(0.55, 0.43, 0.28), 265)
+	for y in 32:
+		for x in 64:
+			var c := Color(0.62, 0.49, 0.32).lerp(Color(0.36, 0.27, 0.17), Textures.tile_noise(x / 1.6, y / 1.6, 40, 20, 266))
+			if minf(minf(x, 63 - x), minf(y, 31 - y)) in [2.0, 3.0]:
+				c = Color(0.16, 0.17, 0.20).lerp(c, 0.75 * smoothstep(0.35, 0.7, Textures.tile_noise(x / 8.0, y / 8.0, 8, 4, 267)))
+			p.dot(x, y, c.darkened(0.35 * smoothstep(20.0, 4.0, Vector2(x - 32, (y - 16) * 1.6).length())))
+	return p
+
+
+## An old point blanket: cream wool with four broad stripes at each end.
+static func _blanket() -> Paint:
+	var p := Paint.new(32, 64, Color(0.86, 0.80, 0.66), 268)
+	for q: Array in [[6, Color(0.10, 0.17, 0.33)], [13, Color(0.78, 0.55, 0.13)], [20, Color(0.62, 0.11, 0.09)], [27, Color(0.10, 0.30, 0.20)]]:
+		p.rect(0, q[0], 32, 4, q[1])
+	for y in 64:
+		for x in 32:
+			if (x + y) % 2:
+				p._scale(x, y, 0.92)
+	p.grime(0, 0, 32, 64, Vector2(5, 5), 0.30)
+	return p
+
+
+## Quilted nylon with creases in it, white so that the coats can be any colour.
+static func _coat() -> Paint:
+	var p := Paint.new(32, 32, Color(0.96, 0.96, 0.96), 269)
+	for y: int in [7, 15, 23, 31]:
+		p.rect(0, y, 32, 1, Color(0.62, 0.62, 0.64))
+		p.rect(0, (y + 1) % 32, 32, 1, Color.WHITE)
+	p.folds(0, 0, 32, 32, 9, 0.35)
+	p.grime(0, 0, 32, 32, Vector2(4, 4), 0.25)
 	return p
 
 
