@@ -9,6 +9,9 @@ const SPOTS := {
 	"glassthroat": [Vector3(640, 3, 6.0), Vector3(760, 0, 8.0)],
 	"kilowatt": [Vector3(873, 3, 6.0), Vector3(948, 0, 7.0)],
 	"whiteroom": [Vector3(960, 3, 5.0), Vector3(1060, 0, 6.0)],
+	"blackvent": [Vector3(1240, 3, 5.0), Vector3(1312, 0, 11.0)],
+	"deadlode": [Vector3(1006, 2, 6.0), Vector3(1086, 0, 8.0)],
+	"wreckwater": [Vector3(1092, 0, 5.0), Vector3(1160, 12, 7.0)],
 	"scrapyard": [Vector3(500, 0, 9.0), Vector3(640, 0, 1.0)],
 	"proving": [Vector3(60, 3, 7.0), Vector3(200, 0, 0.0)],
 }

@@ -46,6 +46,9 @@ Alternative titles: **Whitewake**, **Edgefall**, **Blue Hour**, **Rime Runners**
 | Glassthroat | Icy gorge | Ice, walls, narrow lines | Frozen waterfall arch | Ledge above the ice river |
 | Kilowatt | Night, floodlit | Kickers, rollers | Derelict cable-car station, lit up | Under the pylon line |
 | The White Room | Blizzard summit | Ridges, deep powder, drop-offs | Half-buried observatory dome | Cornice drop |
+| Blackvent | Volcano, late afternoon under an ash cloud | Crater ridge, weave between lava tongues, thermal field, lava channel | A broken lava arch, still hot deep in its cracks | Along the top of a lava ridge |
+| Deadlode | Ghost mine, sunset | Quarry benches, a mill to ride through, a street, a railway yard | The ore mill, stepping down the hill | The ore-cart trestle, with a gap to jump |
+| Wreckwater | Frozen coast, polar night with an aurora | Icy headlands, village, wreck, sea ice | A cargo ship in two halves, the piste between them | Up a drift onto the deck, off the torn end |
 | Scrapyard (park) | Clear noon | Half-pipe, jumps | Snowcat graveyard | none |
 
 **Modes**: Race, Time Attack (ghost), Trick Attack and Gate Challenge, all against the AI; Training; 2-player split-screen;
@@ -58,7 +61,7 @@ src/
   core/      main scene, settings, input bindings
   course/    height field, terrain meshes, ramps, trees and props
     courses/ one script per course: path, slopes, snow, features, palette
-    scenery/ how each thing is made: what every piste has (trackside, people) and what one map has (village, gorge, school...)
+    scenery/ how each thing is made: what every piste has (trackside, people) and what one map has (village, gorge, school, volcano, mine, coast...)
   rider/     physics (no nodes, so tests and AI use the same code), tuning, model, roster, rival AI
   race/      grid, contact between riders, order, finishing (no nodes either)
   camera/    chase camera
@@ -80,7 +83,13 @@ tools/       build and capture scripts
   `Prop`, which adds the shading, shadow and snow. A `Prop` has parts drawn always, only near by, or only from afar. Parts of one
   material in one area are merged into one mesh.
 - What is solid is decided by `CourseView` and the scenery functions; the looks use dice of their own, so changing how a thing
-  looks never moves anything. `tests/placement.gd` compares the ground and every obstacle with version 2.5.
+  looks never moves anything. `tests/placement.gd` compares the ground and every obstacle with what is written down in
+  `tests/placement.json` (version 2.5 for the first courses). On the newer ones it also checks that nothing solid stands within 3 m of the riding.
+- A shortcut that takes a line of its own, rather than an offset from the piste, is a `Cutoff`: one curve laid across the inside
+  of the bend once the bend is known. `Rockwork` makes faceted rock for whoever needs it.
+- A sky can have more than cloud: `afterglow` (a strip of low light), `aurora`, and `sea` with `coast` (pack ice to the horizon and
+  headlands instead of mountains) are keys of a course's `look`, and off unless it sets them.
+- Textures with lettering on them (`Textures.LETTERED`) are painted on the main thread, never by the loading threads.
 - `Main` renders the 3D world into a sub-viewport, which gives both picture modes and split-screen from one path.
 - A `Seat` is one player's view: viewport, camera, HUD, sound and score. Seats share one 3D world.
 - A `GameMode` holds the rules that differ between modes: what puts one rider ahead of another (`Race.rank`), what the
@@ -106,6 +115,9 @@ music around them is most alike. What comes before the first plays once. `tools/
 | Glassthroat | 143 | Drum and bass, icy bells |
 | Kilowatt | 140 | Dark club beat |
 | The White Room | fast | Drum and bass, wide swells |
+| Blackvent | 130 | Hard industrial electronics, dark and driving |
+| Deadlode | 126 | Banjos, twelve-string guitar and percussion, dark |
+| Wreckwater | 160 | Cold, spacious electronics at a fast pace |
 | Scrapyard, Proving Ground | 98 | Hip-hop funk, piano and horns |
 
 ## Visual rules

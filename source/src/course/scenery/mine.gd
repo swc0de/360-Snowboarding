@@ -105,7 +105,7 @@ static func iron_roof(p: Prop, a: Vector3, b: Vector3, c: Vector3, d: Vector3, g
 			var lift := up * rng.randf_range(0.0, 0.05)
 			_boards(p, at.call(i, j) + lift, at.call(i + 1, j) + lift, at.call(i + 1, j + 1) + lift, at.call(i, j + 1) + lift, i * 2.4, col * rng.randf_range(0.80, 1.06), false, "tin", 0.45)
 	for j in range(0, ny + 1):
-		p.fine.tile(T.PLANK).bar(at.call(0, j) - up * 0.08, at.call(nx, j) - up * 0.08, 0.10, 0.10, DARK * 0.7, up)
+		p.fine.tile(T.PLANK).bar(at.call(0, j) - up * 0.08, at.call(nx, j) - up * 0.08, 0.10, 0.10, DARK * 0.7, up, 0, 4.8)
 	if snow > 0.0:
 		# Snow in patches, thickest low down, never over a hole.
 		for j in ny:
@@ -694,7 +694,7 @@ static func store(view: CourseView, s: float, side: float, wide: float, tall: fl
 	var k := p.k
 	var rng := p.rng
 	p.soil = 1.4
-	p.tier = "fine"
+	p.tier = "house"
 	var hx := wide * 0.5
 	const HZ := 4.0
 	const DEEP := 2.5
@@ -1126,6 +1126,7 @@ static func mill(view: CourseView, from: float, to: float) -> void:
 	const CLEAR := 9.2
 	var bay := (to - from) / BAYS
 	var p := view.prop(from, 0.0, 0.0, 1866)
+	p.tier = "house"
 	p.tone = Color.WHITE
 	p.soil = 1.4
 	var k := p.k
@@ -1146,31 +1147,31 @@ static func mill(view: CourseView, from: float, to: float) -> void:
 			var dark := 1.0 if i == 0 and z == z0 else 0.60
 			for x: float in [-1.0, 1.0]:
 				var foot := p.on_snow(X * x, z, -0.5)
-				k.tile(T.PLANK).bar(foot, Vector3(X * x, eave, z), 0.50, 0.50, GREY * dark * rng.randf_range(0.85, 1.05), Vector3.BACK, 0, 4.8)
-				k.bar(Vector3(X * x, eave - 2.3, z), Vector3((X - 2.6) * x, eave - 0.1, z), 0.28, 0.32, GREY * dark * 0.9, Vector3.UP, 0, 4.8)
-				k.bar(Vector3(X * x, eave + 0.1, z), Vector3(0, ridge - 0.5, z), 0.30, 0.36, GREY * dark * 0.85, Vector3.UP, 0, 4.8)
-				k.bar(Vector3(X * 0.5 * x, eave + 0.1, z), Vector3(X * 0.5 * x, eave + 3.0, z), 0.20, 0.24, GREY * dark * 0.8, Vector3.BACK, 0, 4.8)
-				k.bar(Vector3(0, eave + 0.2, z), Vector3(X * 0.5 * x, eave + 3.0, z), 0.18, 0.22, GREY * dark * 0.75, Vector3.UP, 0, 4.8)
+				k.tile(T.PLANK).bar(foot, Vector3(X * x, eave, z), 0.50, 0.50, GREY * dark * rng.randf_range(0.85, 1.05), Vector3.BACK, 0, 7.2)
+				k.bar(Vector3(X * x, eave - 2.3, z), Vector3((X - 2.6) * x, eave - 0.1, z), 0.28, 0.32, GREY * dark * 0.9, Vector3.UP, 0, 7.2)
+				k.bar(Vector3(X * x, eave + 0.1, z), Vector3(0, ridge - 0.5, z), 0.30, 0.36, GREY * dark * 0.85, Vector3.UP, 0, 7.2)
+				k.bar(Vector3(X * 0.5 * x, eave + 0.1, z), Vector3(X * 0.5 * x, eave + 3.0, z), 0.20, 0.24, GREY * dark * 0.8, Vector3.BACK, 0, 7.2)
+				k.bar(Vector3(0, eave + 0.2, z), Vector3(X * 0.5 * x, eave + 3.0, z), 0.18, 0.22, GREY * dark * 0.75, Vector3.UP, 0, 7.2)
 				p.mound(X * x, z, 0.40, 0.30, 0.7, 7)
 				view.solid(p.xf * Vector3((X + 0.6) * x, 0, z), 0.9)
 			if TALL[i] > 4.0:      # a floor beam where the storeys above begin
 				var floor_y := (ys[i] as float) + CLEAR
-				k.tile(T.PLANK).bar(Vector3(-X, floor_y, z), Vector3(X, floor_y - 0.05, z), 0.36, 0.50, GREY * dark, Vector3.UP, 0, 4.8)
+				k.tile(T.PLANK).bar(Vector3(-X, floor_y, z), Vector3(X, floor_y - 0.05, z), 0.36, 0.50, GREY * dark, Vector3.UP, 0, 7.2)
 				for x: float in [-1.0, 1.0]:
-					k.bar(Vector3(X * x, floor_y - 2.2, z), Vector3((X - 2.5) * x, floor_y, z), 0.26, 0.30, GREY * dark * 0.9, Vector3.UP, 0, 4.8)
-					k.bar(Vector3(X * 0.5 * x, floor_y, z), Vector3(X * 0.5 * x, eave, z), 0.24, 0.28, GREY * dark * 0.85, Vector3.BACK, 0, 4.8)
-			k.tile(T.PLANK).bar(Vector3(-X, eave, z), Vector3(0, eave - 0.06, z), 0.36, 0.52, GREY * dark, Vector3.UP, 0, 4.8)
-			k.bar(Vector3(0, eave - 0.06, z), Vector3(X, eave, z), 0.36, 0.52, GREY * dark, Vector3.UP, 0, 4.8)
-			k.bar(Vector3(0, eave, z), Vector3(0, ridge - 0.4, z), 0.26, 0.30, GREY * dark * 0.8, Vector3.BACK, 0, 4.8)
+					k.bar(Vector3(X * x, floor_y - 2.2, z), Vector3((X - 2.5) * x, floor_y, z), 0.26, 0.30, GREY * dark * 0.9, Vector3.UP, 0, 7.2)
+					k.bar(Vector3(X * 0.5 * x, floor_y, z), Vector3(X * 0.5 * x, eave, z), 0.24, 0.28, GREY * dark * 0.85, Vector3.BACK, 0, 7.2)
+			k.tile(T.PLANK).bar(Vector3(-X, eave, z), Vector3(0, eave - 0.06, z), 0.36, 0.52, GREY * dark, Vector3.UP, 0, 7.2)
+			k.bar(Vector3(0, eave - 0.06, z), Vector3(X, eave, z), 0.36, 0.52, GREY * dark, Vector3.UP, 0, 7.2)
+			k.bar(Vector3(0, eave, z), Vector3(0, ridge - 0.4, z), 0.26, 0.30, GREY * dark * 0.8, Vector3.BACK, 0, 7.2)
 		for x: float in [-1.0, 1.0]:
-			k.tile(T.PLANK).bar(Vector3(X * x, eave + 0.2, z0), Vector3(X * x, eave + 0.2, z1), 0.32, 0.40, GREY * 0.62, Vector3.UP, 0, 4.8)
+			k.tile(T.PLANK).bar(Vector3(X * x, eave + 0.2, z0), Vector3(X * x, eave + 0.2, z1), 0.32, 0.40, GREY * 0.62, Vector3.UP, 0, 7.2)
 			# The side walls. More is missing on the side the sun is on.
 			var a := Vector3(HALL * x, 0, z0 if x > 0.0 else z1)
 			var b := Vector3(HALL * x, 0, z1 if x > 0.0 else z0)
 			var side_top := eave - 1.2
 			wall(p, a, b, func(_t: float) -> float: return side_top, 0.085 if x > 0.0 else 0.045, GREY * 0.70, func(t: float) -> float: return p.snow_y(HALL * x, lerpf(a.z, b.z, t)) - 0.4)
 			for y: float in [2.6, 5.4]:
-				p.fine.tile(T.PLANK).bar(Vector3((HALL - 0.14) * x, (ys[i] as float) + y - 1.2, z0), Vector3((HALL - 0.14) * x, (ys[i] as float) + y - 1.2, z1), 0.14, 0.20, GREY * 0.45, Vector3.UP, 0, 4.8)
+				p.fine.tile(T.PLANK).bar(Vector3((HALL - 0.14) * x, (ys[i] as float) + y - 1.2, z0), Vector3((HALL - 0.14) * x, (ys[i] as float) + y - 1.2, z1), 0.14, 0.20, GREY * 0.45, Vector3.UP, 0, 7.2)
 			for z: float in [z0 - bay * 0.25, z0 - bay * 0.5, z0 - bay * 0.75]:
 				view.solid(p.xf * Vector3((HALL + 0.4) * x, 0, z), 1.6)
 			# The main roof, and the lean-to over the side aisle under it.

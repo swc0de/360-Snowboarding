@@ -2,7 +2,7 @@
   <img src="source/docs/pictures/title.jpg" alt="360 Snowboarding title screen: four riders around the fire in a log cabin" width="100%">
 </p>
 
-<h3 align="center">Four riders. Six courses. One warm hut at the top.</h3>
+<h3 align="center">Four riders. Nine courses. One warm hut at the top.</h3>
 
 <p align="center">
   An original snowboarding game that looks and plays like something<br>
@@ -33,7 +33,9 @@ First time on a board? Choose **RIDE**, then **TRAINING** on the notice board.
 |:---:|:---:|
 | <img src="source/docs/pictures/emberwood.jpg" alt="Emberwood"><br>**EMBERWOOD**<br>Forest at dawn. Ride *through* the lightning-split pine. | <img src="source/docs/pictures/lanternfall.jpg" alt="Lanternfall"><br>**LANTERNFALL**<br>Village at dusk. The quick way down is over the roofs. |
 | <img src="source/docs/pictures/glassthroat.jpg" alt="Glassthroat"><br>**GLASSTHROAT**<br>Icy gorge. Gentle hands, or you're in the wall. | <img src="source/docs/pictures/kilowatt.jpg" alt="Kilowatt"><br>**KILOWATT**<br>Night run. Big kickers, bright lights, dark gaps. |
-| <img src="source/docs/pictures/whiteroom.jpg" alt="The White Room"><br>**THE WHITE ROOM**<br>Blizzard summit. Deep powder and not much view. | <img src="source/docs/pictures/scrapyard.jpg" alt="Scrapyard"><br>**SCRAPYARD**<br>Trick park. A jump line, a half-pipe, dead snowcats. |
+| <img src="source/docs/pictures/whiteroom.jpg" alt="The White Room"><br>**THE WHITE ROOM**<br>Blizzard summit. Deep powder and not much view. | <img src="source/docs/pictures/blackvent.jpg" alt="Blackvent"><br>**BLACKVENT**<br>A volcano, resting. Under the lava arch, past the steam. |
+| <img src="source/docs/pictures/deadlode.jpg" alt="Deadlode"><br>**DEADLODE**<br>Ghost mine at sunset. In at the top of the mill, out at the bottom. | <img src="source/docs/pictures/wreckwater.jpg" alt="Wreckwater"><br>**WRECKWATER**<br>Frozen coast, northern lights, and a ship in two halves. |
+| <img src="source/docs/pictures/scrapyard.jpg" alt="Scrapyard"><br>**SCRAPYARD**<br>Trick park. A jump line, a half-pipe, dead snowcats. | |
 
 Every race course hides a shortcut. Look for the orange arrow.
 
@@ -58,7 +60,7 @@ There's no menu, just a cabin. Walk from corner to corner and pick what you need
 |:---:|:---:|
 | <img src="source/docs/pictures/modes.jpg" alt="Seven posters on the notice board"><br>**Seven modes** on the notice board | <img src="source/docs/pictures/boards.jpg" alt="The board rack"><br>**Six boards** on the rack, none of them best at everything |
 
-**Race** · **Time Attack** against three rivals and your own ghost · **Trick Attack** · **Gate Challenge** · **Training** · **Versus** · **Championship**, all five races for one player or two
+**Race** · **Time Attack** against three rivals and your own ghost · **Trick Attack** · **Gate Challenge** · **Training** · **Versus** · **Championship**, all eight races for one player or two
 
 <p align="center">
   <img src="source/docs/pictures/versus.jpg" alt="Two players, split screen" width="640"><br>
@@ -97,9 +99,12 @@ It all lives in [`source/`](source/), with notes on running, testing and buildin
 
 ## Credits
 
-Music by **Kevin MacLeod**, **Joth**, **Fupi** and **cynicmusic**. The board on snow is a real board on real snow, recorded by
+Music by **Kevin MacLeod**, **Joth**, **Fupi**, **cynicmusic** and **Kim Lightyear**. The board on snow is a real board on real snow, recorded by
 **Nox_Sound**, one of twenty people on Freesound whose recordings are in the game.
 
-"Enter the Party", "Club Diver", "Got Funk" and "Aces High" by Kevin MacLeod ([incompetech.com](https://incompetech.com)),
-licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/), shortened to repeat.
+"Enter the Party", "Club Diver", "In a Heartbeat", "Southern Gothic", "Got Funk" and "Aces High" by Kevin MacLeod
+([incompetech.com](https://incompetech.com)), licensed under
+[Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/), shortened to repeat.
+["Aurora"](https://opengameart.org/content/aurora) by Kim Lightyear, licensed under
+[Creative Commons: By Attribution 3.0](https://creativecommons.org/licenses/by/3.0/), shortened to repeat.
 Everyone is listed in [CREDITS.md](source/art/CREDITS.md).

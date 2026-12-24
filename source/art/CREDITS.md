@@ -13,14 +13,20 @@ All of it may be used and shared with the game, on the terms shown. Checked on e
 | Glassthroat | [Black Diamond](https://opengameart.org/content/black-diamond) | Joth | CC0 |
 | Kilowatt | [Club Diver](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | CC BY 4.0 |
 | The White Room | [Hyper Ultra-Racing](https://opengameart.org/content/hyper-ultra-racing) | cynicmusic (pixelsphere.org) | CC0 |
+| Blackvent | [In a Heartbeat](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100197) | Kevin MacLeod | CC BY 4.0 |
+| Deadlode | [Southern Gothic](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300004) | Kevin MacLeod | CC BY 4.0 |
+| Wreckwater | [Aurora](https://opengameart.org/content/aurora) | Kim Lightyear (KLY) | CC BY 3.0 |
 | Scrapyard, practice slope, after a win | [Got Funk](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | CC BY 4.0 |
 | After any other finish | [Aces High](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | CC BY 4.0 |
 
-"Enter the Party", "Club Diver", "Got Funk" and "Aces High" by Kevin MacLeod (https://incompetech.com).
+"Enter the Party", "Club Diver", "In a Heartbeat", "Southern Gothic", "Got Funk" and "Aces High" by Kevin MacLeod (https://incompetech.com).
 Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
 
+"Aurora" by Kim Lightyear (https://opengameart.org/content/aurora).
+Licensed under Creative Commons: By Attribution 3.0, https://creativecommons.org/licenses/by/3.0/
+
 Changes: each piece was shortened, made to repeat and set to one volume (`tools/cut_music.py`).
-**The credit to Kevin MacLeod has to stay with the game wherever it is shared.** It is under OPTIONS > CREDITS.
+**The credits to Kevin MacLeod and Kim Lightyear have to stay with the game wherever it is shared.** They are under OPTIONS > CREDITS.
 
 ## Sound effects
 

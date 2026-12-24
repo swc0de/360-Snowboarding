@@ -78,7 +78,7 @@ course.
 | Gate Challenge | Pass between the poles. Each miss costs two seconds, for the rivals too. |
 | Training | Nine lessons on the practice slope. |
 | Versus | Two players, split screen, with two rivals. |
-| Championship | All five races in a row, for one player or two. |
+| Championship | All eight races in a row, for one player or two. |
 
 In Versus, player 1 has WASD, Space, Shift, Q and E. Player 2 has the arrows, N to jump, B to dig in, and comma and
 period to grab. With one controller, it goes to player 2. With two, each player has one.
@@ -118,7 +118,8 @@ In Trick Attack your place goes by points. In Gate Challenge it goes by time wit
 
 ### The championship
 
-Emberwood, Lanternfall, Glassthroat, Kilowatt and The White Room, one after another, with the same riders throughout.
+Emberwood, Lanternfall, Glassthroat, Kilowatt, The White Room, Blackvent, Deadlode and Wreckwater, one after another,
+with the same riders throughout.
 Single is you against three rivals. Versus is two players in split screen against two rivals.
 
 | Place | 1st | 2nd | 3rd | 4th |
@@ -138,10 +139,25 @@ stand. There are no restarts, and leaving for the hut or closing the game gives 
 | Glassthroat | Icy gorge: a frozen river between rock walls | Frozen waterfall arch | Right, up on the ledge |
 | Kilowatt | Night run: rollers and kickers under floodlights | Derelict cable-car station | Left, under the lift line |
 | The White Room | Blizzard summit: deep powder, ridges, drops | Half-buried observatory | Left, off the cornice |
+| Blackvent | Volcano under an ash cloud: a ridge, a weave between lava tongues, warm ground, an empty lava channel | Broken lava arch | Left, along the top of a lava ridge |
+| Deadlode | Ghost mine at sunset: quarry benches, the mill, one narrow street, a railway yard | The ore mill: in at the top, out at the bottom | Right, on the ore-cart trestle and over its gap |
+| Wreckwater | Frozen coast at night: wind-polished headlands, a fishing village, sea ice | The Halvard, a cargo ship broken in two | Left, up the drift onto her deck and off the broken end |
 | Scrapyard | Trick park: jump line and half-pipe | Snowcat graveyard | none |
 | Proving Ground | Practice slope | | |
 
 Each shortcut saves about a second and a half if you ride it cleanly.
+
+Where the snow changes on the three newest courses:
+
+| Course | Ice | Powder |
+| --- | --- | --- |
+| Blackvent | Where steam has melted the snow and it froze again | Hollows between the lava ridges |
+| Deadlode | The quarry, on the side the sun never reaches | Between the houses, off the street |
+| Wreckwater | The headlands; keep right for a strip of good snow. A last patch before the finish | Beside the ship, and at the edges by the harbour |
+
+| | | |
+|:---:|:---:|:---:|
+| <img src="pictures/blackvent.jpg" alt="Blackvent"><br>**BLACKVENT** | <img src="pictures/deadlode.jpg" alt="Deadlode"><br>**DEADLODE** | <img src="pictures/wreckwater.jpg" alt="Wreckwater"><br>**WRECKWATER** |
 
 Anyone wedged for a couple of seconds, or getting nowhere for six, is put back on the piste.
 

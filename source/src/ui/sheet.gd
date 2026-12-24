@@ -446,9 +446,11 @@ func _paint_keys(slide: float) -> void:
 
 func _paint_records(slide: float) -> void:
 	var w := _list.size.x
-	var step := (w - 140.0) / COLUMNS.size()
+	# The last column ends 22 from the edge; in a narrow window they never stand closer than 36.
+	var step := maxf((w - 140.0) / COLUMNS.size(), 36.0)
+	var left := w - 22.0 - step * COLUMNS.size()
 	for c in COLUMNS.size():
-		_text(118 + step * (c + 1) + slide, 44, COLUMNS[c][0], SegFont.SMALL, SegFont.FROST, 1.0)
+		_text(left + step * (c + 1) + slide, 44, COLUMNS[c][0], SegFont.SMALL, SegFont.FROST, 1.0)
 	var y := 58.0
 	var tall := minf(20.0, floorf(130.0 / maxi(_best.size(), 1)))      # up to ten slopes above the total
 	var odd := false
@@ -458,7 +460,7 @@ func _paint_records(slide: float) -> void:
 		_slab(-20 + slide, y - 3, w + 10, minf(16.0, tall - 1.0), Color(INK, 0.6) if odd else Color(0.16, 0.15, 0.20, 0.6))
 		_text(14 + slide, y + 1, line[0], SegFont.SMALL, SegFont.SNOW)
 		for c in COLUMNS.size():
-			_text(118 + step * (c + 1) + slide, y + 1, line[c + 1], SegFont.SMALL, SegFont.GOLD if line[c + 1] != "-" else SegFont.FROST, 1.0)
+			_text(left + step * (c + 1) + slide, y + 1, line[c + 1], SegFont.SMALL, SegFont.GOLD if line[c + 1] != "-" else SegFont.FROST, 1.0)
 		y += tall
 	_text(14 + slide, 190, _tour, SegFont.SMALL, SegFont.GOLD)
 	for i in 2:

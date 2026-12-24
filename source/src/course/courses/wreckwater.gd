@@ -70,6 +70,8 @@ func _init() -> void:
 	pole_colors = [Color(1.0, 0.36, 0.10), Color(0.95, 0.90, 0.30)]
 	paints = ["barnwood", "tin", "hull", "icefall"]
 	look = {
+		rock = "skerry",
+		rock_scale = Vector2(0.10, 0.10),
 		sun_dir = Vector3(-0.72, 0.40, -0.56),
 		sun_color = Color(0.40, 0.49, 0.54),
 		shade_color = Color(0.14, 0.26, 0.38),

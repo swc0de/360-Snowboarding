@@ -265,7 +265,9 @@ func decorate(view: CourseView) -> void:
 			if s > 300.0 and s < 640.0 or s > 1056.0 and s < 1186.0 or side > 0.0 and s > 700.0 and s < 1030.0:
 				continue
 			var out := dice.randf_range(24.0, 32.0) if s > 1200.0 and s < 1510.0 else dice.randf_range(9.0, 34.0)
-			Forest.stump(view, s, (key_at(width_keys, s) + out) * side, dice.randf() * TAU, int(s))
+			var turn := dice.randf() * TAU
+			if s < 1190.0 or s > 1510.0:      # nobody would see them behind the shops
+				Forest.stump(view, s, (key_at(width_keys, s) + out) * side, turn, int(s))
 		s += dice.randf_range(16.0, 30.0)
 	Scenery.arrow_sign(view, 690.0, 21.5, 0.7)
 	Scenery.crowd(view, 1716.0, 1800.0, 1)

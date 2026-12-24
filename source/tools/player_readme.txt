@@ -36,8 +36,11 @@ time you start it. The old Coldline folder is left as it was.
 If the game is slow, set OPTIONS > PICTURE to 240 LINES.
 
 MUSIC AND SOUND
-"Enter the Party", "Club Diver", "Got Funk" and "Aces High" by Kevin MacLeod
-(https://incompetech.com), licensed under Creative Commons: By Attribution 4.0,
-https://creativecommons.org/licenses/by/4.0/ - shortened to repeat.
+"Enter the Party", "Club Diver", "In a Heartbeat", "Southern Gothic", "Got Funk"
+and "Aces High" by Kevin MacLeod (https://incompetech.com), licensed under
+Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
+"Aurora" by Kim Lightyear (https://opengameart.org/content/aurora), licensed under
+Creative Commons: By Attribution 3.0, https://creativecommons.org/licenses/by/3.0/
+All shortened to repeat.
 Other music by Joth, Fupi and cynicmusic (OpenGameArt). Sounds recorded by
 members of Freesound. The full list is in LICENCES.txt and under OPTIONS.

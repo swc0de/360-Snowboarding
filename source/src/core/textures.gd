@@ -66,6 +66,7 @@ static func _paint(name: String) -> Image:
 		"signs": return _signs()
 		"quarry": return _quarry()
 		"hull": return _hull()
+		"skerry": return _skerry()
 		"harbour": return _harbour()
 		_: push_error("No texture named " + name)
 	return null
@@ -718,6 +719,32 @@ static func _quarry() -> Image:
 			var rust := smoothstep(0.66, 0.95, tile_noise(x / 9.14, y / 42.67, 14, 3, 336) + 0.22 * (1.0 - down / 32.0))
 			c = c.lerp(Color(v * 1.12, v * 0.88, v * 0.68), 0.6 * rust)
 			c.a = 1.0 if down < 4 and _hash(bx / 6, bed, 337) > 0.3 else 0.0
+			img.set_pixel(x, y, c)
+	return img
+
+
+## Rock the sea has worked on: grey gneiss, banded, split along its beds and
+## across them, frost and old snow in every crack.
+static func _skerry() -> Image:
+	const N := 128
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	for y in N:
+		for x in N:
+			var warp := (tile_noise(x / 16.0, y / 16.0, 8, 8, 371) - 0.5) * 22.0 + (tile_noise(x / 5.33, y / 5.33, 24, 24, 372) - 0.5) * 5.0
+			var bed := y + warp
+			var band := tile_noise(x / 32.0, bed / 4.0, 4, 32, 373)
+			var v := 0.30 + 0.26 * band + 0.16 * (tile_noise(x / 4.0, y / 4.0, 32, 32, 374) - 0.5) + 0.09 * (_hash(x, y, 375) - 0.5)
+			# Beds stand out one over the next: lit on top, dark beneath.
+			var step := fposmod(bed + 6.0 * tile_noise(x / 21.33, y / 32.0, 6, 4, 376), 16.0)
+			v += 0.17 * smoothstep(3.0, 0.0, step) - 0.20 * smoothstep(12.5, 15.5, step)
+			# And joints run down through them, from bed to bed.
+			var layer := floori(posmod(int(bed), N) / 16.0)
+			var joint := posmod(x + int(_hash(layer, 3, 377) * 90.0) + int(warp * 0.4), 32 if layer % 2 else 64)
+			if joint < 2:
+				v *= 0.55
+			var c := Color(v * 0.94, v * 0.98, v * 1.06)
+			c = c.lerp(Color(0.86, 0.91, 0.98), 0.85 * smoothstep(0.58, 0.72, tile_noise(x / 10.67, bed / 4.0, 12, 32, 378)) * smoothstep(6.0, 0.0, step))
+			c.a = 1.0
 			img.set_pixel(x, y, c)
 	return img
 
