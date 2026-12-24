@@ -43,5 +43,10 @@
 		"count": 133,
 		"ground": "0881d25a5b504b98061f33900d0a8fc3eb655e3021a9dc4d14444fe9a8c94259",
 		"solid": "c506dc96bdb99bdf0ba9ba631c35c00fbb7bb547de26ba1f51414d5c9803aabd"
+	},
+	"wreckwater": {
+		"count": 5,
+		"ground": "0b7004b1cd4d96cd7fc3104f86def9969fff9a693ad2b739889b91a58bf9b951",
+		"solid": "7e577ba7f63685b5ff9c7896ddfd49437e9264111fe7fc41cc2d5fc1e06ecbb9"
 	}
 }
