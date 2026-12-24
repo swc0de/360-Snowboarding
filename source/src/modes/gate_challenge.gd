@@ -9,6 +9,7 @@ var gates: Array[Vector2] = []    ## (s, u)
 var hit := 0
 var missed := 0
 var _next := 0
+var _flags: Array[MeshInstance3D] = []
 var _marker := MeshInstance3D.new()
 
 
@@ -45,8 +46,9 @@ static func lay(course: CourseDef) -> Array[Vector2]:
 
 
 func _build(view: CourseView) -> void:
-	var poles := MeshKit.new()
+	var cloth := Materials.prop(0.25, 0.4)
 	for i in gates.size():
+		var poles := MeshKit.new()      # one each, so that only the near ones are drawn
 		var c := Color(0.92, 0.14, 0.10) if i % 2 == 0 else Color(0.10, 0.36, 0.92)
 		for side: float in [-1.0, 1.0]:
 			var xf := view.frame(gates[i].x, gates[i].y + HALF * side)
@@ -58,13 +60,20 @@ func _build(view: CourseView) -> void:
 				poles.face(p.call(-0.42, 1.7), p.call(0.42, 1.7), p.call(0.42, 1.18), p.call(-0.42, 1.18), c)
 				poles.face(p.call(-0.42, 1.18), p.call(0.42, 1.18), p.call(0.42, 1.02), p.call(-0.42, 1.02), Color(0.96, 0.96, 0.94))
 				poles.face(p.call(-0.42, 1.02), p.call(0.42, 1.02), p.call(0.42, 0.55), p.call(-0.42, 0.55), c)
-	view.place(poles, Materials.prop(0.25, 0.4), Transform3D.IDENTITY)
+		view.place(poles, cloth, Transform3D.IDENTITY)
+		_flags.append(view.get_child(-1))
 	# Bobbing pointer over the gate that comes next.
 	var kit := MeshKit.new()
 	kit.loft([[Vector3(0, 0.7, 0), 0.55, 0.55, Color(1.0, 0.85, 0.25)], [Vector3(0, -0.45, 0), 0.02, 0.02, Color(1.0, 0.50, 0.08)]], 4, true, false)
 	_marker.mesh = kit.build()
 	_marker.material_override = Materials.prop(1.0)
 	game.stage.add_child(_marker)
+
+
+## Whether gate `i` is drawn for someone standing at `eye`.
+func shows(i: int, eye: Vector3) -> bool:
+	var f := _flags[i]
+	return eye.distance_to(f.global_transform * f.get_aabb().get_center()) < f.visibility_range_end
 
 
 func reset() -> void:

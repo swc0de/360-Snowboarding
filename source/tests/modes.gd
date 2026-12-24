@@ -107,6 +107,11 @@ func tricks() -> void:
 
 func gates() -> void:
 	await start(Session.Mode.GATES, "lanternfall")
+	var unseen := 0
+	for i: int in game.mode.gates.size():
+		var g: Vector2 = game.mode.gates[i]
+		unseen += 0 if game.mode.shows(i, game.view.frame(maxf(g.x - 200.0, 5.0), 0.0).origin) else 1
+	check("every gate can be seen from 200 m", unseen == 0, unseen)
 	var pilot := Pilot.new()
 	pilot.path = game.mode.gates.duplicate()
 	pilot.look_time = 0.55

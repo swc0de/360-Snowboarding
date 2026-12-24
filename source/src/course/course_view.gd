@@ -327,8 +327,18 @@ func add_multi(mm: MultiMesh, mat: Material = null) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mm
 	node.material_override = mat if mat else Materials.prop()
-	node.visibility_range_end = course.look.fog_far + 90.0
+	var box := AABB()
+	for i in mm.instance_count:
+		var at := mm.get_instance_transform(i).origin
+		box = AABB(at, Vector3.ZERO) if i == 0 else box.expand(at)
+	node.visibility_range_end = _seen_to(box)
 	add_child(node)
+
+
+## How far away to stop drawing something. The engine measures to the middle of
+## it, so a thing as long as the course has to be drawn from half its length away.
+func _seen_to(box: AABB) -> float:
+	return course.look.fog_far + 90.0 + box.size.length() * 0.5
 
 
 ## Edge poles. Their even spacing is what the eye reads speed from.
@@ -365,7 +375,7 @@ func place(kit: MeshKit, mat: Material, xf: Transform3D) -> void:
 	m.mesh = kit.build()
 	m.material_override = mat
 	m.transform = xf
-	m.visibility_range_end = course.look.fog_far + 90.0
+	m.visibility_range_end = _seen_to(m.mesh.get_aabb())
 	add_child(m)
 
 
