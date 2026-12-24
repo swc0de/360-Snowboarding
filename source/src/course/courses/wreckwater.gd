@@ -67,7 +67,7 @@ func _init() -> void:
 	boulders = false
 	lodge = false
 	pole_gap = 11.0
-	pole_colors = [Color(1.0, 0.36, 0.10), Color(0.95, 0.90, 0.30)]
+	pole_colors = [Color(2.7, 0.86, 0.22), Color(2.2, 2.1, 0.62)]      # reflecting, as they must at night
 	paints = ["barnwood", "tin", "hull", "icefall"]
 	look = {
 		rock = "skerry",
