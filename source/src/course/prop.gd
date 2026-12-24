@@ -112,14 +112,12 @@ func drift(ring: PackedVector2Array, high: float, wide: float, dark := 0.55) -> 
 				var q := ring[j] + out[j] * reach
 				var y := snow_y(q.x, q.y)
 				var lift: float = [1.0, 0.42, 0.0][lane] * high
-				var c := view.snow_light(_g, xf * Vector3(q.x, 0, q.y)) * ([0.76, 0.97, 1.0][lane] as float)
+				var c := view.snow_light(_g, xf * Vector3(q.x, 0, q.y)) * ([0.74, 1.04, 1.06][lane] as float)
 				# As dark at its edge as the shadow it runs out into.
-				c *= Color.WHITE.lerp(DUSK, dark * 0.5 * [0.0, 0.5, 1.0][lane])
-				if lane < 2:        # `done` lights these; do not light them twice
-					c = Color(c.r / tone.r, c.g / tone.g, c.b / tone.b)
+				c *= Color.WHITE.lerp(DUSK, dark * 0.14 * [0.0, 0.5, 1.0][lane])
 				var v := k.vert(Vector3(q.x, y + lift - (0.05 if lane == 2 else 0.0), q.y), c, Vector2(i % 2, lane * 0.5))
-				if lane == 2:
-					k.fixed[v] = flip * _g.normal
+				# Lit as snow of its own shape, and left alone by `settle`: it is the ground here.
+				k.fixed[v] = (flip * _g.normal + Vector3(out[j].x, 0, out[j].y) * ([0.5, 0.8, 0.0][lane] as float) * high / wide).normalized()
 			if i == n:      # the ring closes on itself exactly
 				for lane in 3:
 					k.verts[k.verts.size() - 3 + lane] = k.verts[first + lane]
@@ -131,7 +129,7 @@ func drift(ring: PackedVector2Array, high: float, wide: float, dark := 0.55) -> 
 		k._face_up(first, Vector3.UP)
 	if dark > 0.0:
 		if high > 0.0:
-			shadow(ring, out, wide * 0.86, wide * 1.7 + 0.25, dark * 0.5)
+			shadow(ring, out, wide * 0.62, wide * 1.7 + 0.25, dark * 0.30)
 		else:
 			shadow(ring, out, -0.1, wide * 1.5 + 0.25, dark)
 

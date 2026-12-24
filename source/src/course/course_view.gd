@@ -207,6 +207,7 @@ func _make_terrain() -> void:
 	mat.set_shader_parameter("rock_tex", Textures.get_tex(course.look.get("rock", "cliff")))
 	mat.set_shader_parameter("rock_scale", course.look.get("rock_scale", Vector2(0.125, 0.125)))
 	mat.set_shader_parameter("rock_beds", course.look.get("rock_beds", 0.0))
+	mat.set_shader_parameter("pipe", course.pipe)
 	var lamp: Color = course.look.get("glow_light", Color(1.30, 0.84, 0.52))
 	mat.set_shader_parameter("glow_light", Vector3(lamp.r, lamp.g, lamp.b))
 	mat.set_shader_parameter("glow_flicker", course.look.get("glow_flicker", 0.10))

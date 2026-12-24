@@ -15,6 +15,8 @@ uniform vec2 rock_scale = vec2(0.125, 0.125);
 uniform float rock_beds = 0.0;
 uniform vec3 glow_light = vec3(1.3, 0.84, 0.52);
 uniform float glow_flicker = 0.1;
+// The half-pipe, as in CourseDef: (from, to, half its width, height).
+uniform vec4 pipe = vec4(0.0);
 
 varying vec3 lit;
 varying vec3 world;
@@ -39,6 +41,23 @@ void fragment() {
 	// Snow has blown over the edges of the ice, further in some places than in others.
 	float frozen = clamp(UV2.x + (broad - fine * 0.6 - 0.22) * 2.6 * UV2.x * (1.0 - UV2.x), 0.0, 1.0);
 	c = mix(c, tex3(ice_tex, UV * vec2(0.09, 0.035)).rgb, frozen);
+	if (pipe.w > 0.0) {
+		// Cut by a machine: hard, faintly blue walls with the teeth's lines along
+		// them and a seam where each pass began, and corduroy on the floor.
+		float in_pipe = smoothstep(pipe.x + 4.0, pipe.x + 18.0, UV.y) * (1.0 - smoothstep(pipe.y - 18.0, pipe.y - 4.0, UV.y));
+		float a = abs(UV.x);
+		float t = clamp((a - pipe.z * 0.4) / (pipe.z * 0.6), 0.0, 1.0);
+		float wall = in_pipe * smoothstep(0.05, 0.35, t) * (1.0 - smoothstep(pipe.z - 0.1, pipe.z + 0.2, a));
+		float near = 1.0 - smoothstep(25.0, 70.0, distance(CAMERA_POSITION_WORLD, world));
+		float up = asin(t * 0.985) * 6.7;
+		float teeth = abs(fract(up / 0.62) - 0.5) * 2.0;
+		float seam = abs(fract((UV.y + up * 0.35) / 7.0) - 0.5) * 14.0;
+		vec3 cut = vec3(0.86, 0.93, 1.0) * (0.80 + 0.22 * broad);
+		cut *= 1.0 - near * 0.10 * smoothstep(0.45, 0.95, teeth) - 0.13 * (1.0 - smoothstep(0.10, 0.45, seam));
+		c = mix(c, cut, wall * 0.85);
+		float rib = abs(fract(a / 0.34) - 0.5) * 2.0;
+		c *= 1.0 - in_pipe * (1.0 - smoothstep(0.0, 0.3, t)) * near * 0.10 * smoothstep(0.35, 0.95, rib);
+	}
 	vec3 bare = min(c * 1.06, vec3(1.0));
 	c = bare * lit + sun_color * shine * 0.7;
 	// Stone shows where the bank is steep, with a ragged edge under the snow.
