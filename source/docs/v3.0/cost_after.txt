@@ -1,0 +1,21 @@
+Heaviest single-player view along the course, 420 lines (tools/slope_shots.gd -- <course> cost).
+Limits: 130,000 triangles, 400 draw calls, build time x1.5.
+Build time: scenery built once by itself, best of three, old and new taking turns on one machine.
+
+             triangles 2.5  3.0      draw calls 2.5  3.0   build ms 2.5  3.0
+emberwood           91,350  110,204            154  181          1952  2426  x1.24
+lanternfall         83,966  127,806            232  253          2038  2835  x1.39
+glassthroat         47,636   68,544             89  133          1552  2250  x1.45
+kilowatt            80,280  113,864            186  173          1959  1928  x0.98
+whiteroom           49,976   59,508             41   56          1570  1613  x1.03
+scrapyard           75,336   80,337            130  155          1212  1624  x1.34
+proving             79,292   88,622            128  151          1403  1678  x1.20
+
+Build times vary by up to a tenth between runs, once by more on a busy machine.
+
+Split screen draws everything twice (both halves together, the same view in each):
+emberwood 220,408 / 362, lanternfall 255,612 / 506, kilowatt 227,728 / 346.
+
+Every triangle placed on a map, near and far versions together, most never drawn at once:
+emberwood 1,985,465  lanternfall 1,703,338  glassthroat 699,543  kilowatt 1,617,346
+whiteroom 355,909    scrapyard 511,943      proving 1,380,888

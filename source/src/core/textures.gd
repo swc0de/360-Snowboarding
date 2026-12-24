@@ -1,6 +1,7 @@
 class_name Textures
 extends RefCounted
-## Paints every texture in code, 32 to 64 pixels a side.
+## Paints every texture in code: 64 pixels a side, or up to 128 for trees, house
+## fronts, bark, rock and landmarks (docs/DESIGN.md).
 
 static var _cache := {}
 static var _jobs := {}         ## Being painted: name -> [task, [the picture]]

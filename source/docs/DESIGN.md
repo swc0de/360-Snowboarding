@@ -57,6 +57,7 @@ src/
   core/      main scene, settings, input bindings
   course/    height field, terrain meshes, ramps, trees and props
     courses/ one script per course: path, slopes, snow, features, palette
+    scenery/ how each thing is made: what every piste has (trackside, people) and what one map has (village, gorge, school...)
   rider/     physics (no nodes, so tests and AI use the same code), tuning, model, roster, rival AI
   race/      grid, contact between riders, order, finishing (no nodes either)
   camera/    chase camera
@@ -74,6 +75,11 @@ tools/       build and capture scripts
 - `RiderPhysics` takes a `RiderControls` (stick, buttons) and a `TerrainField`. The player,
   the AI, a ghost and a test all drive a rider the same way.
 - A course is data: a centreline, a slope profile, a width profile, snow zones, features and a palette.
+- Slope objects are built with `SlopeKit` (bars, tubes, plates, snow blankets, all from one sheet of materials) and stood on the hill by
+  `Prop`, which adds the shading, shadow and snow. A `Prop` has parts drawn always, only near by, or only from afar. Parts of one
+  material in one area are merged into one mesh.
+- What is solid is decided by `CourseView` and the scenery functions; the looks use dice of their own, so changing how a thing
+  looks never moves anything. `tests/placement.gd` compares the ground and every obstacle with version 2.5.
 - `Main` renders the 3D world into a sub-viewport, which gives both picture modes and split-screen from one path.
 - A `Seat` is one player's view: viewport, camera, HUD, sound and score. Seats share one 3D world.
 - A `GameMode` holds the rules that differ between modes. `Session` remembers what was picked, `Records` keeps best times and ghosts.
@@ -105,11 +111,21 @@ music around them is most alike. What comes before the first plays once. `tools/
 A 64-bit or early 128-bit console game shown at 420 lines. The picture is sharp; what is in it is not.
 
 - Palette is overcast and muted: bright snow, near-black forest, brown stone, grey cloud. Colour belongs to riders and signs.
-- Every surface has a painted texture of 16 to 64 pixels a side (signs and tree stands 128 wide, mountains 512 x 96,
-  sky 256 x 128). Textures carry photo-like grain and painted-in shading.
+- Every surface has a painted texture, 64 pixels a side by default. Up to 128 for trees, house fronts, bark, rock and
+  landmarks, and for the shared sheet of materials ("kit": sixteen tiles of 32). Pictures taken in code (tree stands, the crowd),
+  signs, the mountains and the sky are larger, because each covers many things or half the view.
+  Textures carry photo-like grain and painted-in shading.
 - Snow is streaked along the direction of travel, which is most of the sense of speed.
 - Textures use three-point filtering (`tex3`), so enlarged texels look soft and slightly diamond-shaped.
-- The treeline is rows of cards, each a painted stand of trees. Stone banks and log fences edge the piste. Both are solid.
+- Things on the slope are built the way the real ones are: what holds them up, how the parts join, where snow settles, where
+  they rust or rot. Realism comes from that, never from effects.
+- Nothing hovers and nothing looks set down on top. Every object follows the snow under its whole footprint, darkens towards
+  the ground, casts a soft contact shadow and has snow heaped round its foot and lying on what faces up.
+- Firelight on snow is amber near the source and fades into the snow's own colour. It must never turn pink.
+- Trees come at three distances: real trunk and boughs near by, crossed cards that are pictures of those same trees, then
+  whole stands on one card. They dissolve into each other. Stone banks and log fences edge the piste. All are solid.
+- At speed the racing line, ramp lips, edge poles, arrows and riders must stand out. Scenery stays duller than they are.
+- Budget for any one player's view: 130,000 triangles and 400 draw calls. `tools/slope_shots.gd -- <course> cost` measures it.
 - Riders are men with natural proportions, a painted face and about 1,200 triangles. Limbs and jacket are skinned over two
   bones each. Outfits are loud colour blocks in red, blue, black, orange and dark green, each in its own 90s cut, with a race number.
 - The shadow is the rider's own mesh, flattened onto the snow in one flat tone.

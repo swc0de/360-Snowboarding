@@ -194,14 +194,15 @@ static func _finish() -> void:
 
 
 ## A stand of trees on one card: the three that are really there, and darker
-## ones behind them to close the gaps.
+## ones behind them to close the gaps, their feet higher up the bank so that the
+## stand does not end in a straight line.
 static func _stand(which: int) -> Image:
 	var img := Image.create(STAND.x, STAND.y, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.10, 0.13, 0.13, 0.0))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90 + which
 	var px := STAND.x / STAND_WIDE
-	var put := func(kind: int, x: float, big: float, dark: float, flip: bool) -> void:
+	var put := func(kind: int, x: float, big: float, dark: float, flip: bool, back := 0.0) -> void:
 		var one := _pics[kind].duplicate() as Image
 		one.clear_mipmaps()
 		if dark > 0.0:
@@ -210,13 +211,13 @@ static func _stand(which: int) -> Image:
 			one.flip_x()
 		var size := Vector2i(roundi(PIC.x * big * px / PX), roundi(PIC.y * big * px / PX))
 		one.resize(size.x, size.y, Image.INTERPOLATE_TRILINEAR)
-		img.blend_rect(one, Rect2i(Vector2i.ZERO, size), Vector2i(roundi((x + STAND_WIDE * 0.5) * px - size.x * 0.5), roundi(STAND.y - 1 - size.y * FOOT / float(PIC.y))))
+		img.blend_rect(one, Rect2i(Vector2i.ZERO, size), Vector2i(roundi((x + STAND_WIDE * 0.5) * px - size.x * 0.5), roundi(STAND.y - 1 - back * px - size.y * FOOT / float(PIC.y))))
 	for i in 7:
 		var big := rng.randf_range(0.76, 1.0)
 		var room := STAND_WIDE * 0.5 - 1.55 * big
-		put.call(Kind.THIN if i % 3 else Kind.FULL, clampf(-5.2 + i * 1.73 + rng.randf_range(-0.5, 0.5), -room, room), big, 0.46, i % 2 == 0)
+		put.call(Kind.THIN if i % 3 else Kind.FULL, clampf(-5.2 + i * 1.73 + rng.randf_range(-0.5, 0.5), -room, room), big, 0.46, i % 2 == 0, [1.3, 0.8, 1.5, 0.9, 1.2, 0.7, 1.4][i])
 	for i in 4:
-		put.call(Kind.FULL if i in [1, 2] else Kind.YOUNG, -4.9 + i * 3.27 + rng.randf_range(-0.5, 0.5), rng.randf_range(0.60, 0.78), 0.24, i % 2 == 1)
+		put.call(Kind.FULL if i in [1, 2] else Kind.YOUNG, -4.9 + i * 3.27 + rng.randf_range(-0.5, 0.5), rng.randf_range(0.60, 0.78), 0.24, i % 2 == 1, [0.5, 0.9, 0.4, 0.8][i])
 	for i in 3:
 		put.call(STANDS[which][i][0], -4.0 + i * 4.0, STANDS[which][i][1], 0.0, false)
 	return img
