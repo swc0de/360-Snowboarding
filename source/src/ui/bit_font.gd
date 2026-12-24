@@ -1,9 +1,8 @@
 class_name BitFont
 extends RefCounted
-## Lettering for signs and cards out in the world; the screen has SegFont. Chiselled
-## blocks in hard square pixels, leaning a little, with a dark outline and drop
-## shadow. Letters are plotted square by square from the stroke table below. Larger
-## sizes use larger squares.
+## The game's own lettering: chiselled blocks in hard square pixels, leaning a
+## little, with a dark outline and drop shadow. Letters are plotted square by
+## square from the stroke table below. Larger sizes use larger squares.
 
 const GLYPHS := {
 	"A": "0,6 0,1 1,0 3,0 4,1 4,6|0,3.6 4,3.6", "B": "0,0 3,0 4,1 4,2 3,3 0,3|3,3 4,4 4,5 3,6 0,6 0,0",
@@ -71,7 +70,17 @@ static func width(text: String, style: Dictionary) -> int:
 	return w
 
 
-## A word as an image.
+## Draws with the top-left of the letters at `at`. `align`: 0 left, 0.5 centre, 1 right.
+static func draw(ci: CanvasItem, at: Vector2, text: String, style: Dictionary, ramp: Array[Color], align := 0.0) -> void:
+	text = text.to_upper()
+	var x := int(at.x - width(text, style) * align)
+	for ch in text:
+		if ch != " ":
+			ci.draw_texture(_glyph(ch, style, ramp), Vector2(x - (style.cell as int), int(at.y) - (style.cell as int)))
+		x += _cell(ch, style)
+
+
+## The same lettering as an image, for signs in the world.
 static func image(text: String, style: Dictionary, ramp: Array[Color]) -> Image:
 	text = text.to_upper()
 	var out := Image.create(width(text, style) + 4 * (style.cell as int) + int(height(style) * style.slant), height(style) + 3 * (style.cell as int), false, Image.FORMAT_RGBA8)
