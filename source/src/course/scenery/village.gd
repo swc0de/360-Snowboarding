@@ -34,7 +34,7 @@ static func houses(view: CourseView, from: float, to: float) -> void:
 			if n >= 8 or s >= to:
 				if walls.verts.size():
 					view.place(walls, Materials.shader_tex("lamp", Textures.get_tex("facade")), Transform3D.IDENTITY)
-					view.place(roofs, Materials.textured(Textures.get_tex("roof")), Transform3D.IDENTITY)
+					view.place(roofs, Materials.prop(), Transform3D.IDENTITY)
 				walls = MeshKit.new()
 				roofs = MeshKit.new()
 				n = 0
@@ -130,7 +130,7 @@ static func rooftops(view: CourseView, trail: Trail, from: float, to: float) -> 
 		_solid(view, xf.origin, 0.6)
 	view.place(walls, Materials.shader_tex("lamp", Textures.get_tex("facade")), Transform3D.IDENTITY)
 	view.place(eaves, Materials.prop(), Transform3D.IDENTITY)
-	view.place(ends, Materials.textured(Textures.get_tex("rock")), Transform3D.IDENTITY)
+	view.place(ends, Materials.textured(Textures.get_tex("cliff")), Transform3D.IDENTITY)
 
 
 ## The landmark. Four lit clock faces that can be seen from most of the course.
@@ -161,7 +161,7 @@ static func clock_tower(view: CourseView, s: float, u: float) -> void:
 	LiftLine.halo(view, xf * Vector3(0, 28.4, 0), Color(1.0, 0.58, 0.22), 1.6)
 	var roof := MeshKit.new()
 	roof.loft([[Vector3(0, 44.0, 0), 0.1, 0.1, w], [Vector3(0, 36.0, 0), 2.4, 2.4, w], [Vector3(0, 32.4, 0), 6.0, 6.0, w]], 4, false, true, 0.5)
-	view.place(roof, Materials.textured(Textures.get_tex("roof")), xf)
+	view.place(roof, Materials.prop(), xf)
 	_solid(view, xf.origin, 4.6)
 
 
@@ -179,7 +179,7 @@ static func strings(view: CourseView, from: float, to: float) -> void:
 		var pole := MeshKit.new()
 		pole.uv_rect = Rect2(0, 0, 0.6, 2)
 		pole.box(Vector3(0, 4.0, 0), Vector3(0.24, 9.6, 0.24), Color(0.7, 0.66, 0.66))
-		view.place(pole, Materials.textured(Textures.get_tex("fence")), post)
+		view.place(pole, Materials.prop(), post)
 		_solid(view, post.origin, 0.25)
 		var end := post.origin + Vector3.UP * 8.7
 		var last := hub

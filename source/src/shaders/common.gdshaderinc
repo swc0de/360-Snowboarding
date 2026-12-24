@@ -20,6 +20,18 @@ float fog_amount(float dist) {
 	return clamp((dist - fog_near) / (fog_far - fog_near), 0.0, 1.0);
 }
 
+// Trees are lit as rounded wholes: brighter at the top, and on the side `out`
+// that faces the sun.
+vec3 treelit(vec2 out_dir, float up) {
+	float side = dot(out_dir, normalize(sun_dir.xz));
+	return shade_color * mix(0.72, 1.06, up) + sun_color * mix(0.34, 0.92, up) * (0.72 + 0.42 * side);
+}
+
+// Different for every pixel, so two things can dissolve into each other.
+float dissolve(vec2 pixel) {
+	return fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715))));
+}
+
 // Three-point texture filtering, the N64's cheap version of bilinear. It gives
 // enlarged texels their characteristic soft diamond shape. Falls back to
 // mipmaps once the texture is being shrunk.

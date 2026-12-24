@@ -11,7 +11,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 c = tex3(tex, UV);
+	vec4 c = tex3(tex, vec2(UV.x, clamp(UV.y, 0.016, 0.984)));
 	ALBEDO = c.rgb;
-	ALPHA = smoothstep(0.25, 0.75, c.a) * (1.0 - smoothstep(0.90, 0.99, UV.y));
+	ALPHA = smoothstep(0.15, 0.85, c.a) * (1.0 - smoothstep(0.90, 0.99, UV.y));
 }

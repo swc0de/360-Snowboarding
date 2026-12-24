@@ -6,11 +6,14 @@ extends RefCounted
 ## is done: shade in its lower parts, a soft shadow and a skirt of snow at its foot.
 
 const T := SlopePaint.Tile
+const DUSK := Color(0.34, 0.40, 0.54)      ## What the contact shader darkens towards.
 
 var view: CourseView
 var xf: Transform3D
 var k: SlopeKit                 ## What can be seen from afar.
 var fine: SlopeKit              ## Small parts, only drawn close by.
+var far: SlopeKit               ## A cheap stand-in for `fine`, drawn only where `fine` is not.
+var fine_drift := false         ## The skirt of snow counts as a small part too.
 var rng: RandomNumberGenerator  ## For looks only. Never for where things stand.
 var soil := 0.9                 ## Metres up from the snow over which the shade fades.
 var damp := 0.42                ## How dark it is at the foot.
@@ -25,6 +28,7 @@ func _init(owner: CourseView, at: Transform3D, dice := 1) -> void:
 	_back = at.affine_inverse()
 	k = SlopeKit.new(dice)
 	fine = SlopeKit.new(dice + 71)
+	far = SlopeKit.new(dice + 72)
 	rng = k.rng
 	tone = view.light_at(xf.origin.x, xf.origin.z, Vector3.UP)
 
@@ -90,6 +94,7 @@ func drift(ring: PackedVector2Array, high: float, wide: float, dark := 0.55) -> 
 			out[i] = -out[i]
 	var flip := _back.basis
 	if high > 0.0:
+		var k := fine if fine_drift else self.k
 		k.tile(T.SNOW)
 		var first := k.verts.size()
 		for i in n + 1:
@@ -99,7 +104,12 @@ func drift(ring: PackedVector2Array, high: float, wide: float, dark := 0.55) -> 
 				var q := ring[j] + out[j] * reach
 				var y := snow_y(q.x, q.y)
 				var lift: float = [1.0, 0.42, 0.0][lane] * high
-				var v := k.vert(Vector3(q.x, y + lift - (0.05 if lane == 2 else 0.0), q.y), view.snow_light(_g, xf * Vector3(q.x, 0, q.y)) * ([0.74, 0.96, 1.0][lane] as float), Vector2(i % 2, lane * 0.5))
+				var c := view.snow_light(_g, xf * Vector3(q.x, 0, q.y)) * ([0.76, 0.97, 1.0][lane] as float)
+				# As dark at its edge as the shadow it runs out into.
+				c *= Color.WHITE.lerp(DUSK, dark * 0.5 * [0.0, 0.5, 1.0][lane])
+				if lane < 2:        # `done` lights these; do not light them twice
+					c = Color(c.r / tone.r, c.g / tone.g, c.b / tone.b)
+				var v := k.vert(Vector3(q.x, y + lift - (0.05 if lane == 2 else 0.0), q.y), c, Vector2(i % 2, lane * 0.5))
 				if lane == 2:
 					k.fixed[v] = flip * _g.normal
 			if i == n:      # the ring closes on itself exactly
@@ -112,17 +122,20 @@ func drift(ring: PackedVector2Array, high: float, wide: float, dark := 0.55) -> 
 				k.tri(a, a + 4, a + 3)
 		k._face_up(first, Vector3.UP)
 	if dark > 0.0:
-		shadow(ring, out, wide, dark)
+		if high > 0.0:
+			shadow(ring, out, wide * 0.86, wide * 1.7 + 0.25, dark * 0.5)
+		else:
+			shadow(ring, out, -0.1, wide * 1.5 + 0.25, dark)
 
 
 ## The dark patch round a foot. Laid on the snow by a shader of its own.
-func shadow(ring: PackedVector2Array, out: PackedVector2Array, wide: float, dark: float) -> void:
+func shadow(ring: PackedVector2Array, out: PackedVector2Array, from: float, to: float, dark: float) -> void:
 	var kit := view.stock("contact", xf.origin)
 	var first := kit.verts.size()
 	var n := ring.size()
 	for i in n:
 		for lane in 2:
-			var q := ring[i] + out[i] * (wide * 1.5 + 0.25 if lane == 1 else -0.1)
+			var q := ring[i] + out[i] * (to if lane == 1 else from)
 			var p := xf * on_snow(q.x, q.y, 0.03)
 			kit.vert(p, Color(1, 1, 1, dark if lane == 0 else 0.0))
 	for i in n:
@@ -138,7 +151,7 @@ func done() -> void:
 	view.field.sample(xf.origin.x, xf.origin.z, _g)
 	var n := _back.basis * _g.normal
 	var slope := Vector2(-n.x / n.y, -n.z / n.y)
-	for kit: SlopeKit in [k, fine]:
+	for kit: SlopeKit in [k, fine, far]:
 		if kit.verts.is_empty():
 			continue
 		for i in kit.verts.size():
@@ -152,6 +165,6 @@ func done() -> void:
 			if up < soil and not (uv.x > 0.75 and uv.y < 0.25):
 				c *= lerpf(1.0 - damp, 1.0, smoothstep(-0.1, soil, up))
 			kit.colors[i] = c
-	view.stock("kit", xf.origin).append(k, xf)
-	if fine.verts.size():
-		view.stock("kit_fine", xf.origin).append(fine, xf)
+	for part: Array in [["kit", k], ["kit_fine", fine], ["kit_far", far]]:
+		if part[1].verts.size():
+			view.stock(part[0], xf.origin).append(part[1], xf)

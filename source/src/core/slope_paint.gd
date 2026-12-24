@@ -131,3 +131,81 @@ static func _texel(id: int, x: int, y: int) -> Color:
 				c = c.lerp(Color(0.60, 0.62, 0.42) if spot < 0.84 else Color(0.70, 0.46, 0.22), 0.55)
 			return c
 	return Color(1, 1, 1, 0)
+
+
+## Spruce: two boughs seen from above with their tips at the top, bark, snow,
+## and bare twigs. 128 x 128, cut out where alpha is low.
+static func boughs() -> Image:
+	var p := Paint.new(128, 128, Color(0.10, 0.14, 0.12, 0.0), 600)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	for which in 2:
+		_limb(p, which * 64, rng, 0.58 if which == 0 else 0.36)
+	for y in 32:
+		for x in 64:
+			var t := _texel(Tile.BARK, x % 32, y)
+			p.img.set_pixel(x, 64 + y, t)
+			if x < 32:
+				p.img.set_pixel(x, 96 + y, _texel(Tile.SNOW, x, y))
+	# Dead twigs, forking away from the left edge.
+	var wood := Color(0.40, 0.35, 0.31)
+	for i in 5:
+		var a := Vector2(64, 96)
+		var way := Vector2.from_angle(lerpf(-0.55, 0.55, i / 4.0))
+		var b := a + way * rng.randf_range(38, 58)
+		_stroke(p, a, b, wood.darkened(rng.randf() * 0.3), 2)
+		for j in 3:
+			var c := a.lerp(b, rng.randf_range(0.35, 0.9))
+			_stroke(p, c, c + way.rotated(rng.randf_range(0.4, 0.8) * (1 if j % 2 else -1)) * rng.randf_range(8, 18), wood, 2)
+	return p.img
+
+
+static func _stroke(p: Paint, a: Vector2, b: Vector2, c: Color, thick: int) -> void:
+	var n := maxi(int(a.distance_to(b)), 1)
+	for i in n + 1:
+		var q := a.lerp(b, float(i) / n)
+		for dy in thick:
+			for dx in thick:
+				p.img.set_pixel(clampi(int(q.x) + dx, 0, 127), clampi(int(q.y) + dy, 0, 127), c)
+
+
+## One bough: a stem, twigs leaning forward off it, needles on the twigs, and
+## snow lying in clumps along the middle where the twigs can carry it.
+static func _limb(p: Paint, ox: int, rng: RandomNumberGenerator, snow: float) -> void:
+	var dark := Color(0.05, 0.085, 0.065)
+	var green := Color(0.185, 0.27, 0.175)
+	var twigs: Array[PackedVector2Array] = []
+	for i in 19:
+		var y := 61.0 - i * 3.1
+		var t := i / 18.0
+		var wide := 30.0 * sin(PI * clampf(pow(t, 0.75) * 0.86 + 0.13, 0.0, 1.0)) * rng.randf_range(0.70, 1.06)
+		for side: float in [-1.0, 1.0]:
+			var from := Vector2(32, y + rng.randf_range(-1, 1))
+			var to := from + Vector2(side * wide * rng.randf_range(0.82, 1.0), -wide * rng.randf_range(0.40, 0.72))
+			to = to.clamp(Vector2(1, 1), Vector2(62, 62))
+			twigs.append(PackedVector2Array([from, to]))
+	twigs.append(PackedVector2Array([Vector2(32, 63), Vector2(32, 2)]))
+	for w in twigs:
+		var n := maxi(int(w[0].distance_to(w[1])), 1)
+		var way := (w[1] - w[0]).normalized()
+		for i in n + 1:
+			var q := w[0].lerp(w[1], float(i) / n)
+			for side: float in [-1.0, 1.0]:
+				var long := 2.6 * (1.0 - 0.45 * i / n) + rng.randf_range(-0.6, 0.6)
+				var needle := way.rotated(side * 0.95)
+				var c := dark.lerp(green, rng.randf() * (0.55 + 0.45 * i / n))
+				for d in int(long + 1.0):
+					var r := q + needle * d
+					if r.x >= 0.0 and r.x < 64.0 and r.y >= 0.0 and r.y < 64.0:
+						p.img.set_pixel(ox + int(r.x), int(r.y), c)
+	# Clumps: noise decides where, the twigs decide the shape.
+	var sd := 610 + ox
+	for y in 64:
+		for x in 64:
+			if p.img.get_pixel(ox + x, y).a < 0.5:
+				continue
+			var lump := noise(x / 8.0, y / 8.0, 8, 8, sd) * 0.62 + noise(x / 4.0, y / 4.0, 16, 16, sd + 1) * 0.38
+			var near := 1.0 - absf(x - 32) / 34.0
+			var deep := lump + 0.26 * (near - 0.5) - (1.0 - snow) * 0.62 - (0.10 if y < 8 else 0.0)
+			if deep > 0.24:
+				p.img.set_pixel(ox + x, y, Color(0.60, 0.67, 0.78).lerp(Color(0.97, 0.985, 1.0), smoothstep(0.24, 0.36, deep)))
