@@ -33,6 +33,7 @@ jobs() {
 	echo "sounds --script res://tests/sounds.gd"
 	echo "options --fixed-fps 60 --script res://tests/options.gd"
 	echo "gates --script res://tests/gates.gd"
+	echo "placement --script res://tests/placement.gd"
 	echo "pipe --script res://tests/pipe.gd"
 	for s in speeds carving jumping landing slope solid tricks falls; do echo "$s --script res://tests/measure.gd -- $s"; done
 }

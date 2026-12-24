@@ -1,0 +1,37 @@
+{
+	"emberwood": {
+		"count": 8590,
+		"ground": "2de643f1da0fa7ea488f39bf70cecd5a50ca9f8144923a9e925e8e1bc157f8ef",
+		"solid": "29cc81ba3240e8b465aa7e363e09d8d44be436ba38c95b7d02d687a5483d1a72"
+	},
+	"glassthroat": {
+		"count": 1848,
+		"ground": "b88dc15ebd17bdabc3017927133112ecc426bb154c6faf9afb9af0ede75b1703",
+		"solid": "1ae27ea437a206a14761e2e8e7a9759bd76e488104e66d9159ef4d2432a57bb4"
+	},
+	"kilowatt": {
+		"count": 7081,
+		"ground": "da1d08b1bd7908920a690067633c48a7c94ff9bd05a9e220841ee1bf476d5028",
+		"solid": "7e1428dcc3d61ee2df0904ba633a43eefa865bebdc5a6043ffa11c7a0e68d53b"
+	},
+	"lanternfall": {
+		"count": 6697,
+		"ground": "8bc26ab24ba947e07da7a489a0480bd91c69c1d95db62bed0577b47a722101c2",
+		"solid": "c67b9392c53c40d0e55ccacf3ec94540109fc3ca18b5bd0cadaa2998e3239181"
+	},
+	"proving": {
+		"count": 6365,
+		"ground": "6845d5dfb05ec846d55143e895e53da65b802719b8768f9be96b0ed951f9a3ad",
+		"solid": "53f95d969013f1300f49512b2e5fdac69a1cd927a6e3ed7387dfbb03b4d685e0"
+	},
+	"scrapyard": {
+		"count": 2750,
+		"ground": "c82f9885840917f3b30392eab68654c6eef330f1a2d28a5df69073fbecfe64d1",
+		"solid": "d7aca8b3e7b84f356f14b10355e0c3281fa437c2deb17ec6b0095d57afc3c9b2"
+	},
+	"whiteroom": {
+		"count": 133,
+		"ground": "0881d25a5b504b98061f33900d0a8fc3eb655e3021a9dc4d14444fe9a8c94259",
+		"solid": "c506dc96bdb99bdf0ba9ba631c35c00fbb7bb547de26ba1f51414d5c9803aabd"
+	}
+}

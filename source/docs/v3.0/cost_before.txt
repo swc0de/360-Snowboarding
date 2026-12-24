@@ -1,0 +1,21 @@
+emberwood  ground 1.23 s  scenery 1.87 s
+emberwood  most: 91350 triangles at 320 m, 154 draw calls at 344 m
+emberwood  in all: 233646 triangles
+lanternfall  ground 1.48 s  scenery 2.86 s
+lanternfall  most: 83966 triangles at 392 m, 232 draw calls at 344 m
+lanternfall  in all: 209020 triangles
+glassthroat  ground 0.76 s  scenery 1.79 s
+glassthroat  most: 47636 triangles at 752 m, 89 draw calls at 368 m
+glassthroat  in all: 116736 triangles
+kilowatt  ground 1.23 s  scenery 2.50 s
+kilowatt  most: 80280 triangles at 392 m, 186 draw calls at 368 m
+kilowatt  in all: 196104 triangles
+whiteroom  ground 1.34 s  scenery 2.15 s
+whiteroom  most: 49976 triangles at 608 m, 41 draw calls at 920 m
+whiteroom  in all: 186746 triangles
+scrapyard  ground 0.65 s  scenery 1.70 s
+scrapyard  most: 75336 triangles at 776 m, 130 draw calls at 728 m
+scrapyard  in all: 160786 triangles
+proving  ground 0.96 s  scenery 1.59 s
+proving  most: 79292 triangles at 224 m, 128 draw calls at 152 m
+proving  in all: 179888 triangles
