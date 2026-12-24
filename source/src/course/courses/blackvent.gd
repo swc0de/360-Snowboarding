@@ -130,23 +130,27 @@ func flank(s: float, d: float, side: float) -> float:
 	var h := super.flank(s, d, side)
 	# The ridge off the rim falls away on both hands, then rises far enough out
 	# that anyone who leaves it can still ride back.
-	var ridge := smoothstep(60.0, 110.0, s) * (1.0 - smoothstep(296.0, 366.0, s))
-	var fall := -6.0 * smoothstep(1.0, 18.0, d) + 17.0 * smoothstep(24.0, 58.0, d)
-	h = lerpf(h, fall, ridge)
+	if s > 60.0 and s < 366.0:
+		var ridge := smoothstep(60.0, 110.0, s) * (1.0 - smoothstep(296.0, 366.0, s))
+		var fall := -6.0 * smoothstep(1.0, 18.0, d) + 17.0 * smoothstep(24.0, 58.0, d)
+		h = lerpf(h, fall, ridge)
 	# Warm ground lies nearly flat.
-	var warm := smoothstep(FIELD.x - 14.0, FIELD.x + 28.0, s) * (1.0 - smoothstep(FIELD.y - 14.0, FIELD.y + 38.0, s))
-	h = lerpf(h, 0.0022 * d * d + 0.5 * maxf(d - 34.0, 0.0), warm)
-	if side < 0.0:
+	if s > FIELD.x - 14.0 and s < FIELD.y + 38.0:
+		var warm := smoothstep(FIELD.x - 14.0, FIELD.x + 28.0, s) * (1.0 - smoothstep(FIELD.y - 14.0, FIELD.y + 38.0, s))
+		h = lerpf(h, 0.0022 * d * d + 0.5 * maxf(d - 34.0, 0.0), warm)
+	if side < 0.0 and s > 864.0 and s < 1172.0:
 		h = lerpf(h, 0.4 * smoothstep(2.0, 12.0, d) + 0.55 * maxf(d - 52.0, 0.0), hollow(s))
 	# The channel's banks, piled up by the flow itself, and lower ground behind.
-	var walled := smoothstep(CHANNEL.x - 18.0, CHANNEL.x + 10.0, s) * (1.0 - smoothstep(CHANNEL.y - 18.0, CHANNEL.y + 14.0, s))
-	if walled > 0.0:
+	if s > CHANNEL.x - 18.0 and s < CHANNEL.y + 14.0:
+		var walled := smoothstep(CHANNEL.x - 18.0, CHANNEL.x + 10.0, s) * (1.0 - smoothstep(CHANNEL.y - 18.0, CHANNEL.y + 14.0, s))
 		var top := LEVEE * (1.0 + 0.16 * rough(s * 0.6 + side * 9.0))
 		h = lerpf(h, top * smoothstep(1.4, 8.6, d) - 3.4 * smoothstep(12.0, 22.0, d) + 0.45 * maxf(d - 30.0, 0.0), walled)
 	return h + tongue(s, d, side)
 
 
 func shape(s: float, u: float) -> float:
+	if s < 680.0 or s > 1714.0:
+		return 0.0
 	var h := 0.0
 	var w := key_at(width_keys, s)
 	var mid := 1.0 - smoothstep(w - 1.0, w + 9.0, absf(u))
@@ -164,16 +168,17 @@ func snow(s: float, u: float) -> Vector2:
 	# Steam melts the snow and the cold takes it back: a sheet of ice on either hand
 	# of the thermal field, and a clean line that swings between them.
 	var line := 5.0 * sin((s - FIELD.x) * 0.036)
-	var ice := 0.9 * zone(s, 672, 836) * smoothstep(3.6, 6.4, absf(u - line)) * (1.0 - smoothstep(w - 1.0, w + 6.0, absf(u)))
+	var ice := 0.0 if s < 672.0 or s > 836.0 else 0.9 * zone(s, 672, 836) * smoothstep(3.6, 6.4, absf(u - line)) * (1.0 - smoothstep(w - 1.0, w + 6.0, absf(u)))
 	# The channel's floor is frozen down its middle; the edges still hold snow.
-	ice = maxf(ice, 0.8 * zone(s, 1356, 1546) * (1.0 - smoothstep(3.0, 6.0, absf(u + 3.0 * sin(s * 0.042)))))
+	if s > 1356.0 and s < 1546.0:
+		ice = maxf(ice, 0.8 * zone(s, 1356, 1546) * (1.0 - smoothstep(3.0, 6.0, absf(u + 3.0 * sin(s * 0.042)))))
 	# Powder lies where the wind does not get: behind each tongue, and in the hollow.
 	var powder := 0.0
 	for t in TONGUES:
 		var past := s - t.x
 		if past > t.y * 0.2 and past < t.y + 26.0:
 			powder = maxf(powder, 0.85 * smoothstep(t.y * 0.2, t.y * 0.6, past) * (1.0 - smoothstep(t.y + 6.0, t.y + 26.0, past)) * smoothstep(6.0, 10.0, u * t.z))
-	if u < 0.0 and not on_trail(s, u):
+	if u < 0.0 and s > 864.0 and s < 1172.0 and not on_trail(s, u):
 		powder = maxf(powder, 0.95 * hollow(s) * smoothstep(w - 5.0, w + 1.0, -u))
 	return Vector2(ice, minf(powder, 1.0 - ice))
 
@@ -186,18 +191,27 @@ func rock(s: float, u: float) -> float:
 	# Rock stands bare wherever the ground is steep, and in flows down the open slopes.
 	var steep := absf(flank(s, d + 1.2, side) - flank(s, maxf(d - 1.2, 0.0), side)) / 2.4
 	var r := smoothstep(0.56, 1.05, steep + 0.16 * rough(s * 2.1 + d))
-	var flow := 0.5 * rough(s * 0.16 + side * 5.0) + 0.5 * rough(d * 0.24 + s * 0.09) + 0.22 * rough(s * 1.1 - d * 0.8)
-	r = maxf(r, 0.85 * smoothstep(0.16, 0.46, flow) * smoothstep(9.0, 20.0, d))
+	if d > 9.0:
+		var flow := 0.5 * rough(s * 0.16 + side * 5.0) + 0.5 * rough(d * 0.24 + s * 0.09) + 0.22 * rough(s * 1.1 - d * 0.8)
+		r = maxf(r, 0.85 * smoothstep(0.16, 0.46, flow) * smoothstep(9.0, 20.0, d))
 	for t in trails:
+		if s < t.from_s() + 40.0 or s > t.to_s() - 60.0:
+			continue
 		var off := absf(u - (t as Cutoff).bed_at(s)) - key_at(t.half, s)
 		if s > t.from_s() + 40.0 and s < t.to_s() - 60.0 and off > -1.0:
 			r = maxf(r, 0.9 * smoothstep(0.0, 1.4, off) * (1.0 - smoothstep(t.edge - 0.6, t.edge + 1.6, off)) * smoothstep(1.4, 2.8, key_at(t.lift, s)))
 	r *= smoothstep(0.2, 1.2, d)
 	# And where the ground is too warm for snow to stay.
+	if s < 655.0 or s > 1245.0:      # the first and last of them, and their reach
+		return r
 	for v in VENTS:
+		if absf(s - v.x) > 5.4 * v.z + 0.8 or absf(u - v.y) > 5.4 * v.z + 0.8:
+			continue
 		var far := Vector2(s - v.x, u - v.y).length() + 0.8 * rough(s * 1.7 + u * 2.3)
 		r = maxf(r, 0.95 * (1.0 - smoothstep(2.6 * v.z, 5.4 * v.z, far)) * smoothstep(0.8, 2.6, d))
 	for v in POOLS:
+		if absf(s - v.x - 3.4) > v.z * 1.3 + 7.2 or absf(u - v.y) > v.z * 1.3 + 3.8:
+			continue
 		var far := Vector2(maxf(absf(s - v.x - 3.4) - 3.4, 0.0), u - v.y).length() + 0.8 * rough(s * 1.3 - u * 2.1)
 		r = maxf(r, 0.95 * (1.0 - smoothstep(v.z * 1.3, v.z * 1.3 + 3.0, far)) * smoothstep(0.8, 2.6, d))
 	return r

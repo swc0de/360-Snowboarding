@@ -5,6 +5,7 @@ extends RefCounted
 
 const CELL := 2.0
 const BIN := 16.0
+const BLOCK := 8                 ## Cells along one side of the squares the ground is worked out in.
 
 var course: CourseDef
 var origin := Vector2.ZERO
@@ -31,44 +32,64 @@ func build(def: CourseDef) -> void:
 	origin = (lo / CELL).floor() * CELL
 	nx = int((hi.x - origin.x) / CELL) + 2
 	nz = int((hi.y - origin.y) / CELL) + 2
-	var total := nx * nz
-	heights.resize(total)
-	ice.resize(total)
-	powder.resize(total)
-	inside.resize(total)
-	course_s.resize(total)
-	course_u.resize(total)
+	for a: PackedFloat32Array in [heights, ice, powder, course_s, course_u]:
+		a.clear()
+	inside.clear()
 
 	var noise := FastNoiseLite.new()
 	noise.seed = def.seed_value
 	noise.frequency = 0.02
 	noise.fractal_octaves = 3
+	# Rows are shared between threads, a strip of blocks at a time. Every cell is a
+	# sum of its own, so it comes out the same whoever works it out.
+	var strips := []
+	strips.resize(ceili(float(nz) / BLOCK))
+	var work := func(at: int) -> void: strips[at] = _strip(def, noise, at * BLOCK)
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, strips.size(), -1, true))
+	for s: Array in strips:
+		heights.append_array(s[0])
+		ice.append_array(s[1])
+		powder.append_array(s[2])
+		inside.append_array(s[3])
+		course_s.append_array(s[4])
+		course_u.append_array(s[5])
+
+
+## BLOCK rows of the ground from row `top` down: heights, ice, powder, inside, s and u.
+func _strip(def: CourseDef, noise: FastNoiseLite, top: int) -> Array:
+	var rows := mini(BLOCK, nz - top)
+	var high := PackedFloat32Array()
+	var hard := PackedFloat32Array()
+	var deep := PackedFloat32Array()
+	var near := PackedByteArray()
+	var along := PackedFloat32Array()
+	var out := PackedFloat32Array()
+	for a: PackedFloat32Array in [high, hard, deep, along, out]:
+		a.resize(rows * nx)
+	near.resize(rows * nx)
 	# Nearest centreline point per 16 m block, searched in full, so a cell beside a
 	# sharp bend never settles on the wrong leg of it.
-	const BLOCK := 8
-	var across := ceili(float(nx) / BLOCK)
 	var hints := PackedInt32Array()
-	for j in ceili(float(nz) / BLOCK):
-		for i in across:
-			hints.append(def.nearest_index_global(origin + Vector2(i + 0.5, j + 0.5) * CELL * BLOCK))
+	for i in ceili(float(nx) / BLOCK):
+		hints.append(def.nearest_index_global(origin + Vector2(i + 0.5, top / BLOCK + 0.5) * CELL * BLOCK))
 	var far := def.band + 5.0
-	for j in nz:
+	for j in rows:
 		for i in nx:
-			var p := origin + Vector2(i, j) * CELL
-			var hint := hints[(j / BLOCK) * across + i / BLOCK]
+			var p := origin + Vector2(i, top + j) * CELL
+			var hint := hints[i / BLOCK]
 			var k := j * nx + i
 			# Empty country well away from the course.
 			if p.distance_squared_to(def.line[hint]) > (far + 24.0) * (far + 24.0):
-				course_u[k] = far
-				heights[k] = def.base_height[hint] + def.beyond
-				powder[k] = 1.0
+				out[k] = far
+				high[k] = def.base_height[hint] + def.beyond
+				deep[k] = 1.0
 				continue
 			hint = def.nearest_index(p, hint)
 			var c := def.to_course(p, hint)
 			var a := absf(c.y)
-			course_s[k] = c.x
-			course_u[k] = c.y
-			inside[k] = 1 if a < def.band else 0
+			along[k] = c.x
+			out[k] = c.y
+			near[k] = 1 if a < def.band else 0
 			var w := CourseDef.key_at(def.width_keys, c.x)
 			var trail := 0.0
 			var fluff := 0.0
@@ -78,12 +99,13 @@ func build(def: CourseDef) -> void:
 					trail = on
 					fluff = t.powder
 			var rough := 0.16 + 1.5 * smoothstep(w + 2.0, w + 26.0, a) * (1.0 - trail)
-			heights[k] = def.surface(c.x, c.y) + noise.get_noise_2d(p.x, p.y) * rough
+			high[k] = def.surface(c.x, c.y) + noise.get_noise_2d(p.x, p.y) * rough
 			var snow := def.snow(c.x, c.y)
 			# Off the piste is always soft.
 			var soft := smoothstep(w - 1.0, w + 4.0, a)
-			ice[k] = snow.x * (1.0 - soft)
-			powder[k] = maxf(snow.y * (1.0 - trail), lerpf(soft, minf(soft, fluff), trail))
+			hard[k] = snow.x * (1.0 - soft)
+			deep[k] = maxf(snow.y * (1.0 - trail), lerpf(soft, minf(soft, fluff), trail))
+	return [high, hard, deep, near, along, out]
 
 
 func contains(x: float, z: float) -> bool:

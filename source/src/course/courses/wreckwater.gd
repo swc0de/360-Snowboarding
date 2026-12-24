@@ -151,22 +151,26 @@ func to_sea(s: float) -> float:
 func flank(s: float, d: float, side: float) -> float:
 	var h := super.flank(s, d, side)
 	# Cliff tops: a lip of drifted snow, and then nothing but air and the ice below.
-	var open := smoothstep(HEADLAND.x, HEADLAND.x + 60.0, s) * (1.0 - smoothstep(HEADLAND.y - 30.0, HEADLAND.y + 40.0, s))
-	if side > 0.0:
-		open *= 1.0 - 0.85 * zone(s, 330, 440)
-	var lip := 13.0 + 3.0 * rough(s * 0.42 + side * 6.0)
-	var fall := 1.1 * smoothstep(1.0, 7.0, d) - 1.25 * maxf(d - lip, 0.0)
-	h = lerpf(h, fall, open)
+	if s > HEADLAND.x and s < HEADLAND.y + 40.0:
+		var open := smoothstep(HEADLAND.x, HEADLAND.x + 60.0, s) * (1.0 - smoothstep(HEADLAND.y - 30.0, HEADLAND.y + 40.0, s))
+		if side > 0.0:
+			open *= 1.0 - 0.85 * zone(s, 330, 440)
+		var lip := 13.0 + 3.0 * rough(s * 0.42 + side * 6.0)
+		var fall := 1.1 * smoothstep(1.0, 7.0, d) - 1.25 * maxf(d - lip, 0.0)
+		h = lerpf(h, fall, open)
 	# The village stands on a shelf.
-	var shelf := smoothstep(VILLAGE.x - 40.0, VILLAGE.x + 10.0, s) * (1.0 - smoothstep(VILLAGE.y - 10.0, VILLAGE.y + 40.0, s))
-	h = lerpf(h, 0.3 * smoothstep(2.0, 9.0, d) + 0.42 * maxf(d - 26.0, 0.0), shelf)
+	if s > VILLAGE.x - 40.0 and s < VILLAGE.y + 40.0:
+		var shelf := smoothstep(VILLAGE.x - 40.0, VILLAGE.x + 10.0, s) * (1.0 - smoothstep(VILLAGE.y - 10.0, VILLAGE.y + 40.0, s))
+		h = lerpf(h, 0.3 * smoothstep(2.0, 9.0, d) + 0.42 * maxf(d - 26.0, 0.0), shelf)
 	# Low ground for the ship to lie on, inside the bend.
-	if side < 0.0:
+	if s <= 730.0:
+		return h
+	if side < 0.0 and s < 1250.0:
 		var low := smoothstep(826.0, 890.0, s) * (1.0 - smoothstep(1150.0, 1210.0, s))
 		h = lerpf(h, 0.4 * smoothstep(2.0, 12.0, d) + 0.12 * maxf(d - 58.0, 0.0), low)
 		# Both arms of the bend look into the same hollow, so they agree on how deep it is.
 		h = lerpf(h, height_at(1010.0) - height_at(s), smoothstep(34.0, 86.0, d) * smoothstep(730.0, 805.0, s) * (1.0 - smoothstep(1180.0, 1250.0, s)))
-	else:
+	elif side > 0.0 and s > 1130.0 and s < 1290.0:
 		var room := smoothstep(1130.0, 1160.0, s) * (1.0 - smoothstep(1240.0, 1290.0, s))
 		h = lerpf(h, 0.3 * smoothstep(2.0, 12.0, d) + 0.3 * maxf(d - 60.0, 0.0), room)
 	# And the shore, running down to the ice and flat along it.
@@ -180,6 +184,8 @@ func flank(s: float, d: float, side: float) -> float:
 
 
 func shape(s: float, u: float) -> float:
+	if s < 640.0 or s > 1682.0:
+		return 0.0
 	var h := 0.0
 	var w := key_at(width_keys, s)
 	var mid := 1.0 - smoothstep(w - 1.0, w + 7.0, absf(u))
@@ -208,14 +214,19 @@ func snow(s: float, u: float) -> Vector2:
 	var w := key_at(width_keys, s)
 	# Wind has polished the headlands. It comes over the left-hand cliff first, so
 	# the lee of the right-hand lip keeps a strip of good snow.
-	var ice := 0.9 * zone(s, 214, 476) * smoothstep(5.0, 1.5, u + 3.5 * sin(s * 0.045)) * smoothstep(-w - 3.0, -w + 1.0, u)
+	var ice := 0.0
+	if s > 214.0 and s < 476.0:
+		ice = 0.9 * zone(s, 214, 476) * smoothstep(5.0, 1.5, u + 3.5 * sin(s * 0.045)) * smoothstep(-w - 3.0, -w + 1.0, u)
 	# Black ice again where the sea has come up through the cracks near the end.
-	ice = maxf(ice, 0.75 * zone(s, 1690, 1776) * (1.0 - smoothstep(3.0, 5.5, absf(u - 9.0))))
+	if s > 1690.0 and s < 1776.0:
+		ice = maxf(ice, 0.75 * zone(s, 1690, 1776) * (1.0 - smoothstep(3.0, 5.5, absf(u - 9.0))))
 	var powder := 0.0
-	if u < 0.0 and not on_trail(s, u) and deck(s, u) < 0.5:       # drifted deep along the ship
+	if u < 0.0 and s > 826.0 and s < 1210.0 and not on_trail(s, u) and deck(s, u) < 0.5:       # drifted deep along the ship
 		powder = 0.95 * smoothstep(826.0, 890.0, s) * (1.0 - smoothstep(1150.0, 1210.0, s)) * smoothstep(w - 5.0, w + 1.0, -u)
-	powder = maxf(powder, 0.85 * zone(s, 1414, 1546) * smoothstep(w - 7.0, w - 3.0, absf(u)))
-	powder = maxf(powder, 0.8 * zone(s, 546, 772) * smoothstep(w - 1.5, w + 1.5, absf(u)))
+	if s > 1414.0 and s < 1546.0:
+		powder = maxf(powder, 0.85 * zone(s, 1414, 1546) * smoothstep(w - 7.0, w - 3.0, absf(u)))
+	if s > 546.0 and s < 772.0:
+		powder = maxf(powder, 0.8 * zone(s, 546, 772) * smoothstep(w - 1.5, w + 1.5, absf(u)))
 	return Vector2(ice, minf(powder, 1.0 - ice))
 
 

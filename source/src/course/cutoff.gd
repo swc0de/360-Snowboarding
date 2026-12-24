@@ -50,6 +50,8 @@ func bed_at(s: float) -> float:
 
 
 func weight(s: float, u: float) -> float:
+	if s <= ends[0].x or s >= ends[1].x:
+		return 0.0
 	return super.weight(s, u - bed_at(s) + centre_at(s))
 
 

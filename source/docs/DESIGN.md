@@ -90,6 +90,7 @@ tools/       build and capture scripts
 - A sky can have more than cloud: `afterglow` (a strip of low light), `aurora`, and `sea` with `coast` (pack ice to the horizon and
   headlands instead of mountains) are keys of a course's `look`, and off unless it sets them.
 - Textures with lettering on them (`Textures.LETTERED`) are painted on the main thread, never by the loading threads.
+- The ground is worked out in strips on several threads (`TerrainField._strip`), so `surface`, `snow` and `flank` must only read. Terms that matter on one stretch of a course are skipped everywhere else.
 - `Main` renders the 3D world into a sub-viewport, which gives both picture modes and split-screen from one path.
 - A `Seat` is one player's view: viewport, camera, HUD, sound and score. Seats share one 3D world.
 - A `GameMode` holds the rules that differ between modes: what puts one rider ahead of another (`Race.rank`), what the

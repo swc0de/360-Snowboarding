@@ -113,19 +113,23 @@ func flank(s: float, d: float, side: float) -> float:
 		var step := floorf(x)
 		h = lerpf(h, BENCH * minf(step + smoothstep(0.0, 0.34, x - step), 4.0 if side > 0.0 else 3.0) + 0.25 * maxf(d - 46.0, 0.0), cut)
 	# The hill the mine was driven into.
-	if side < 0.0:
+	if side < 0.0 and s < 76.0:
 		h += 9.5 * smoothstep(13.5, 25.0, d) * (1.0 - smoothstep(40.0, 76.0, s))
 	# Low ground inside the long bend, for the trestle to cross.
-	if side > 0.0:
+	if side > 0.0 and s > 690.0 and s < 1022.0:
 		var low := smoothstep(690.0, 752.0, s) * (1.0 - smoothstep(972.0, 1022.0, s))
 		h = lerpf(h, 0.4 * smoothstep(2.0, 12.0, d) + 0.55 * maxf(d - 54.0, 0.0), low)
 	# The mill stands in a cut of its own; the street and the yard on made ground.
+	if s <= 1040.0:
+		return h
 	var made := smoothstep(1040.0, 1070.0, s) * (1.0 - smoothstep(1880.0, 1940.0, s))
 	h = lerpf(h, 0.35 * smoothstep(1.5, 5.0, d) + 0.50 * maxf(d - lerpf(20.0, 30.0, smoothstep(1500.0, 1600.0, s)), 0.0), made)
 	return h
 
 
 func shape(s: float, u: float) -> float:
+	if s < 1376.0:
+		return 0.0
 	var h := 0.0
 	var w := key_at(width_keys, s)
 	var mid := 1.0 - smoothstep(w - 1.0, w + 7.0, absf(u))
@@ -139,11 +143,15 @@ func shape(s: float, u: float) -> float:
 func snow(s: float, u: float) -> Vector2:
 	var w := key_at(width_keys, s)
 	# The sun never gets to the right-hand side of the quarry: hard blue ice there.
-	var ice := 0.9 * zone(s, 330, 606) * smoothstep(0.5, 4.0, u + 2.5 * sin(s * 0.05)) * (1.0 - smoothstep(w, w + 3.0, u))
+	var ice := 0.0
+	var powder := 0.0
+	if s > 330.0 and s < 606.0:
+		ice = 0.9 * zone(s, 330, 606) * smoothstep(0.5, 4.0, u + 2.5 * sin(s * 0.05)) * (1.0 - smoothstep(w, w + 3.0, u))
+		powder = 0.8 * zone(s, 330, 606) * smoothstep(w - 5.0, w - 1.5, -u)
 	# Wind packs the street hard; between the houses it lies deep.
-	var powder := 0.9 * zone(s, 1206, 1506) * smoothstep(w - 1.5, w + 1.5, absf(u))
-	powder = maxf(powder, 0.8 * zone(s, 330, 606) * smoothstep(w - 5.0, w - 1.5, -u))
-	if u > 0.0 and not on_trail(s, u):
+	if s > 1206.0 and s < 1506.0:
+		powder = 0.9 * zone(s, 1206, 1506) * smoothstep(w - 1.5, w + 1.5, absf(u))
+	if u > 0.0 and s > 690.0 and s < 1022.0 and not on_trail(s, u):
 		powder = maxf(powder, 0.95 * smoothstep(690.0, 752.0, s) * (1.0 - smoothstep(972.0, 1022.0, s)) * smoothstep(w - 5.0, w + 1.0, u))
 	return Vector2(ice, minf(powder, 1.0 - ice))
 
