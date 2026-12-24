@@ -10,6 +10,7 @@ uniform vec3 window_color = vec3(0.30, 0.42, 0.66);
 uniform float flicker = 1.0;
 uniform float level = 1.0;     // Dims everything but the thing being chosen.
 uniform float lift = 0.0;      // A light from the viewer's side, for that thing.
+uniform vec3 warm = vec3(1.0); // How the wood and stone take the firelight.
 
 const vec3 FIRE_AT = vec3(-0.6, 0.62, -2.72);
 const vec3 LAMPS[3] = vec3[](vec3(0.7, 2.05, 0.3), vec3(2.9, 2.62, -2.75), vec3(3.6, 2.60, -0.3));
@@ -35,7 +36,7 @@ void vertex() {
 	lit *= level;
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - w);
 	lit += lift * vec3(0.98, 0.94, 0.90) * (0.25 + 0.75 * max(dot(n, eye), 0.0));
-	lit = min(lit, vec3(1.5)) * COLOR.rgb * (1.0 + UV2.x);
+	lit = min(lit, vec3(1.5)) * COLOR.rgb * (1.0 + UV2.x) * warm;
 }
 
 void fragment() {

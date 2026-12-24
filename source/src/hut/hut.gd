@@ -103,9 +103,22 @@ func blob(at: Vector3, size: Vector2, turn := 0.0) -> MeshInstance3D:
 
 # --- Building ---------------------------------------------------------------
 
+## How deep the firelight sinks into what the room is built of: red gold in the
+## logs, brown in the boards, least in the stone. Paint, cloth, iron, paper and
+## snow are not listed and keep their own colours.
+const WARMTH := {
+	"log": Vector3(1.04, 0.83, 0.64), "chink": Vector3(1.02, 0.84, 0.64), "end": Vector3(1.04, 0.86, 0.68), "cut": Vector3(1.04, 0.86, 0.68),
+	"bark": Vector3(1.04, 0.86, 0.68), "split": Vector3(1.04, 0.86, 0.68), "floor": Vector3(1.24, 0.91, 0.58), "roof": Vector3(1.20, 0.93, 0.72),
+	"beam": Vector3(1.02, 0.86, 0.74), "pine": Vector3(0.98, 0.84, 0.68), "table": Vector3(1.05, 0.86, 0.64), "crate": Vector3(1.06, 0.88, 0.66),
+	"stone": Vector3(0.97, 0.90, 0.82), "rock": Vector3(0.97, 0.90, 0.84), "slab": Vector3(1.00, 0.90, 0.80), "mat": Vector3(1.04, 0.88, 0.70),
+}
+
+
 func _mat(key: String) -> ShaderMaterial:
 	if not _by_tex.has(key):
-		_by_tex[key] = own_mat(HutPaint.get_tex(key))
+		var m := own_mat(HutPaint.get_tex(key))
+		m.set_shader_parameter("warm", WARMTH.get(key.rstrip("0123456789"), Vector3.ONE))
+		_by_tex[key] = m
 	return _by_tex[key]
 
 
@@ -397,7 +410,7 @@ func _floor() -> void:
 			if HALF.x - x - long < 0.3:
 				long = HALF.x - x
 			strip = (strip + dice.randi_range(1, 3)) % HutPaint.STRIPS
-			var tone: Color = [Color(0.93, 0.99, 1.08), Color(0.99, 1.02, 1.04), Color(0.86, 0.94, 1.06), Color(0.93, 0.95, 0.98)][dice.randi_range(0, 3)]
+			var tone: Color = [Color(0.98, 0.98, 1.02), Color(1.04, 1.02, 0.99), Color(0.90, 0.93, 1.00), Color(0.98, 0.94, 0.92)][dice.randi_range(0, 3)]
 			tone *= dice.randf_range(0.84, 1.12)
 			var u := dice.randi_range(0, 3) * JOIST / k.span.x
 			var v := float(strip) / HutPaint.STRIPS
