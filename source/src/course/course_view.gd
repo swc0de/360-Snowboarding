@@ -3,15 +3,21 @@ extends Node3D
 ## Turns a TerrainField into meshes: snow, ramps, trees, markers, gates, sky.
 
 const CHUNK := 32
+const YARD := 48.0         ## Metres a side of the squares that scenery is gathered into.
+const FINE := 100.0        ## How far off small parts are still drawn.
 
 var field: TerrainField
 var course: CourseDef
 var _node_h: PackedFloat32Array
 var _node_n: PackedVector3Array
 var _sun_seen: PackedFloat32Array
+var _sun: Vector3
 var _peaks: Image
 var _cloud: Image
 var _rng := RandomNumberGenerator.new()
+var _stock := {}           ## [material, square] -> the kit everything there is added to.
+var _mats := {}            ## Material by name.
+var _late: Array[Vector3] = []   ## Solid things that are new since 2.5: added after all the old ones.
 
 
 func setup(terrain: TerrainField) -> void:
@@ -48,6 +54,9 @@ func setup(terrain: TerrainField) -> void:
 	for at in course.splits:
 		_make_split(at)
 	course.decorate(self)
+	for o in _late:
+		field.add_obstacle(o.x, o.y, o.z)
+	_unload()
 	for id: int in jobs:
 		WorkerThreadPool.wait_for_task_completion(id)
 	_make_sky()
@@ -57,6 +66,7 @@ func setup(terrain: TerrainField) -> void:
 
 func _apply_look() -> void:
 	var k := course.look
+	_sun = (k.sun_dir as Vector3).normalized()
 	var rs := RenderingServer
 	rs.global_shader_parameter_set("sun_dir", (k.sun_dir as Vector3).normalized())
 	for p: String in ["sun_color", "shade_color", "fog_color"]:
@@ -254,9 +264,98 @@ func _make_ramp(r: Ramp) -> void:
 		kit.uv_rect = Rect2(0.4, 0.45, 0.2, 0.05)
 		kit.face(p0, b0, b1, p1, Color(0.72, 0.80, 0.95))
 	var m := MeshInstance3D.new()
-	m.mesh = kit.build()
+	m.mesh = kit.build(true)
 	m.material_override = Materials.textured(Textures.get_tex("ramp"))
 	add_child(m)
+
+
+# --- Gathering ---------------------------------------------------------------
+#
+# Things are built one by one but drawn by the yard: everything of one material
+# in one square of the hill goes into one mesh.
+
+## The kit that things of this material are added to round here.
+func stock(mat: String, at: Vector3) -> SlopeKit:
+	var key := [mat, floori(at.x / YARD), floori(at.z / YARD)]
+	if not _stock.has(key):
+		_stock[key] = SlopeKit.new()
+	return _stock[key]
+
+
+## Something standing at a course position, turned by `turn`. Build it, then call its `done`.
+func prop(s: float, u: float, turn := 0.0, dice := 1) -> Prop:
+	var xf := frame(s, u)
+	xf.basis = xf.basis * Basis(Vector3.UP, turn)
+	return Prop.new(self, xf, dice)
+
+
+## Makes something new solid. It goes on the list after everything 2.5 had.
+func solid(at: Vector3, r: float) -> void:
+	_late.append(Vector3(at.x, at.z, r))
+
+
+func material(name: String) -> ShaderMaterial:
+	if not _mats.has(name):
+		var m: ShaderMaterial
+		match name:
+			"kit", "kit_fine":
+				m = Materials.shader_tex("lamp", Textures.get_tex("kit"))
+				m.set_shader_parameter("fill", course.look.get("prop_fill", 0.12))
+			"contact": m = Materials.shader("contact")
+			_: m = Materials.textured(Textures.get_tex(name), course.look.get("prop_fill", 0.12))
+		_mats[name] = m
+	return _mats[name]
+
+
+## Turns the gathered kits into meshes. The sums are shared between threads.
+func _unload() -> void:
+	var keys := _stock.keys()
+	var kits := _stock.values()
+	var made := []
+	made.resize(kits.size())
+	var work := func(i: int) -> void:
+		if kits[i].indices.size():
+			made[i] = kits[i].surface(true)
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, kits.size()))
+	for i in keys.size():
+		if made[i] == null:
+			continue
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made[i])
+		var m := MeshInstance3D.new()
+		m.mesh = mesh
+		m.material_override = material(keys[i][0])
+		var box := mesh.get_aabb()
+		m.visibility_range_end = FINE + box.size.length() * 0.5 if keys[i][0] in ["kit_fine", "contact"] else _seen_to(box)
+		add_child(m)
+	_stock.clear()
+
+
+## The light on the snow at a point, against what the same snow would get in the
+## open by day: tree shade, hollows and lamps. Matches terrain.gdshader.
+func light_at(x: float, z: float, n: Vector3) -> Color:
+	var i := clampi(roundi((x - field.origin.x) / TerrainField.CELL), 1, field.nx - 2)
+	var j := clampi(roundi((z - field.origin.y) / TerrainField.CELL), 1, field.nz - 2)
+	var at := j * field.nx + i
+	var sun: Color = course.look.sun_color
+	var shade: Color = course.look.shade_color
+	var sky := 0.90 + 0.10 * n.y
+	var hit := maxf(n.dot(_sun) * 0.85 + 0.15, 0.0)
+	var open := shade * sky + sun * hit
+	var here := shade * sky + sun * (hit * _sun_seen[at])
+	var g := course.glow(field.course_s[at], field.course_u[at])
+	if g > 0.01:
+		var lamp: Color = course.look.get("glow_light", Color(1.30, 0.84, 0.52))
+		var warm := clampf(1.8 * (1.0 - lamp.b / lamp.r), 0.0, 1.0)
+		here = Color(lerpf(here.r, maxf(here.r, lamp.r), g),
+			lerpf(here.g, maxf(here.g * lerpf(1.0, 0.86, warm), lamp.g), lerpf(g, pow(g, 0.75), warm)),
+			lerpf(here.b, maxf(here.b * (1.0 - warm), lamp.b), lerpf(g, minf(g * 2.4, 1.0) * lerpf(0.6, 1.0, g), warm)))
+	return Color(here.r / open.r, here.g / open.g, here.b / open.b)
+
+
+## The same for snow that has been sampled already.
+func snow_light(g: GroundSample, at: Vector3) -> Color:
+	return light_at(at.x, at.z, g.normal)
 
 
 # --- Scenery ----------------------------------------------------------------
@@ -363,7 +462,7 @@ func _make_markers() -> void:
 			s += course.pole_gap
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = kits[side].build()
+		mm.mesh = kits[side].build(true)
 		mm.instance_count = spots.size()
 		for i in spots.size():
 			mm.set_instance_transform(i, spots[i])
@@ -372,7 +471,7 @@ func _make_markers() -> void:
 
 func place(kit: MeshKit, mat: Material, xf: Transform3D) -> void:
 	var m := MeshInstance3D.new()
-	m.mesh = kit.build()
+	m.mesh = kit.build(true)
 	m.material_override = mat
 	m.transform = xf
 	m.visibility_range_end = _seen_to(m.mesh.get_aabb())
@@ -574,7 +673,7 @@ func _make_rocks() -> void:
 		kit.verts[i] *= Vector3(1.0 + 0.18 * sin(j * 2.6), 1.0 + 0.16 * cos(j * 1.9), 1.0 + 0.18 * cos(j * 3.1))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = kit.build()
+	mm.mesh = kit.build(true)
 	mm.instance_count = spots.size()
 	for i in spots.size():
 		mm.set_instance_transform(i, spots[i])

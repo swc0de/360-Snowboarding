@@ -9,6 +9,7 @@ static func get_tex(name: String) -> ImageTexture:
 	if not _cache.has(name):
 		var img: Image
 		match name:
+			"kit": img = SlopePaint.kit()
 			"packed": img = _packed()
 			"powder": img = _powder()
 			"ice": img = _ice()

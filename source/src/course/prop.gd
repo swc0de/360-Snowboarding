@@ -1,0 +1,157 @@
+class_name Prop
+extends RefCounted
+## One thing standing on the slope, built upright in its own space: +X across
+## the piste, +Z back uphill, the origin on the snow. It knows where the snow
+## lies all round it, so that nothing hovers, and settles into the hill when it
+## is done: shade in its lower parts, a soft shadow and a skirt of snow at its foot.
+
+const T := SlopePaint.Tile
+
+var view: CourseView
+var xf: Transform3D
+var k: SlopeKit                 ## What can be seen from afar.
+var fine: SlopeKit              ## Small parts, only drawn close by.
+var rng: RandomNumberGenerator  ## For looks only. Never for where things stand.
+var soil := 0.9                 ## Metres up from the snow over which the shade fades.
+var damp := 0.42                ## How dark it is at the foot.
+var tone := Color.WHITE         ## Light reaching this spot, against open daylight.
+var _g := GroundSample.new()
+var _back: Transform3D
+
+
+func _init(owner: CourseView, at: Transform3D, dice := 1) -> void:
+	view = owner
+	xf = at
+	_back = at.affine_inverse()
+	k = SlopeKit.new(dice)
+	fine = SlopeKit.new(dice + 71)
+	rng = k.rng
+	tone = view.light_at(xf.origin.x, xf.origin.z, Vector3.UP)
+
+
+## Height of the snow under a point, in this thing's own space.
+func snow_y(x: float, z: float) -> float:
+	var p := xf * Vector3(x, 0, z)
+	view.field.sample(p.x, p.z, _g)
+	return _g.height - xf.origin.y
+
+
+## A point on the snow, or `up` metres over it.
+func on_snow(x: float, z: float, up := 0.0) -> Vector3:
+	return Vector3(x, snow_y(x, z) + up, z)
+
+
+## The lowest and highest snow under an oblong.
+func span_y(hx: float, hz: float) -> Vector2:
+	var out := Vector2(INF, -INF)
+	for x: float in [-1.0, 0.0, 1.0]:
+		for z: float in [-1.0, 0.0, 1.0]:
+			var y := snow_y(x * hx, z * hz)
+			out = Vector2(minf(out.x, y), maxf(out.y, y))
+	return out
+
+
+## Snow drifted up against a round foot.
+func mound(x: float, z: float, r: float, high := 0.22, wide := 0.7, n := 7, squash := 1.0, dark := 0.55) -> void:
+	var ring := PackedVector2Array()
+	var turn := rng.randf()
+	for i in n:
+		var a := TAU * (i + turn) / n
+		ring.append(Vector2(x + cos(a) * r, z + sin(a) * r * squash))
+	drift(ring, high, wide, dark)
+
+
+## The same round an oblong foot, `hx` by `hz` from its middle.
+func skirt(x: float, z: float, hx: float, hz: float, high := 0.35, wide := 1.0, dark := 0.6, every := 2.2) -> void:
+	var ring := PackedVector2Array()
+	var c := [Vector2(hx, -hz), Vector2(hx, hz), Vector2(-hx, hz), Vector2(-hx, -hz)]
+	for i in 4:
+		var a: Vector2 = c[i]
+		var b: Vector2 = c[(i + 1) % 4]
+		var n := maxi(roundi(a.distance_to(b) / every), 1)
+		for j in n:
+			ring.append(Vector2(x, z) + a.lerp(b, float(j) / n))
+	drift(ring, high, wide, dark)
+
+
+## Snow piled against any outline, given clockwise from above, and the soft
+## shadow beyond it. The outer edge runs into the hill and is lit as the hill is.
+func drift(ring: PackedVector2Array, high: float, wide: float, dark := 0.55) -> void:
+	var n := ring.size()
+	var out := PackedVector2Array()
+	for i in n:
+		var d := (ring[(i + 1) % n] - ring[posmod(i - 1, n)]).normalized()
+		out.append(Vector2(d.y, -d.x))
+	var mid := Vector2.ZERO
+	for q in ring:
+		mid += q / n
+	if (ring[0] - mid).dot(out[0]) < 0.0:
+		for i in n:
+			out[i] = -out[i]
+	var flip := _back.basis
+	if high > 0.0:
+		k.tile(T.SNOW)
+		var first := k.verts.size()
+		for i in n + 1:
+			var j := i % n
+			for lane in 3:
+				var reach: float = [-0.06, 0.42, 1.0][lane] * wide * (rng.randf_range(0.8, 1.2) if lane == 1 else 1.0)
+				var q := ring[j] + out[j] * reach
+				var y := snow_y(q.x, q.y)
+				var lift: float = [1.0, 0.42, 0.0][lane] * high
+				var v := k.vert(Vector3(q.x, y + lift - (0.05 if lane == 2 else 0.0), q.y), view.snow_light(_g, xf * Vector3(q.x, 0, q.y)) * ([0.74, 0.96, 1.0][lane] as float), Vector2(i % 2, lane * 0.5))
+				if lane == 2:
+					k.fixed[v] = flip * _g.normal
+			if i == n:      # the ring closes on itself exactly
+				for lane in 3:
+					k.verts[k.verts.size() - 3 + lane] = k.verts[first + lane]
+		for i in n:
+			for lane in 2:
+				var a := first + i * 3 + lane
+				k.tri(a, a + 1, a + 4)
+				k.tri(a, a + 4, a + 3)
+		k._face_up(first, Vector3.UP)
+	if dark > 0.0:
+		shadow(ring, out, wide, dark)
+
+
+## The dark patch round a foot. Laid on the snow by a shader of its own.
+func shadow(ring: PackedVector2Array, out: PackedVector2Array, wide: float, dark: float) -> void:
+	var kit := view.stock("contact", xf.origin)
+	var first := kit.verts.size()
+	var n := ring.size()
+	for i in n:
+		for lane in 2:
+			var q := ring[i] + out[i] * (wide * 1.5 + 0.25 if lane == 1 else -0.1)
+			var p := xf * on_snow(q.x, q.y, 0.03)
+			kit.vert(p, Color(1, 1, 1, dark if lane == 0 else 0.0))
+	for i in n:
+		var a := first + i * 2
+		var b := first + ((i + 1) % n) * 2
+		kit.tri(a, a + 1, b + 1)
+		kit.tri(a, b + 1, b)
+	kit._face_up(first, Vector3.UP)
+
+
+## Settles what has been built into the hill and hands it over to be drawn.
+func done() -> void:
+	view.field.sample(xf.origin.x, xf.origin.z, _g)
+	var n := _back.basis * _g.normal
+	var slope := Vector2(-n.x / n.y, -n.z / n.y)
+	for kit: SlopeKit in [k, fine]:
+		if kit.verts.is_empty():
+			continue
+		for i in kit.verts.size():
+			var uv := kit.uvs[i]
+			# Lamps are lamps, and snow that has drifted up already matches the hill.
+			if (uv.x > 0.75 and uv.y > 0.75) or kit.fixed.has(i):
+				continue
+			var v := kit.verts[i]
+			var up := v.y - v.x * slope.x - v.z * slope.y
+			var c := kit.colors[i] * tone
+			if up < soil and not (uv.x > 0.75 and uv.y < 0.25):
+				c *= lerpf(1.0 - damp, 1.0, smoothstep(-0.1, soil, up))
+			kit.colors[i] = c
+	view.stock("kit", xf.origin).append(k, xf)
+	if fine.verts.size():
+		view.stock("kit_fine", xf.origin).append(fine, xf)

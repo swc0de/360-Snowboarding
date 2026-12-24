@@ -7,6 +7,7 @@ uniform float glow = 0.0;
 // Soft light from the viewer's side. Keeps riders bold against a low sun.
 uniform float fill = 0.0;
 
+// UV2.x is how far COLOR went over 1 (MeshKit.build). It is 0 where a mesh has none.
 varying vec3 lit;
 varying float fogged;
 
@@ -17,6 +18,7 @@ void vertex() {
 	float facing = max(dot(n, normalize(CAMERA_POSITION_WORLD - w)), 0.0);
 	lit = mix(lit, (vec3(0.62, 0.62, 0.68) + 0.48 * facing) * fill_tint + 0.30 * sun_color * max(dot(n, sun_dir), 0.0), fill);
 	lit = mix(lit, vec3(1.0), glow);
+	lit *= 1.0 + UV2.x;
 	fogged = fog_amount(distance(CAMERA_POSITION_WORLD, w));
 }
 

@@ -5,18 +5,26 @@ render_mode unshaded, shadows_disabled;
 // A prop with lights painted into it: where the texture's alpha is low the
 // colour glows by itself, and carries a little further through the mist.
 uniform sampler2D tex : filter_linear_mipmap, repeat_enable;
+// Soft light from the viewer's side, as in prop.gdshader.
+uniform float fill = 0.0;
 
 varying vec3 lit;
+varying vec3 tint;
 varying float dist;
 
 void vertex() {
-	lit = sunlit(normalize(MODEL_NORMAL_MATRIX * NORMAL), 1.0);
-	dist = distance(CAMERA_POSITION_WORLD, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	lit = sunlit(n, 1.0);
+	float facing = max(dot(n, normalize(CAMERA_POSITION_WORLD - w)), 0.0);
+	lit = mix(lit, (vec3(0.62, 0.62, 0.68) + 0.48 * facing) * fill_tint + 0.30 * sun_color * max(dot(n, sun_dir), 0.0), fill);
+	tint = COLOR.rgb * (1.0 + UV2.x);
+	dist = distance(CAMERA_POSITION_WORLD, w);
 }
 
 void fragment() {
 	vec4 c = tex3(tex, UV);
 	float on = 1.0 - c.a;
-	vec3 shaded = c.rgb * COLOR.rgb * lit;
-	ALBEDO = mix(mix(shaded, c.rgb * 1.08, on), fog_color, fog_amount(dist * mix(1.0, 0.7, on)));
+	c.rgb *= tint;
+	ALBEDO = mix(mix(c.rgb * lit, c.rgb * 1.08, on), fog_color, fog_amount(dist * mix(1.0, 0.7, on)));
 }

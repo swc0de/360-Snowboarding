@@ -43,6 +43,11 @@ void fragment() {
 		c = mix(c, r * lit * 1.12, smoothstep(0.44, 0.56, ragged));
 	}
 	float flicker = 1.0 - glow_flicker + glow_flicker * sin(fx_time * 9.0 + sin(fx_time * 5.3) * 2.0);
-	c = mix(c, max(c, bare * glow_light), COLOR.b * flicker);
+	// Lamplight. Blue gives way first and red last: mixed evenly, blue snow would
+	// pass through pink on its way to amber.
+	float g = clamp(COLOR.b * flicker, 0.0, 1.0);
+	float warm = clamp(1.8 * (1.0 - glow_light.b / glow_light.r), 0.0, 1.0);
+	vec3 share = mix(vec3(g), vec3(g, pow(g, 0.75), min(g * 2.4, 1.0) * mix(0.6, 1.0, g)), warm);
+	c = mix(c, max(c * mix(vec3(1.0), vec3(1.0, 0.86, 0.0), warm), bare * glow_light), share);
 	ALBEDO = mix(c, fog_color, fogged);
 }

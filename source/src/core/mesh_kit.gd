@@ -11,6 +11,7 @@ var indices := PackedInt32Array()
 var uv_rect := Rect2(0, 0, 1, 1)  ## Part of the texture new geometry is mapped to.
 var bones := PackedInt32Array()     ## Four per vertex, only filled by `body`.
 var weights := PackedFloat32Array()
+var fixed := {}                   ## Vertex -> normal, where it should not follow the faces.
 var _seams := PackedInt32Array()  ## Vertex pairs that share a normal across a texture seam.
 
 
@@ -150,24 +151,37 @@ func _cap(start: int, ring: Array, sides: int, up: bool) -> void:
 ## Adds another kit's geometry, transformed.
 func append(other: MeshKit, xf := Transform3D.IDENTITY) -> void:
 	var base := verts.size()
-	for i in other.verts.size():
-		vert(xf * other.verts[i], other.colors[i])
-		uvs[-1] = other.uvs[i]
+	verts.append_array(xf * other.verts)
+	colors.append_array(other.colors)
+	uvs.append_array(other.uvs)
+	normals.append_array(other.normals)
 	for i in other._seams:
 		_seams.append(base + i)
-	var mirrored := xf.basis.determinant() < 0.0
-	for i in range(0, other.indices.size(), 3):
-		if mirrored:
-			tri(base + other.indices[i], base + other.indices[i + 2], base + other.indices[i + 1])
-		else:
-			tri(base + other.indices[i], base + other.indices[i + 1], base + other.indices[i + 2])
+	for i: int in other.fixed:
+		fixed[base + i] = xf.basis * (other.fixed[i] as Vector3)
+	var more := other.indices.duplicate()
+	if xf.basis.determinant() < 0.0:
+		for i in range(0, more.size(), 3):
+			var b := more[i + 1]
+			more[i + 1] = more[i + 2]
+			more[i + 2] = b
+	for i in more.size():
+		more[i] += base
+	indices.append_array(more)
 
 
 ## Meshes store colour in 8 bits, so anything brighter than 1 is cut off. With
 ## `bright` set, such a colour is scaled to fit and how far it went over is kept
-## in UV2.x, for shaders that multiply by COLOR.rgb * (1.0 + UV2.x). Only the
-## hut's does: scenery is tuned to being cut off, so it is left alone.
+## in UV2.x, for shaders that multiply by COLOR.rgb * (1.0 + UV2.x). The hut and
+## everything on the slopes use it. Riders are tuned to being cut off.
 func build(bright := false) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface(bright))
+	return mesh
+
+
+## The arrays `build` makes a mesh of. Safe to work out on another thread.
+func surface(bright := false) -> Array:
 	for i in normals.size():
 		normals[i] = Vector3.ZERO
 	for i in range(0, indices.size(), 3):
@@ -185,6 +199,8 @@ func build(bright := false) -> ArrayMesh:
 		normals[_seams[i + 1]] = both
 	for i in normals.size():
 		normals[i] = normals[i].normalized() if normals[i].length_squared() > 1e-12 else Vector3.UP
+	for i: int in fixed:
+		normals[i] = fixed[i]
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -197,9 +213,7 @@ func build(bright := false) -> ArrayMesh:
 	if bones.size() == verts.size() * 4:
 		arrays[Mesh.ARRAY_BONES] = bones
 		arrays[Mesh.ARRAY_WEIGHTS] = weights
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return arrays
 
 
 ## Moves whatever is over 1 out of the colours and into UV2, if there is any.
