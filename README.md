@@ -90,7 +90,7 @@ The [full manual](source/docs/MANUAL.md) has every grab, board, rival and shortc
 ## Under the bonnet
 
 Built in [Godot 4.6](https://godotengine.org). Every rider, tree, mountain and letter is made by code: no model files, no
-downloaded textures. The picture is drawn at 520 lines with small, blurry textures, and the lettering at 360, in square pixels.
+downloaded textures. The picture is drawn at 420 lines with small, blurry textures, and the lettering at 360, in square pixels.
 Set **PICTURE** to **240 LINES** in the options for the full 320x240 experience.
 
 It all lives in [`source/`](source/), with notes on running, testing and building it.

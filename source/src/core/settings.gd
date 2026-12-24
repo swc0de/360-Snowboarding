@@ -5,7 +5,7 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 const OLD_NAME := "Coldline"    ## What the game, and so its save folder, was called before 1.0.1.
-const PICTURES: Array[String] = ["240 LINES", "520 LINES", "HD"]
+const PICTURES: Array[String] = ["240 LINES", "420 LINES", "520 LINES", "HD"]
 
 static var music := 7            ## 0 to 10.
 static var sound := 8
@@ -25,7 +25,9 @@ static func read() -> void:
 	cfg.load(PATH)
 	music = clampi(cfg.get_value("audio", "music", music), 0, 10)
 	sound = clampi(cfg.get_value("audio", "sound", sound), 0, 10)
-	picture = clampi(cfg.get_value("video", "picture", 0 if cfg.get_value("video", "low_res", false) else picture), 0, PICTURES.size() - 1)
+	# Before 2.5 the choices were 240, 520 and HD, under another name. 520 was the default, so it becomes the new one.
+	var was: int = clampi(cfg.get_value("video", "picture", 0 if cfg.get_value("video", "low_res", false) else 1), 0, 2)
+	picture = clampi(cfg.get_value("video", "resolution", [0, 1, 3][was]), 0, PICTURES.size() - 1)
 	fullscreen = cfg.get_value("video", "fullscreen", fullscreen)
 	rumble = cfg.get_value("input", "rumble", rumble)
 	for name: String in ["Music", "Sound"]:
@@ -67,7 +69,7 @@ static func save() -> void:
 	cfg.load(PATH)
 	cfg.set_value("audio", "music", music)
 	cfg.set_value("audio", "sound", sound)
-	cfg.set_value("video", "picture", picture)
+	cfg.set_value("video", "resolution", picture)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("input", "rumble", rumble)
 	cfg.save(PATH)
@@ -75,4 +77,4 @@ static func save() -> void:
 
 ## How many lines to draw the world at, for a picture this tall on the screen.
 static func lines(tall: float) -> int:
-	return [240, 520, clampi(roundi(tall), 520, 1080)][picture]
+	return [240, 420, 520, clampi(roundi(tall), 520, 1080)][picture]

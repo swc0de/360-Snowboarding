@@ -154,14 +154,16 @@ func _ready() -> void:
 	await wait(0.3)
 	key(KEY_ESCAPE, false)
 	check("pause resumes", r.pos != held and game._hud.card == "")
-	check("picture is 520 lines, HUD 360", game.seats[0].world.size.y == 520 and game.seats[0].hud_view.size.y == 360, game.seats[0].world.size)
-	for i in 2:
+	check("picture is 420 lines, HUD 360", game.seats[0].world.size.y == 420 and game.seats[0].hud_view.size.y == 360, game.seats[0].world.size)
+	for i in 3:
 		key(KEY_F2, true)
 		await wait(0.1)
 		key(KEY_F2, false)
 		await wait(0.05)
 		if i == 0:
-			check("F2 switches to HD, the window's own lines", game.seats[0].world.size.y == clampi(get_window().size.y, 520, 1080), game.seats[0].world.size)
+			check("F2 switches to 520 lines", game.seats[0].world.size.y == 520, game.seats[0].world.size)
+		if i == 1:
+			check("then to HD, the window's own lines", game.seats[0].world.size.y == clampi(get_window().size.y, 520, 1080), game.seats[0].world.size)
 	check("and then to 320 x 240", game.seats[0].world.size == Vector2i(320, 240), game.seats[0].world.size)
 	key(KEY_R, true)
 	await wait(0.1)
@@ -216,7 +218,7 @@ func _ready() -> void:
 	cfg.set_value("bindings", "jump", ["k:N", "b:0"])
 	cfg.save(Bindings.PATH)
 	await start_game()
-	check("picture choice is saved", cfg.get_value("video", "picture") == 0 and game.seats[0].world.size.y == 240)
+	check("picture choice is saved", cfg.get_value("video", "resolution") == 0 and game.seats[0].world.size.y == 240)
 	await wait(3.2)
 	key(KEY_N, true)
 	await wait(0.4)

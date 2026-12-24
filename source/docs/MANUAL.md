@@ -21,7 +21,7 @@ Windows may show a SmartScreen notice because the file is not signed: choose *Mo
 | Get up sooner after a fall | Tap Space | Tap A |
 | Brake | S | LT |
 | Restart / pause | R / Esc | View / Start |
-| Picture: 520 lines, HD or 240 lines | F2 | |
+| Picture: 420 lines, 520 lines, HD or 240 lines | F2 | |
 | Back to the hut | M while paused | Y while paused |
 | Skip a lesson (Training) | N | Y |
 | Fullscreen | F11 | |
@@ -38,7 +38,7 @@ The title has RIDE, RECORDS, OPTIONS and QUIT. Options are also in the pause men
 | Option | What it does |
 | --- | --- |
 | Music, sound | Volume from 0 to 10 |
-| Picture | 240 lines (320x240), 520 lines (the default), or HD, which draws at the window's own height up to 1080 |
+| Picture | 240 lines (320x240), 420 lines (the default), 520 lines, or HD, which draws at the window's own height up to 1080 |
 | Fullscreen, rumble | On or off |
 | Keys, controller | Pick a row and press the new key. If another row had it, the two swap. |
 

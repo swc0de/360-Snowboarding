@@ -188,7 +188,7 @@ func versus() -> void:
 	var a: RiderPhysics = game.seats[0].rider
 	var b: RiderPhysics = game.seats[1].rider
 	check("two players and two rivals", game.race.entries.size() == 4 and game.seats.size() == 2 and game.race.entries[1].rival == null)
-	check("two pictures of the same hill", game.seats[0].world.world_3d == game.seats[1].world.world_3d and game.seats[1].world.size.y == 260, game.seats[1].world.size)
+	check("two pictures of the same hill", game.seats[0].world.world_3d == game.seats[1].world.world_3d and game.seats[1].world.size.y == 210, game.seats[1].world.size)
 	await wait(4.0)
 	key(KEY_D, true)
 	await wait(0.4)
