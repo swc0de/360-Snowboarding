@@ -15,6 +15,7 @@ const RACK_X := 4.18
 const RACK_Z := -0.3
 const NOTICE := Vector3(2.95, 1.62, -3.30)
 const TIES: Array[float] = [-2.7, 0.7, 3.4]          ## Beams from the front wall to the back.
+const RAFTER := 1.4                                  ## From one rafter to the next.
 
 var cards: Array[Node3D] = []       ## One notice for each mode.
 var door := Node3D.new()
@@ -193,7 +194,7 @@ static func _cuts(from: Vector3, run: Vector3, near: Array[Array], step := 0.8) 
 	var out := PackedFloat32Array([0.0])
 	for m in marks:
 		var last := out[-1] * long
-		if m > long or m < 0.12 or m - last < 0.12 and m < long:
+		if m > long or m < long and (m < 0.12 or m - last < 0.12):
 			continue
 		if m == long and m - last < 0.12 and out.size() > 1:
 			out[-1] = 1.0
@@ -308,22 +309,144 @@ func _timber(a: Vector3, b: Vector3, thick: Vector2, key := "beam", col := Color
 
 
 func _shell() -> void:
-	_kit("plank").sheet(Vector3(-HALF.x, 0, -HALF.y), Vector3(HALF.x * 2.0, 0, 0), Vector3(0, 0, HALF.y * 2.0), 18, 14, Color(0.95, 0.92, 0.90), Vector2(5, 7))
 	# No logs where the chimney and the notice board hide them.
 	_wall(Vector3(0, 0, -HALF.y), Vector3.BACK, HALF.x, [Rect2(-1.62, -0.2, 2.04, 1.55), Rect2(-1.25, 1.35, 1.30, 1.55), Rect2(2.06, 1.05, 1.78, 1.20)], 0.0)
 	_wall(Vector3(0, 0, HALF.y), Vector3.FORWARD, HALF.x, [DOOR], 0.0)
 	_wall(Vector3(-HALF.x, 0, 0), Vector3.RIGHT, HALF.y, [WINDOW], ROW * 0.5, true)
 	_wall(Vector3(HALF.x, 0, 0), Vector3.LEFT, HALF.y, [], ROW * 0.5, true)
-	# Roof boards from the ridge down to each eave, with rafters under them.
+	_floor()
+	_roof()
+
+
+# --- Floor and roof ---------------------------------------------------------
+
+const JOIST := 0.64        ## Boards are nailed, and end, on a joist.
+
+
+## How feet have treated the boards at `p`: scrubbed pale on the way from the door
+## to the fire, dark and wet just inside the door.
+static func _tread(p: Vector3) -> Color:
+	var a := Vector2(0.05, 3.2)
+	var b := Vector2(1.05, -1.9)       # round the rug, not over it
+	var q := Vector2(p.x, p.z)
+	var way := q.distance_to(a + (b - a) * clampf((q - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0))
+	var pale := 1.0 - smoothstep(0.15, 0.85, way)
+	var wet := 1.0 - smoothstep(0.30, 1.05, Vector2(q.x * 0.85, q.y - 3.05).length())
+	var light := 1.0 + 0.34 * pale - 0.58 * wet
+	return Color(light, light * (1.0 + 0.02 * pale), light * (1.0 + 0.06 * wet))
+
+
+## Boards of any width and length, laid along the room.
+func _floor() -> void:
+	var k := _kit("floor")
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 21
+	var hearth := Rect2(-1.93, -3.5, 2.66, 1.22)
+	var z := -HALF.y
+	var strip := 0
+	while z < HALF.y - 0.01:
+		var wide := dice.randf_range(0.17, 0.26)
+		if HALF.y - z - wide < 0.12:
+			wide = HALF.y - z
+		var x := -HALF.x
+		var lead := JOIST * dice.randi_range(1, 4)
+		while x < HALF.x - 0.01:
+			var long := minf(lead, HALF.x - x)
+			lead = JOIST * dice.randi_range(3, 6)
+			if HALF.x - x - long < 0.3:
+				long = HALF.x - x
+			strip = (strip + dice.randi_range(1, 3)) % HutPaint.STRIPS
+			var tone: Color = [Color(1.0, 1.0, 1.0), Color(1.06, 1.02, 0.96), Color(0.92, 0.94, 0.97), Color(0.98, 0.94, 0.90)][dice.randi_range(0, 3)]
+			tone *= dice.randf_range(0.84, 1.12)
+			var u := dice.randi_range(0, 3) * JOIST / k.span.x
+			var v := float(strip) / HutPaint.STRIPS
+			var uv := Rect2(u, v, long / k.span.x, 1.0 / HutPaint.STRIPS)
+			if dice.randf() < 0.5:
+				uv = Rect2(u, v + uv.size.y, uv.size.x, -uv.size.y)
+			if not (hearth.has_point(Vector2(x + 0.05, z + 0.02)) and hearth.has_point(Vector2(x + long, z + wide))):
+				_plank(k, Vector3(x, 0, z), Vector3(long, 0, 0), Vector3(0, 0, wide), uv, tone, "f", _tread, 0.72)
+			x += long
+		z += wide
+
+
+## One nailed board: shaded by what stands round it, and dark at both ends.
+func _plank(k: HutKit, at: Vector3, along: Vector3, across: Vector3, uv: Rect2, tone: Color, what: String, touch: Callable, step: float) -> void:
+	var near := _shadows_on(what, AABB(at, Vector3.ZERO).expand(at + along + across))
+	var cuts := _cuts(at, along, near, step)
+	var lip := 0.016 / along.length()
+	var tips := PackedFloat32Array([0.0, lip])
+	tips.append_array(cuts.slice(1, -1))
+	tips.append_array([1.0 - lip, 1.0])
+	var d := along.normalized()
+	var long := along.length()
+	k.board(at, along, across, tips, uv, func(p: Vector3) -> Color:
+		var t := (p - at).dot(d)
+		return tone * (touch.call(p) as Color) * _dim(p, near) * (0.22 if t < 0.004 or t > long - 0.004 else 1.0))
+
+
+## Boards on rafters, a ridge beam and three ties from wall to wall.
+func _roof() -> void:
+	var k := _kit("roof")
+	var beam := _kit("beam")
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 22
+	var plain := func(_p: Vector3) -> Color: return Color.WHITE
 	for s: float in [-1.0, 1.0]:
-		var slope := Vector3(0, EAVES - RIDGE, HALF.y * s)
-		_kit("plank").sheet(Vector3(HALF.x * s, RIDGE, 0), Vector3(HALF.x * -2.0 * s, 0, 0), slope, 12, 4, Color(0.80, 0.72, 0.68), Vector2(4, 3))
+		var down := Vector3(0, EAVES - RIDGE, HALF.y * s)
+		var slope := down.length()
+		var d := down / slope
+		var n := 0
+		var y := 0.0
+		while y < slope - 0.01:
+			var wide := dice.randf_range(0.20, 0.29)
+			if slope - y - wide < 0.14:
+				wide = slope - y
+			var x := 0.0
+			var lead := RAFTER * dice.randi_range(1, 3) + 0.3
+			while x < HALF.x * 2.0 - 0.01:
+				var long := minf(lead, HALF.x * 2.0 - x)
+				lead = RAFTER * dice.randi_range(2, 3)
+				n = (n + dice.randi_range(1, 3)) % HutPaint.STRIPS
+				var tone: Color = [Color(1.0, 1.0, 1.0), Color(1.08, 1.02, 0.94), Color(0.88, 0.88, 0.90)][dice.randi_range(0, 2)] * dice.randf_range(0.80, 1.08)
+				var at := Vector3((HALF.x - x) * s, RIDGE, 0) + d * y
+				var uv := Rect2(dice.randf(), float(n) / HutPaint.STRIPS, long / k.span.x, 1.0 / HutPaint.STRIPS)
+				if dice.randf() < 0.5:
+					uv = Rect2(uv.position.x, uv.position.y + uv.size.y, uv.size.x, -uv.size.y)
+				# Dark beside every rafter, under the ridge and into the eaves.
+				var cuts := PackedFloat32Array([0.0])
+				var t := RAFTER * 0.5
+				for i in range(ceili((x - 0.3 + 0.05) / t), ceili((x - 0.3 + long - 0.05) / t)):
+					cuts.append((0.3 + i * t - x) / long)
+				cuts.append(1.0)
+				k.board(at, Vector3(-long * s, 0, 0), d * wide, cuts, uv, func(p: Vector3) -> Color:
+					var off := absf(fposmod((p.x * s - HALF.x) * -1.0 - 0.3 + t, RAFTER) - t)
+					var deep := (p.y - EAVES) / (RIDGE - EAVES)
+					return tone * (0.58 + 0.42 * smoothstep(0.05, 0.6, off)) * (0.62 + 0.38 * smoothstep(0.0, 0.16, deep) * (1.0 - smoothstep(0.80, 1.0, deep))))
+				x += long
+			y += wide
 		for i in 7:
-			var x := -4.2 + i * 1.4
-			_timber(Vector3(x, RIDGE - 0.08, 0.0), Vector3(x, EAVES - 0.08, HALF.y * s), Vector2(0.11, 0.15), "beam", Color(0.8, 0.76, 0.74))
-	_timber(Vector3(-HALF.x, RIDGE - 0.12, 0), Vector3(HALF.x, RIDGE - 0.12, 0), Vector2(0.2, 0.24))
+			var x := -4.2 + i * RAFTER
+			var foot := Vector3(x, EAVES - 0.07, HALF.y * s)
+			var head := Vector3(x, RIDGE - 0.07, 0.0)
+			beam.timber(head, foot, Vector2(0.115, 0.15), Color(0.98, 0.94, 0.90) * dice.randf_range(0.82, 1.05), 0.018, 0.55, 0, 4)
+			# Pegged to the ridge.
+			beam.timber(head + (foot - head).normalized() * 0.26 + Vector3(-0.075, -0.02, 0), head + (foot - head).normalized() * 0.26 + Vector3(0.075, -0.02, 0), Vector2(0.028, 0.028), Color(1.6, 1.5, 1.3))
+	beam.timber(Vector3(-HALF.x, RIDGE - 0.12, 0), Vector3(HALF.x, RIDGE - 0.12, 0), Vector2(0.21, 0.25), Color(0.92, 0.88, 0.85), 0.026, 0.6, 0, 4)
+	var iron := _kit("plain")
 	for x in TIES:
-		_timber(Vector3(x, EAVES - 0.06, -HALF.y), Vector3(x, EAVES - 0.06, HALF.y), Vector2(0.20, 0.24))
+		var y := EAVES - 0.06
+		beam.timber(Vector3(x, y, -HALF.y), Vector3(x, y, HALF.y), Vector2(0.21, 0.25), Color(0.96, 0.91, 0.87), 0.030, 0.5, 0)
+		for z: float in [-1.0, 1.0]:
+			# An iron stirrup holds each end, bolted through.
+			var at := Vector3(x, y, (HALF.y - 0.30) * z)
+			for e: float in [-1.0, 1.0]:
+				iron.box(at + Vector3(0.110 * e, 0.02, 0), Vector3(0.012, 0.25, 0.060), IRON * 1.15)
+				iron.box(at + Vector3(0.120 * e, 0.06, 0), Vector3(0.018, 0.026, 0.026), IRON * 1.9)
+			iron.box(at + Vector3(0, -0.130, 0), Vector3(0.232, 0.012, 0.060), IRON * 1.0)
+	# Knees under two of the ties, where nothing is in their way.
+	for q: Array in [[-2.7, -1.0], [0.7, -1.0], [3.4, 1.0], [-2.7, 1.0]]:
+		var wall: float = (HALF.y - 0.10) * q[1]
+		beam.timber(Vector3(q[0], 2.10, wall), Vector3(q[0], 2.56, wall - 0.50 * q[1]), Vector2(0.11, 0.12), Color(0.96, 0.91, 0.87), 0.018, 0.65, 0)
 
 
 # --- Hearth -----------------------------------------------------------------

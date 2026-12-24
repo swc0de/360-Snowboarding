@@ -4,10 +4,10 @@ extends RefCounted
 ## pixels a side like the rest of the game.
 
 ## What the room itself needs, painted all at once. The rest is painted when asked for.
-const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "cut", "bark", "split", "plank", "beam", "pine", "table", "stone", "rock", "slab", "ash", "coal", "ski", "rug", "plain", "cork", "snow", "mail", "wool"]
+const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "cut", "bark", "split", "plank", "floor", "roof", "beam", "pine", "table", "stone", "rock", "slab", "ash", "coal", "ski", "rug", "plain", "cork", "snow", "mail", "wool"]
 ## Metres covered by one turn of a texture: about 2 cm to the pixel, for all of them.
 const SPAN := {
-	"log": Vector2(2.56, 0.45), "chink": Vector2(1.28, 0.06), "beam": Vector2(2.4, 0.6), "pine": Vector2(1.2, 0.6),
+	"log": Vector2(2.56, 0.45), "chink": Vector2(1.28, 0.06), "floor": Vector2(2.56, 0.88), "roof": Vector2(2.56, 0.96), "beam": Vector2(2.4, 0.6), "pine": Vector2(1.2, 0.6),
 	"stone": Vector2(2.2, 1.1), "rock": Vector2(1.0, 1.0), "slab": Vector2(1.5, 1.5), "ash": Vector2(1.0, 0.5),
 	"bark": Vector2(0.9, 0.45), "split": Vector2(0.9, 0.45),
 }
@@ -46,6 +46,8 @@ static func _paint(name: String) -> Paint:
 		"coal": return _coal()
 		"ski": return _ski()
 		"plank": return _plank()
+		"floor": return _floor()
+		"roof": return _roof()
 		"beam": return _beam()
 		"pine": return _pine()
 		"table": return _table()
@@ -212,6 +214,72 @@ static func _plank() -> Paint:
 			p.dot(dx - b * 23, b * 16 + 4, Color(0.06, 0.05, 0.05))
 			p.dot(dx - b * 23, b * 16 + 12, Color(0.06, 0.05, 0.05))
 	return p
+
+
+const STRIPS := 4      ## Boards painted side by side on "floor" and "roof".
+
+
+## Four floorboards, scrubbed grey, with a joist and its nails every 64 cm. The
+## gaps between boards are painted, so they fade with distance and do not crawl.
+static func _floor() -> Paint:
+	var p := Paint.new(128, 64, Color(0.44, 0.38, 0.32), 248)
+	for y in 64:
+		var strip := y / 16
+		var v := y % 16
+		for x in 128:
+			var grain := Textures.tile_noise(x / 25.6, y / 1.7, 5, 38, 249 + strip) * 0.62 + Textures.tile_noise(x / 6.4, y / 1.0, 20, 64, 254) * 0.38
+			var c: Color = [Color(0.66, 0.58, 0.49), Color(0.60, 0.54, 0.47), Color(0.68, 0.58, 0.46), Color(0.58, 0.52, 0.46)][strip]
+			c = c.lerp(Color(0.33, 0.27, 0.22), smoothstep(0.22, 0.88, grain))
+			if v == 0 or v == 15:
+				c = Color(0.075, 0.055, 0.045)
+			elif v == 1:
+				c = c.lightened(0.10)
+			elif v == 14:
+				c = c.darkened(0.25)
+			p.dot(x, y, c)
+		if v == 4 or v == 11:
+			for j in 4:
+				p.dot(j * 32 + 1, y, Color(0.10, 0.09, 0.09))
+				p.dot(j * 32 + 2, y, Color(0.22, 0.17, 0.14), 0.5)
+				if (j + strip) % 2:
+					p.dot(j * 32 + 30, y, Color(0.12, 0.10, 0.10))
+	_knot(p, 44, 7, 2.4)
+	_knot(p, 109, 40, 2.0)
+	_crack(p, 0, 23, 30, 0.8, 255)
+	_crack(p, 70, 53, 40, 0.65, 256, 2.0)
+	return p
+
+
+## Four roof boards, rough from the saw and brown with smoke.
+static func _roof() -> Paint:
+	var p := Paint.new(128, 64, Color(0.40, 0.30, 0.22), 257)
+	for y in 64:
+		var strip := y / 16
+		var v := y % 16
+		for x in 128:
+			var grain := Textures.tile_noise(x / 18.3, y / 2.0, 7, 32, 258 + strip) * 0.7 + Textures.tile_noise(x / 4.0, y / 1.3, 32, 49, 263) * 0.3
+			var c: Color = [Color(0.56, 0.43, 0.31), Color(0.50, 0.40, 0.30), Color(0.58, 0.42, 0.28), Color(0.48, 0.37, 0.28)][strip]
+			c = c.lerp(Color(0.27, 0.195, 0.145), smoothstep(0.2, 0.9, grain))
+			if strip != 1 and (x + y / 3) % 5 == 0:       # the marks of the saw
+				c = c.darkened(0.10)
+			if v == 0 or v == 15:
+				c = Color(0.06, 0.045, 0.035)
+			elif v == 14:
+				c = c.darkened(0.3)
+			p.dot(x, y, c)
+	_knot(p, 22, 24, 2.6)
+	_knot(p, 90, 7, 2.0)
+	_knot(p, 61, 57, 2.2)
+	_crack(p, 34, 40, 44, 0.7, 264, 2.0)
+	return p
+
+
+static func _knot(p: Paint, cx: int, cy: int, r: float) -> void:
+	for y in range(-3, 4):
+		for x in range(-5, 6):
+			var d := Vector2(x / 1.4, y).length() / r
+			if d < 1.0:
+				p.dot(cx + x, cy + y, Color(0.20, 0.12, 0.08), 0.9 - 0.45 * absf(d - 0.4))
 
 
 ## Old beams, dark with smoke: squared with an adze, which leaves rows of shallow
