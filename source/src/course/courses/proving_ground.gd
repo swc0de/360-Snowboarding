@@ -90,3 +90,7 @@ func tree_density(s: float, u: float) -> float:
 	if a < w + 7.0 or s < 5.0:
 		return 0.0
 	return clampf((a - w - 5.0) / 26.0, 0.12, 0.85)
+
+
+func decorate(view: CourseView) -> void:
+	School.build(view)
