@@ -19,3 +19,23 @@ emberwood 220,408 / 362, lanternfall 255,612 / 506, kilowatt 227,728 / 346.
 Every triangle placed on a map, near and far versions together, most never drawn at once:
 emberwood 1,985,465  lanternfall 1,703,338  glassthroat 699,543  kilowatt 1,617,346
 whiteroom 355,909    scrapyard 511,943      proving 1,380,888
+
+
+Whole rides, riders and spray included (tools/ride_cost.gd)
+The figures above are of the hill alone, from fixed cameras. With four riders in view Lanternfall
+came to 146,856 triangles in 3.0.0, over the limit. Since then: edge poles are drawn in squares
+rather than all at once, and houses, trim and fine ground change over a little nearer.
+
+                          triangles   draw calls
+emberwood race              114,054          253
+emberwood gates             115,144          269
+lanternfall race            128,383          330
+lanternfall time attack     129,065          330
+lanternfall trick attack    125,987          330
+glassthroat race             72,794          214
+kilowatt race               113,635          253
+whiteroom race               55,938          140
+scrapyard trick attack       79,737          218
+proving training             91,454          187
+
+Split screen, both halves together: lanternfall versus 225,104 / 657.
