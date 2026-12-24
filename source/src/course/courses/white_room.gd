@@ -116,4 +116,7 @@ func decorate(view: CourseView) -> void:
 	Summit.beacons(view)
 	for at: Vector2 in [Vector2(130, -30), Vector2(380, 34), Vector2(560, -30), Vector2(845, 34), Vector2(1190, 36), Vector2(1330, -34), Vector2(1450, 36)]:
 		Summit.crag(view, at.x, at.y)
+	Summit.cairns(view)
+	Summit.mast(view, 92.0, -27.0)
+	Summit.mast(view, 1036.0, 28.0)
 	Scenery.arrow_sign(view, 572.0, -18.5, -0.7)
