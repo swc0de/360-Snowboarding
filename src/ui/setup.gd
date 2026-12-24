@@ -41,7 +41,7 @@ var front := 0                 ## The title's own list: see FRONT.
 func _ready() -> void:
 	Settings.read()
 	Bindings.install(1)
-	get_window().title = "Coldline"
+	get_window().title = ProjectSettings.get_setting("application/config/name")
 	get_window().min_size = Vector2i(480, 360)
 	if not Engine.has_meta("started"):
 		Session.read_saved()

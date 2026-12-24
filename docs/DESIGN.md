@@ -1,4 +1,4 @@
-# COLDLINE: design plan
+# 360 SNOWBOARDING: design plan
 
 A weighty, skill-based 3D snowboarding game for Windows with the look and pace
 of a late-90s 64-bit console title. Everything (name, riders, boards, courses,

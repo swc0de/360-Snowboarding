@@ -1,6 +1,6 @@
 class_name BitFont
 extends RefCounted
-## Coldline's own lettering as small bitmaps: heavy, wide, leaning, with a hard
+## The game's own lettering as small bitmaps: heavy, wide, leaning, with a hard
 ## drop shadow. Glyphs are drawn at HUD size from the stroke table below, with
 ## soft edges, so they blur slightly when enlarged as on an old television.
 

@@ -93,7 +93,7 @@ func _draw_title() -> void:
 	_slab(-20, 70, 176, 5, ORANGE)
 	_slab(162, 70, 26, 5, BLUE)
 	_slab(194, 70, 9, 5, BitFont.SNOW[0])
-	_text(18, 20, "COLDLINE", BitFont.HUGE, BitFont.SNOW)
+	_text(18, 20, "360", BitFont.HUGE, BitFont.SNOW)
 	_text(24, 80, "SNOWBOARDING", BitFont.MED, BitFont.FIRE)
 	_fade(Rect2(0, 190, w, 50), Color(INK, 0.0), Color(INK, 0.80))
 	for i in Setup.FRONT.size():

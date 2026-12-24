@@ -32,7 +32,7 @@ var _score: TrickScore:
 func _ready() -> void:
 	Settings.read()
 	Bindings.install(Session.players())
-	get_window().title = "Coldline"
+	get_window().title = ProjectSettings.get_setting("application/config/name")
 	get_window().min_size = Vector2i(480, 360)
 	var args := OS.get_cmdline_user_args()
 	Session.settle()

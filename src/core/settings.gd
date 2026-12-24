@@ -4,6 +4,7 @@ extends RefCounted
 ## the last session.
 
 const PATH := "user://settings.cfg"
+const OLD_NAME := "Coldline"    ## What the game, and so its save folder, was called before 1.0.1.
 const PICTURES: Array[String] = ["240 LINES", "520 LINES", "HD"]
 
 static var music := 7            ## 0 to 10.
@@ -19,6 +20,7 @@ static func read() -> void:
 	if _read:
 		return
 	_read = true
+	_carry_over()
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)
 	music = clampi(cfg.get_value("audio", "music", music), 0, 10)
@@ -31,6 +33,23 @@ static func read() -> void:
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, name)
 	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
 	apply()
+
+
+## Copies the saves made under the game's old name, the first time it starts under
+## this one. The old folder is left alone.
+static func _carry_over() -> void:
+	if FileAccess.file_exists(PATH):
+		return
+	var here := OS.get_user_data_dir()
+	var old := here.get_base_dir().path_join(OLD_NAME)
+	if not DirAccess.dir_exists_absolute(old):
+		return
+	for file in DirAccess.get_files_at(old):
+		var ours := file in ["settings.cfg", "records.cfg"] or (file.begins_with("ghost_") and file.ends_with(".dat"))
+		if ours and not FileAccess.file_exists(here.path_join(file)):
+			DirAccess.copy_absolute(old.path_join(file), here.path_join(file))
+	if not FileAccess.file_exists(PATH):
+		ConfigFile.new().save(PATH)      # so that this never happens twice
 
 
 static func apply() -> void:

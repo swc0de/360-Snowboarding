@@ -508,7 +508,7 @@ func _make_split(s: float) -> void:
 ## Trackside boards for made-up sponsors.
 func _make_boards() -> void:
 	var brands := [
-		["COLDLINE", Color(0.10, 0.20, 0.62), Color(1.0, 0.46, 0.08), BitFont.GOLD],
+		["360", Color(0.10, 0.20, 0.62), Color(1.0, 0.46, 0.08), BitFont.GOLD],
 		["RIMEWAX", Color(0.80, 0.08, 0.20), Color(1.0, 0.86, 0.20), BitFont.SNOW],
 		["SKARN", Color(0.04, 0.50, 0.50), Color(0.10, 0.12, 0.30), BitFont.SNOW],
 	]

@@ -1,8 +1,8 @@
-COLDLINE
+360 SNOWBOARDING
 An original snowboarding game.
 
 TO PLAY
-Double-click Coldline.exe. There is nothing to install.
+Double-click "360 Snowboarding.exe". There is nothing to install.
 The file is not signed, so Windows may show a notice the first time:
 choose "More info", then "Run anyway".
 
@@ -28,7 +28,9 @@ Other keys: F2 picture, F11 fullscreen, F1 frame rate and numbers.
 
 SAVED FILES
 Settings, records and ghosts are kept in
-%APPDATA%\Godot\app_userdata\Coldline
+%APPDATA%\Godot\app_userdata\360 Snowboarding
 Deleting that folder puts everything back as new.
+If you played this as Coldline, your old records are copied over the first
+time you start it. The old Coldline folder is left as it was.
 
 If the game is slow, set OPTIONS > PICTURE to 240 LINES.

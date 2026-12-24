@@ -2,8 +2,8 @@ config_version=5
 
 [application]
 
-config/name="Coldline"
-config/version="1.0.0"
+config/name="360 Snowboarding"
+config/version="1.0.1"
 run/main_scene="res://src/ui/setup.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 boot_splash/show_image=false
