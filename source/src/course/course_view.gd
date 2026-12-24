@@ -774,6 +774,10 @@ func _make_sky() -> void:
 	mat.set_shader_parameter("sun_disc", k.get("sun_disc", 1.0))
 	if k.has("afterglow"):
 		mat.set_shader_parameter("afterglow", Vector3(k.afterglow.r, k.afterglow.g, k.afterglow.b))
+	mat.set_shader_parameter("aurora", k.get("aurora", 0.0))
+	if k.has("sea"):
+		mat.set_shader_parameter("sea", Vector3(k.sea.r, k.sea.g, k.sea.b))
+		mat.set_shader_parameter("sea_level", course.base_height[-1])
 	var mist: Color = k.get("mist", haze)
 	mat.set_shader_parameter("mist", Vector3(mist.r, mist.g, mist.b))
 	if k.get("overcast", 0.0) > 0.0:

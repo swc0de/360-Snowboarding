@@ -12,6 +12,11 @@ uniform vec3 mist = vec3(0.7);
 uniform vec3 cloud_light = vec3(1.0, 0.9, 0.8);
 // A strip of low light under the cloud, brightest where the sun went. Off at 0.
 uniform vec3 afterglow = vec3(0.0);
+// Curtains of light high over a polar night. Off at 0.
+uniform float aurora = 0.0;
+// A frozen sea instead of valley mist: its colour, and how high it lies. Off at 0.
+uniform vec3 sea = vec3(0.0);
+uniform float sea_level = 0.0;
 
 varying vec3 dir;
 
@@ -23,6 +28,17 @@ void vertex() {
 	POSITION.z = -POSITION.w * 0.9999;
 }
 
+// One curtain: a bright lower hem that wanders round the sky, and rays standing on it.
+vec3 curtain(float turn, float up, float base, float seed, float speed) {
+	float t = fx_time * speed;
+	float fold = texture(clouds, vec2(turn * 2.0 + t * 0.010, seed)).r + 0.4 * texture(clouds, vec2(turn * 5.0 - t * 0.016, seed + 0.31)).r;
+	float h = up - base - 0.34 * (fold - 0.7);
+	float ray = texture(clouds, vec2(turn * 19.0 + fold * 0.8 + t * 0.020, seed + up * 0.10)).r;
+	float gap = smoothstep(0.30, 0.62, texture(clouds, vec2(turn * 3.0 - t * 0.006, seed + 0.62)).r);
+	float lit = smoothstep(-0.012, 0.028, h) * exp(-max(h, 0.0) * mix(10.0, 4.2, ray)) * (0.35 + 0.95 * ray) * gap;
+	return mix(vec3(0.16, 0.95, 0.56), vec3(0.34, 0.30, 0.80), clamp(h * 3.6, 0.0, 1.0)) * lit;
+}
+
 void fragment() {
 	vec3 c = COLOR.rgb;
 	vec3 d = normalize(dir);
@@ -31,7 +47,7 @@ void fragment() {
 	float a = texture(clouds, uv * vec2(1.0, 1.0) + vec2(fx_time * 0.0012, 0.0)).r;
 	float b = texture(clouds, uv * vec2(2.0, 2.0) + vec2(0.31, 0.17)).r;
 	float stroke = smoothstep(0.50, 0.80, a * 0.68 + b * 0.32);
-	stroke *= smoothstep(0.03, 0.14, d.y) * (1.0 - smoothstep(0.40, 0.85, d.y)) * COLOR.a;
+	stroke *= smoothstep(0.03, 0.14, d.y) * (1.0 - smoothstep(0.40, 0.85, d.y)) * COLOR.a * (1.0 - 0.82 * aurora);
 	float toward = max(dot(d, sun_dir), 0.0);
 	c = mix(c, mix(cloud_light * 0.93, vec3(1.0, 0.97, 0.88), toward), stroke * 0.72);
 	// Sun: hot core, soft disc, wide warm haze.
@@ -45,6 +61,13 @@ void fragment() {
 		vec2 spot = vec2(fract(h * 17.0), fract(h * 41.0)) * 0.6 + 0.2;
 		float star = smoothstep(0.13, 0.03, length(fract(grid) - spot)) * step(0.80, h);
 		c += vec3(0.85, 0.90, 1.0) * star * stars * (0.4 + 0.6 * fract(h * 91.0)) * smoothstep(0.02, 0.2, d.y);
+	}
+	if (aurora > 0.0 && d.y > 0.0) {
+		float turn = atan(d.x, -d.z) * 0.15915494;
+		vec3 light = curtain(turn, d.y, 0.15, 0.17, 1.0) + 0.6 * curtain(turn + 0.37, d.y, 0.34, 0.55, 0.7);
+		c += light * aurora * smoothstep(0.0, 0.10, d.y);
+		// A wash of the same green low down, as if through thin cloud.
+		c += vec3(0.02, 0.10, 0.07) * aurora * smoothstep(0.0, 0.12, d.y) * (1.0 - smoothstep(0.12, 0.55, d.y));
 	}
 	if (overcast > 0.0) {
 		vec2 at = vec2(atan(d.x, -d.z) * 0.31831 + fx_time * 0.0008, 1.0 - clamp(asin(clamp(d.y, 0.0, 1.0)) / 0.95, 0.004, 0.99));
@@ -64,10 +87,29 @@ void fragment() {
 		// And lights the belly of the cloud just above it.
 		c += afterglow * 0.30 * (1.0 - smoothstep(top, top + 0.16, d.y)) * step(top, d.y) * near_sun * near_sun;
 	}
-	// A sea of mist in the valley, seen over the drop.
-	float az = atan(d.x, -d.z) * 0.9549;
-	float bank = texture(clouds, vec2(az * 1.5 + fx_time * 0.0006, d.y * 9.0)).r * 0.6 + texture(clouds, vec2(az * 4.0, d.y * 20.0 + 0.4)).r * 0.4;
-	float low = smoothstep(-0.03, -0.09, d.y) * (1.0 - smoothstep(-0.30, -0.6, d.y));
-	c = mix(c, mist, smoothstep(0.42, 0.66, bank) * low * 0.8);
+	if (sea.b > 0.0) {
+		if (d.y < 0.0) {
+			// Pack ice: plates with dark water between them, wide leads further out,
+			// and the moon lying across it all.
+			float far = max(CAMERA_POSITION_WORLD.y - sea_level, 3.0) / max(-d.y, 0.0005);
+			vec2 at = CAMERA_POSITION_WORLD.xz + d.xz * far;
+			float calm = smoothstep(500.0, 3200.0, far);
+			float plate = texture(clouds, at * vec2(0.0031, 0.0047)).r;
+			float crack = abs(texture(clouds, at.yx * vec2(0.0012, 0.0019) + 0.4).r - 0.5);
+			float lead = smoothstep(0.055, 0.012, crack) * (1.0 - 0.6 * calm);
+			// Close in it is the same snow as the shore, lost in the same haze.
+			vec3 ice = mix(shade_color + sun_color * 0.48, sea, fog_amount(far)) * mix(0.82 + 0.40 * plate, 1.0, calm);
+			ice = mix(ice, sea * 0.28, lead * smoothstep(60.0, 420.0, far));
+			float glint = pow(max(dot(normalize(vec3(d.x, -d.y * 2.2, d.z)), normalize(vec3(sun_dir.x, 0.10, sun_dir.z))), 0.0), 26.0);
+			ice += sun_color * glint * (0.35 + 0.65 * plate);
+			c = mix(ice, COLOR.rgb, smoothstep(900.0, 9000.0, far) * 0.75);
+		}
+	} else {
+		// A sea of mist in the valley, seen over the drop.
+		float az = atan(d.x, -d.z) * 0.9549;
+		float bank = texture(clouds, vec2(az * 1.5 + fx_time * 0.0006, d.y * 9.0)).r * 0.6 + texture(clouds, vec2(az * 4.0, d.y * 20.0 + 0.4)).r * 0.4;
+		float low = smoothstep(-0.03, -0.09, d.y) * (1.0 - smoothstep(-0.30, -0.6, d.y));
+		c = mix(c, mist, smoothstep(0.42, 0.66, bank) * low * 0.8);
+	}
 	ALBEDO = c;
 }

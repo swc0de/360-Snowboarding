@@ -13,6 +13,8 @@ const RINGS := 130
 
 
 static func paint(look: Dictionary) -> Image:
+	if look.get("coast", false):
+		return _coast(look)
 	var broad := FastNoiseLite.new()
 	broad.seed = 7
 	broad.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -123,3 +125,54 @@ static func paint(look: Dictionary) -> Image:
 			out[o + 2] = haze.b8
 			out[o + 3] = 255
 	return Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, out)
+
+
+## Headlands instead of mountains, with open sea between them: cliffs that go
+## straight down into the water, snowfields on top. For looks with `coast` set.
+static func _coast(look: Dictionary) -> Image:
+	var rough := FastNoiseLite.new()
+	rough.seed = 11
+	rough.frequency = 1.0
+	rough.fractal_octaves = 4
+	var out := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var haze: Color = look.fog_color
+	out.fill(Color(haze.r, haze.g, haze.b, 0.0))
+	var near: Color = look.ridge_near
+	var bright: Color = look.ridge_light
+	var sun: Vector3 = (look.sun_dir as Vector3).normalized()
+	const BASE := -0.7                 # degrees; where the cliffs meet the ice
+	# Middle, half-width, degrees high, and how far off, 0 to 1. The far ones first.
+	for q: Vector4 in [Vector4(0.35, 0.50, 1.9, 0.85), Vector4(2.05, 0.62, 2.3, 0.8), Vector4(3.75, 0.70, 2.6, 0.75), Vector4(5.35, 0.42, 1.7, 0.9),
+			Vector4(0.95, 0.34, 3.0, 0.35), Vector4(2.75, 0.36, 3.6, 0.3), Vector4(4.45, 0.24, 2.4, 0.45), Vector4(6.05, 0.20, 1.9, 0.5)]:
+		for i in W:
+			var az := TAU * i / W
+			var off := angle_difference(q.x, az) / q.y
+			if absf(off) >= 1.0:
+				continue
+			var ahead := Vector2(sin(az), -cos(az)) * 14.0 + Vector2(q.x * 40.0, 0.0)
+			# The skyline: long whalebacks that come down in steps to the sea at either end.
+			var fall := 1.0 - pow(absf(off), 2.4)
+			var broad := 0.5 + 0.5 * rough.get_noise_2d(ahead.x * 0.30, ahead.y * 0.30)
+			var top := 1.7 * q.z * fall * (0.30 + 0.95 * broad) + 0.12 * rough.get_noise_2d(ahead.x * 2.6, ahead.y * 2.6) * fall
+			var ledge := (0.34 + 0.34 * (0.5 + 0.5 * rough.get_noise_2d(ahead.x * 0.9 + 50.0, ahead.y * 0.9))) * top
+			var turn := rough.get_noise_2d(ahead.x * 1.6 + 9.0, ahead.y * 1.6) - rough.get_noise_2d(ahead.x * 1.6 + 9.6, ahead.y * 1.6)
+			var facing := clampf(0.42 + 1.5 * turn + 0.30 * off * signf(sun.x * cos(az) + sun.z * sin(az)), 0.0, 1.0)
+			for y in H:
+				var el := lerpf(HIGH, LOW, (y + 0.5) / H)
+				var h := el - BASE
+				if h < 0.0 or h > top + 0.08:
+					continue
+				var grit := rough.get_noise_2d(i * 0.16, y * 0.34 + q.x * 30.0)
+				var gully := rough.get_noise_2d(i * 0.42 + h * 0.5, h * 0.35 + 80.0 + q.x)
+				var rock := near.lerp(bright, 0.10 + 0.34 * facing + 0.22 * grit)
+				var white := smoothstep(ledge - 0.05, ledge + 0.22, h + 0.55 * gully * top * 0.5)
+				# Snow caught on ledges, and in the gullies between buttresses.
+				white = maxf(white, 0.75 * smoothstep(0.24, 0.42, gully) + 0.5 * smoothstep(0.30, 0.45, grit))
+				var c := rock.lerp(near.lerp(bright, 0.55 + 0.45 * facing), clampf(white, 0.0, 1.0))
+				c = c.lerp(haze, q.w * 0.62 + 0.30 * smoothstep(0.7, 0.0, h))
+				c.a = clampf((top + 0.08 - h) / 0.15, 0.0, 1.0)
+				var under := out.get_pixel(i, y)
+				if c.a < 1.0 and under.a > c.a:
+					c = Color(under.lerp(c, c.a), under.a)
+				out.set_pixel(i, y, c)
+	return out

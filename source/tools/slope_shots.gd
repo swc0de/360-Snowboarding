@@ -73,6 +73,17 @@ const SPOTS := {
 		["street", Vector3(1212, -2, 3.0), Vector3(1280, 2, 3.0), 66],
 		["finish", Vector3(1646, 0, 5.0), Vector3(1720, 10, 2.0), 62],
 	],
+	"wreckwater": [
+		["start", Vector3(8, 4, 4.0), Vector3(60, -3, 3.0), 62],
+		["jump", Vector3(160, 1, 3.0), Vector3(215, -4, 0.0), 62],
+		["headland", Vector3(300, 4, 3.5), Vector3(372, -22, -2.0), 66],
+		["village", Vector3(560, 0, 3.0), Vector3(620, 4, 2.5), 62],
+		["shortcut", Vector3(824, -9, 4.0), Vector3(910, -24, 4.0), 62],
+		["ship", Vector3(960, 4, 3.0), Vector3(1020, -20, 5.0), 66],
+		["landmark", Vector3(1108, -2, 3.0), Vector3(1180, 6, 5.0), 66],
+		["harbour", Vector3(1400, 0, 3.5), Vector3(1470, 8, 2.0), 62],
+		["finish", Vector3(1650, 0, 5.0), Vector3(1740, 6, 2.0), 62],
+	],
 	"scrapyard": [
 		["start", Vector3(14, 3, 4.0), Vector3(60, 0, 2.0), 62],
 		["landmark", Vector3(905, -8, 3.5), Vector3(935, -33, 2.0), 64],

@@ -8,7 +8,7 @@ static var _jobs := {}         ## Being painted: name -> [task, [the picture]]
 ## Pictures with lettering on them. They are painted on the main thread, when asked
 ## for: BitFont's letters are shared with it, and drawing them from two threads at
 ## once could lock both for good.
-const LETTERED: Array[String] = ["gas", "signs"]
+const LETTERED: Array[String] = ["gas", "signs", "harbour"]
 
 
 static func get_tex(name: String) -> ImageTexture:
@@ -65,6 +65,8 @@ static func _paint(name: String) -> Image:
 		"tin": return _tin()
 		"signs": return _signs()
 		"quarry": return _quarry()
+		"hull": return _hull()
+		"harbour": return _harbour()
 		_: push_error("No texture named " + name)
 	return null
 
@@ -718,6 +720,54 @@ static func _quarry() -> Image:
 			c.a = 1.0 if down < 4 and _hash(bx / 6, bed, 337) > 0.3 else 0.0
 			img.set_pixel(x, y, c)
 	return img
+
+
+## Ship's plating, 6.4 m to a side: strakes lapped and riveted, rust weeping from
+## every seam. Pale grey, to be painted by whoever uses it.
+static func _hull() -> Image:
+	const N := 128
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	for y in N:
+		for x in N:
+			var row := y / 32
+			var down := y % 32
+			var along := posmod(x + row * 27, 64)
+			var v := 0.56 + 0.10 * _hash(posmod(x + row * 27, N) / 64, row, 351) + 0.10 * (tile_noise(x / 16.0, y / 16.0, 8, 8, 352) - 0.5) + 0.05 * (_hash(x, y, 353) - 0.5)
+			if down == 0 or along == 0:
+				v *= 0.52
+			elif down == 1 or along == 1:
+				v *= 1.18
+			var c := Color(v, v, v)
+			# Rust starts at the seams and runs down from them.
+			var run := tile_noise(x / 2.56, y / 32.0, 50, 4, 354) * 0.62 + 0.38 * tile_noise(x / 10.67, y / 21.33, 12, 6, 355)
+			run += 0.24 * smoothstep(20.0, 0.0, float(down)) + 0.10 * smoothstep(5.0, 0.0, float(along))
+			c = c.lerp(Color(0.46, 0.27, 0.17) * (0.70 + 0.55 * _hash(x, y, 356)), smoothstep(0.66, 0.86, run))
+			if (down == 3 or down == 29) and x % 4 == 1 or (along == 3 or along == 61) and y % 4 == 1:
+				c = c * 0.55
+			c.a = 1.0
+			img.set_pixel(x, y, c)
+	return img
+
+
+## What is painted on boats, stores and the ship herself, one name to a row.
+const PORT: Array[String] = ["HALVARD", "FISK", "ICE", "HAVN"]
+
+static func _harbour() -> Image:
+	var p := Paint.new(128, 96, Color(0.10, 0.11, 0.13), 360)
+	var paints := [Color(0.10, 0.11, 0.14), Color(0.88, 0.84, 0.74), Color(0.12, 0.30, 0.46), Color(0.62, 0.13, 0.10)]
+	var inks := [Color(0.90, 0.90, 0.86), Color(0.80, 0.24, 0.16), Color(0.90, 0.94, 0.96), Color(0.96, 0.90, 0.76)]
+	for i in 4:
+		p.rect(0, i * 24, 128, 24, paints[i])
+		var word := BitFont.image(PORT[i], BitFont.MED, [inks[i], inks[i], (inks[i] as Color).darkened(0.12)] as Array[Color])
+		p.img.blend_rect(word, Rect2i(Vector2i.ZERO, word.get_size()), Vector2i((128 - word.get_width()) / 2, i * 24 + (24 - word.get_height()) / 2))
+	for y in 96:
+		for x in 128:
+			var c := p.img.get_pixel(x, y)
+			var worn := tile_noise(x / 8.0, y / 6.0, 16, 16, 361) * 0.6 + 0.4 * _hash(x, y, 362)
+			c = c.lerp(Color(0.34, 0.24, 0.18), smoothstep(0.66, 0.82, worn) * 0.8) * (0.90 + 0.16 * _hash(x, y, 363))
+			c.a = 1.0
+			p.img.set_pixel(x, y, c)
+	return p.img
 
 
 ## Fluorescent tubes behind dirty glass.
