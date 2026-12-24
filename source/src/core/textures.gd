@@ -243,33 +243,47 @@ static func _ramp() -> Image:
 
 ## Old pine bark: long broken plates with deep black gaps.
 static func _bark() -> Image:
-	var img := _new(64, 64)
-	for y in 64:
-		for x in 64:
-			var warp := tile_noise(x / 8.0, y / 16.0, 8, 4, 130) * 5.0
-			var plate := absf(fposmod(x + warp, 8.0) - 4.0) / 4.0
-			var gap := tile_noise((x + warp) / 8.0, y / 9.14, 8, 7, 131)
-			var v := 0.30 + 0.55 * smoothstep(0.95, 0.45, plate) * (0.6 + 0.4 * _grain(x, y, 64, 64, 132))
-			if gap > 0.78:
-				v *= 0.45
-			var c := Color(0.42, 0.33, 0.28) * v
-			if plate < 0.4 and _hash(x, y, 133) > 0.86:
-				c = c.lerp(Color(0.80, 0.84, 0.90), 0.6)
+	# Thick plates with deep furrows between them, flaking in layers.
+	var img := _new(128, 128)
+	for y in 128:
+		for x in 128:
+			var warp := tile_noise(x / 16.0, y / 16.0, 8, 8, 130) * 11.0 + tile_noise(x / 5.33, y / 8.0, 24, 16, 134) * 3.0
+			var col := floori(fposmod(x + warp, 128.0) / 18.29)
+			var across := absf(fposmod(x + warp, 18.29) / 18.29 - 0.5) * 2.0
+			# Each strip is cracked across at its own heights.
+			var row := fposmod(y + _hash(col, 3, 135) * 128.0 + 5.0 * tile_noise(x / 5.33, 0.5, 24, 4, 136), 128.0) / 25.6
+			var along := absf(row - floorf(row) - 0.5) * 2.0
+			var plate := smoothstep(1.0, 0.62, across) * smoothstep(1.0, 0.80, along)
+			var flake := tile_noise(x / 4.0, y / 10.67, 32, 12, 131)
+			var v := 0.12 + plate * (0.38 + 0.26 * flake + 0.16 * _grain(x, y, 128, 128, 132))
+			v += 0.10 * plate * (1.0 if fposmod(row, 1.0) < 0.5 and along > 0.55 else 0.0)
+			var c := Color(0.72, 0.56, 0.46).lerp(Color(0.60, 0.57, 0.54), _hash(col, floori(row), 137) * 0.7) * v
 			img.set_pixel(x, y, Color(c.r, c.g, c.b))
 	return img
 
 
-## Charred wood split by glowing cracks.
+## Wood burnt to charcoal: checked into blocks, with fire left in the deepest
+## cracks. It glows by itself where alpha is low (the lamp shader).
 static func _ember() -> Image:
-	var img := _new(32, 64)
-	for y in 64:
-		for x in 32:
-			var a := absf(tile_noise(x / 4.0, y / 10.67, 8, 6, 140) - 0.5)
-			var b := absf(tile_noise(x / 2.67, y / 5.33, 12, 12, 141) - 0.5)
-			var heat := clampf(1.15 - a * 5.0, 0.0, 1.0) * 0.75 + clampf(1.0 - b * 7.0, 0.0, 1.0) * 0.45
-			heat *= 1.0 - 0.45 * absf(x - 15.5) / 16.0
-			var c := Color(0.10, 0.03, 0.02).lerp(Color(0.95, 0.26, 0.03), smoothstep(0.15, 0.60, heat))
-			img.set_pixel(x, y, c.lerp(Color(1.0, 0.90, 0.45), smoothstep(0.62, 1.05, heat)))
+	var img := Image.create(64, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 64:
+			var wx := x + 5.0 * tile_noise(x / 8.0, y / 16.0, 8, 8, 140)
+			var wy := y + 7.0 * tile_noise(x / 8.0, y / 16.0, 8, 8, 141)
+			var col := floori(wx / 10.67)
+			var ax := absf(fposmod(wx, 10.67) / 10.67 - 0.5) * 2.0
+			var ay := absf(fposmod(wy + _hash(posmod(col, 6), 1, 142) * 16.0, 16.0) / 16.0 - 0.5) * 2.0
+			var gap := maxf(smoothstep(0.72, 1.0, ax), smoothstep(0.80, 1.0, ay) * 0.8)
+			var hot := smoothstep(0.42, 0.72, tile_noise(x / 16.0, y / 21.33, 4, 6, 143))
+			var v := (0.13 + 0.10 * _grain(x, y, 64, 128, 144)) * (1.0 - 0.8 * gap)
+			var c := Color(v * 1.02, v, v * 1.02)
+			if _hash(x, y, 145) > 0.95 and gap < 0.2:
+				c = Color(0.46, 0.44, 0.44)          # ash
+			var heat := gap * hot * 1.25 + 0.25 * hot * (1.0 - gap) * tile_noise(x / 4.0, y / 4.0, 16, 32, 146)
+			var fire := Color(0.75, 0.13, 0.02).lerp(Color(1.0, 0.45, 0.06), smoothstep(0.30, 0.75, heat)).lerp(Color(1.0, 0.86, 0.42), smoothstep(0.80, 1.15, heat))
+			var on := smoothstep(0.16, 0.42, heat)
+			c = c.lerp(fire, on)
+			img.set_pixel(x, y, Color(c, 1.0 - on))
 	return img
 
 

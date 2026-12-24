@@ -7,6 +7,8 @@ render_mode unshaded, shadows_disabled;
 uniform sampler2D tex : filter_linear_mipmap, repeat_enable;
 // Soft light from the viewer's side, as in prop.gdshader.
 uniform float fill = 0.0;
+// 1 for smouldering wood, whose glow pulses slowly, out of step with itself.
+uniform float pulse = 0.0;
 
 varying vec3 lit;
 varying vec3 tint;
@@ -25,6 +27,6 @@ void vertex() {
 void fragment() {
 	vec4 c = tex3(tex, UV);
 	float on = 1.0 - c.a;
-	c.rgb *= tint;
+	c.rgb *= tint * mix(1.0, 0.84 + 0.16 * sin(fx_time * 2.6 + UV.y * 9.0) + 0.07 * sin(fx_time * 11.0 + UV.x * 5.0), pulse * on);
 	ALBEDO = mix(mix(c.rgb * lit, c.rgb * 1.08, on), fog_color, fog_amount(dist * mix(1.0, 0.7, on)));
 }

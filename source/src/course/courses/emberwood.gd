@@ -126,7 +126,8 @@ const LANTERNS: Array[Vector2] = [Vector2(20, -11.5), Vector2(20, 11.5), Vector2
 func decorate(view: CourseView) -> void:
 	for l in LANTERNS:
 		Scenery.lantern(view, l.x, l.y)
-	Scenery.great_pine(view, PINE_S)
+	Forest.great_pine(view, PINE_S)
+	Scenery._sparks(view, view.frame(PINE_S, 0))
 	Scenery.footbridge(view, 330.0)
 	Scenery.watchtower(view, 566.0, -33.0)
 	Scenery.arrow_sign(view, 604.0, 24.0, 0.7)
@@ -137,3 +138,6 @@ func decorate(view: CourseView) -> void:
 	Scenery.log_pile(view, 262.0, 27.0)
 	Scenery.log_pile(view, 966.0, -31.0)
 	Scenery.log_pile(view, 1712.0, -31.0)
+	Forest.creek(view, CREEK_S)
+	Forest.floor_litter(view, 110.0, 1330.0, 15.0, 4)
+	Forest.floor_litter(view, 1400.0, 1780.0, 15.0, 5)
