@@ -163,7 +163,11 @@ func append(other: MeshKit, xf := Transform3D.IDENTITY) -> void:
 			tri(base + other.indices[i], base + other.indices[i + 1], base + other.indices[i + 2])
 
 
-func build() -> ArrayMesh:
+## Meshes store colour in 8 bits, so anything brighter than 1 is cut off. With
+## `bright` set, such a colour is scaled to fit and how far it went over is kept
+## in UV2.x, for shaders that multiply by COLOR.rgb * (1.0 + UV2.x). Only the
+## hut's does: scenery is tuned to being cut off, so it is left alone.
+func build(bright := false) -> ArrayMesh:
 	for i in normals.size():
 		normals[i] = Vector3.ZERO
 	for i in range(0, indices.size(), 3):
@@ -186,6 +190,8 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	if bright:
+		_keep_bright(arrays)
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	if bones.size() == verts.size() * 4:
@@ -194,3 +200,21 @@ func build() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## Moves whatever is over 1 out of the colours and into UV2, if there is any.
+func _keep_bright(arrays: Array) -> void:
+	var over := PackedVector2Array()
+	var fitted := colors.duplicate()
+	for i in colors.size():
+		var c := colors[i]
+		var top := maxf(c.r, maxf(c.g, c.b))
+		if top <= 1.0:
+			continue
+		if over.is_empty():
+			over.resize(colors.size())
+		over[i] = Vector2(top - 1.0, 0.0)
+		fitted[i] = Color(c.r / top, c.g / top, c.b / top, c.a)
+	if not over.is_empty():
+		arrays[Mesh.ARRAY_COLOR] = fitted
+		arrays[Mesh.ARRAY_TEX_UV2] = over

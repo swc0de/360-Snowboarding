@@ -111,7 +111,7 @@ func _kit(key: String) -> MeshKit:
 
 func _mesh(k: MeshKit, m: Material, parent: Node3D = self) -> MeshInstance3D:
 	var out := MeshInstance3D.new()
-	out.mesh = k.build()
+	out.mesh = k.build(true)
 	out.material_override = m
 	parent.add_child(out)
 	return out
@@ -337,7 +337,7 @@ func _window() -> void:
 		k.sheet(Vector3(x - 0.12, y1, z0 - wide * i), Vector3(0, 0, -wide), Vector3(0, y0 - y1, 0), 1, 1, Color.WHITE)
 		_panes.append(_pane(mid, Vector3.FORWARD, Vector2(4.7, 2.64)))
 		_mesh(k, _panes[-1])
-	var trim := Color(1.45, 1.3, 1.15)
+	var trim := Color(1.55, 1.58, 1.50)
 	for y: float in [y0 - 0.02, y1 + 0.04]:
 		_timber(Vector3(x + 0.05, y, z0 + 0.14), Vector3(x + 0.05, y, z1 - 0.14), Vector2(0.26, 0.15), "beam", trim)
 	for i in 4:
@@ -355,7 +355,7 @@ func _window() -> void:
 	for i in steps:
 		var a: Vector3 = edge.call(i)
 		var b: Vector3 = edge.call(i + 1)
-		var tint := Color(1.7, 1.9, 2.3)
+		var tint := Color(1.02, 1.16, 1.38)
 		snow.face(a, b, Vector3(b.x + 0.02, y0, b.z), Vector3(a.x + 0.02, y0, a.z), tint)
 	# Check curtains drawn back, on a pole.
 	_timber(Vector3(x + 0.24, y1 + 0.24, z0 + 0.34), Vector3(x + 0.24, y1 + 0.24, z1 - 0.34), Vector2(0.035, 0.035), "beam", trim)
@@ -399,7 +399,7 @@ func _pane(mid: Vector3, across: Vector3, size: Vector2) -> ShaderMaterial:
 func _notices() -> void:
 	var c := NOTICE
 	_kit("cork").sheet(c + Vector3(-0.98, 0.76, 0.0), Vector3(1.96, 0, 0), Vector3(0, -1.52, 0), 4, 3, Color.WHITE, Vector2(4, 3))
-	var trim := Color(1.5, 1.35, 1.2)
+	var trim := Color(1.30, 0.98, 0.80)
 	for s: float in [-1.0, 1.0]:
 		_timber(c + Vector3(-1.05, 0.79 * s, 0.02), c + Vector3(1.05, 0.79 * s, 0.02), Vector2(0.07, 0.10), "beam", trim)
 		_timber(c + Vector3(1.01 * s, 0.75, 0.02), c + Vector3(1.01 * s, -0.75, 0.02), Vector2(0.07, 0.10), "beam", trim)
@@ -420,7 +420,7 @@ func _notices() -> void:
 
 ## Horizontal rails with six boards between the pegs.
 func _rack() -> void:
-	var trim := Color(1.35, 1.2, 1.05)
+	var trim := Color(1.18, 1.10, 1.02)
 	for y: float in [0.62, 1.72]:
 		_timber(Vector3(RACK_X + 0.10, y, RACK_Z - 1.75), Vector3(RACK_X + 0.10, y, RACK_Z + 1.75), Vector2(0.10, 0.12), "beam", trim)
 		for i in 7:
@@ -440,7 +440,7 @@ func _lamp(at: Vector3) -> void:
 	var k := _kit("plain")
 	var iron := Color(0.16, 0.14, 0.15)
 	k.loft([[at + Vector3(0, 0.20, 0), 0.02, 0.02, iron], [at + Vector3(0, 0.12, 0), 0.09, 0.09, iron], [at + Vector3(0, 0.10, 0), 0.10, 0.10, iron]], 6)
-	k.loft([[at + Vector3(0, 0.10, 0), 0.055, 0.055, Color(4.0, 3.2, 1.9)], [at + Vector3(0, 0.0, 0), 0.072, 0.072, Color(4.0, 3.0, 1.5)], [at + Vector3(0, -0.08, 0), 0.055, 0.055, Color(3.6, 2.4, 1.0)]], 6)
+	k.loft([[at + Vector3(0, 0.10, 0), 0.055, 0.055, Color(2.50, 1.30, 0.72)], [at + Vector3(0, 0.0, 0), 0.072, 0.072, Color(3.00, 1.62, 1.00)], [at + Vector3(0, -0.08, 0), 0.055, 0.055, Color(2.30, 1.00, 0.45)]], 6)
 	k.loft([[at + Vector3(0, -0.08, 0), 0.09, 0.09, iron], [at + Vector3(0, -0.13, 0), 0.075, 0.075, iron]], 6)
 	k.box(at + Vector3(0, 0.38, 0), Vector3(0.012, 0.36, 0.012), iron)
 	_glow(at + Vector3(0, 0.01, 0), 0.55, Vector3(0.75, 0.48, 0.18))
@@ -448,7 +448,7 @@ func _lamp(at: Vector3) -> void:
 
 ## The way out: a plank door, opening on to the chosen slope.
 func _doorway() -> void:
-	var trim := Color(1.45, 1.3, 1.15)
+	var trim := Color(1.36, 1.28, 1.16)
 	var z := HALF.y - 0.04
 	for s: float in [-1.0, 1.0]:
 		_timber(Vector3(0.56 * s, 0, z), Vector3(0.56 * s, 2.16, z), Vector2(0.30, 0.13), "beam", trim)
@@ -478,7 +478,7 @@ func _doorway() -> void:
 	# Snow trodden in under the door, and the mat it melts on.
 	for q: Array in [[-0.32, 3.18, 0.20], [0.05, 3.25, 0.26], [0.38, 3.12, 0.16], [0.15, 2.95, 0.10], [-0.12, 3.02, 0.12]]:
 		var at := Vector3(q[0], 0.012, q[1])
-		snow.loft([[at + Vector3(0, 0.035, 0), q[2] * 0.4, q[2] * 0.3, Color(1.5, 1.6, 1.8)], [at, q[2], q[2] * 0.7, Color(1.3, 1.4, 1.6)]], 7, true, false)
+		snow.loft([[at + Vector3(0, 0.035, 0), q[2] * 0.4, q[2] * 0.3, Color(1.10, 1.32, 1.62)], [at, q[2], q[2] * 0.7, Color(0.86, 1.06, 1.36)]], 7, true, false)
 	_kit("wool").sheet(Vector3(-0.55, 0.008, 2.55), Vector3(1.1, 0, 0), Vector3(0, 0, 0.75), 2, 2, Color(0.55, 0.55, 0.58), Vector2(2, 1.3))
 	# Coats, a scarf and a shovel by the door.
 	_timber(Vector3(1.9, 1.75, z - 0.06), Vector3(0.95, 1.75, z - 0.06), Vector2(0.04, 0.12), "beam", trim)
@@ -493,7 +493,7 @@ func _doorway() -> void:
 
 ## What people leave lying about.
 func _clutter() -> void:
-	var trim := Color(1.4, 1.25, 1.1)
+	var trim := Color(1.2, 1.1, 1.0)
 	var rug := _kit("rug")
 	rug.sheet(Vector3(-2.15, 0.01, -1.85), Vector3(3.1, 0, 0), Vector3(0, 0, 2.1), 6, 4, Color(1.0, 0.97, 0.95), Vector2(2, 1))
 	# Low table made from a cable drum lid, with mugs and a map.
@@ -519,7 +519,7 @@ func _clutter() -> void:
 	var k := _kit("plain")
 	k.box(r + Vector3(0, 0.13, 0), Vector3(0.40, 0.24, 0.15), Color(0.62, 0.10, 0.08))
 	k.box(r + Vector3(-0.08, 0.12, 0.078), Vector3(0.20, 0.16, 0.01), Color(0.13, 0.11, 0.12))
-	k.box(r + Vector3(0.12, 0.17, 0.078), Vector3(0.11, 0.05, 0.01), Color(2.4, 1.9, 0.9))
+	k.box(r + Vector3(0.12, 0.17, 0.078), Vector3(0.11, 0.05, 0.01), Color(1.55, 1.15, 0.50))
 	k.box(r + Vector3(0.12, 0.09, 0.08), Vector3(0.05, 0.05, 0.02), Color(0.85, 0.80, 0.70))
 	k.box(r + Vector3(0.17, 0.42, -0.04), Vector3(0.008, 0.38, 0.008), Color(0.7, 0.7, 0.72), Basis(Vector3.FORWARD, 0.35))
 	# Pennants strung along the beams, and postcards on the wall.
@@ -547,7 +547,7 @@ func _clutter() -> void:
 func _crate(at: Vector3, size: float, turn: float) -> void:
 	var b := Basis(Vector3.UP, turn)
 	blob(at, Vector2(size, size) * 1.9)
-	_kit("plank").box(at + Vector3(0, size * 0.5, 0), Vector3.ONE * size, Color(1.25, 1.15, 1.0), b)
+	_kit("plank").box(at + Vector3(0, size * 0.5, 0), Vector3.ONE * size, Color(1.22, 1.18, 1.02), b)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
-			_kit("beam").box(at + b * Vector3(x * size * 0.46, size * 0.5, z * size * 0.46), Vector3(0.07, size + 0.02, 0.07), Color(1.5, 1.35, 1.2), b)
+			_kit("beam").box(at + b * Vector3(x * size * 0.46, size * 0.5, z * size * 0.46), Vector3(0.07, size + 0.02, 0.07), Color(1.70, 1.62, 1.40), b)

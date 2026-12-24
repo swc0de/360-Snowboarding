@@ -3,7 +3,8 @@ render_mode unshaded, shadows_disabled;
 #include "res://src/shaders/common.gdshaderinc"
 
 // Indoors: the hearth, three lamps and the window light every vertex, as a
-// console of the time would have done it. COLOR is tint and baked shade.
+// console of the time would have done it. COLOR is tint and baked shade; UV2.x is
+// how far the tint goes over 1, which COLOR cannot hold (see MeshKit.build).
 uniform sampler2D tex : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform vec3 window_color = vec3(0.30, 0.42, 0.66);
 uniform float flicker = 1.0;
@@ -34,7 +35,7 @@ void vertex() {
 	lit *= level;
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - w);
 	lit += lift * vec3(0.98, 0.94, 0.90) * (0.25 + 0.75 * max(dot(n, eye), 0.0));
-	lit = min(lit, vec3(1.5)) * COLOR.rgb;
+	lit = min(lit, vec3(1.5)) * COLOR.rgb * (1.0 + UV2.x);
 }
 
 void fragment() {
