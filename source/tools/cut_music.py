@@ -23,6 +23,9 @@ PIECES = {            # name: file, beats a minute, last second worth using
     "glassthroat": ("black-diamond.mp3", 143.0, 999),
     "kilowatt": ("km_Club_Diver.mp3", 140.0, 138),
     "whiteroom": ("hyper-ultra-racing.wav", 0, 999),
+    "blackvent": ("km_In_a_Heartbeat.mp3", 130.0, 999),
+    "deadlode": ("km_Southern_Gothic.mp3", 126.0, 999),
+    "wreckwater": ("Kim_Lightyear_Aurora.mp3", 160.0, 999),
     "scrapyard": ("km_Got_Funk.mp3", 98.0, 190),
 }
 

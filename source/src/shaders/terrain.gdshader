@@ -15,6 +15,8 @@ uniform vec2 rock_scale = vec2(0.125, 0.125);
 uniform float rock_beds = 0.0;
 uniform vec3 glow_light = vec3(1.3, 0.84, 0.52);
 uniform float glow_flicker = 0.1;
+// Volcanic ash on the snow: thin grey streaks that lie the way the wind blew. Off at 0.
+uniform float ash = 0.0;
 // The half-pipe, as in CourseDef: (from, to, half its width, height).
 uniform vec4 pipe = vec4(0.0);
 
@@ -57,6 +59,13 @@ void fragment() {
 		c = mix(c, cut, wall * 0.85);
 		float rib = abs(fract(a / 0.34) - 0.5) * 2.0;
 		c *= 1.0 - in_pipe * (1.0 - smoothstep(0.0, 0.3, t)) * near * 0.10 * smoothstep(0.35, 0.95, rib);
+	}
+	if (ash > 0.0) {
+		vec2 blown = vec2(world.x * 0.8 + world.z * 0.6, world.z * 0.8 - world.x * 0.6);
+		float thin = tex3(packed_tex, blown.yx * vec2(0.125, 0.012)).g;
+		float patchy = tex3(powder_tex, world.xz * 0.013).g;
+		float grey = smoothstep(0.93, 0.74, thin) * smoothstep(0.84, 0.97, patchy) + 0.30 * smoothstep(0.80, 0.66, patchy);
+		c *= mix(vec3(1.0), vec3(0.62, 0.60, 0.60), clamp(grey, 0.0, 1.0) * ash * (1.0 - 0.6 * frozen));
 	}
 	vec3 bare = min(c * 1.06, vec3(1.0));
 	c = bare * lit + sun_color * shine * 0.7;

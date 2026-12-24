@@ -10,6 +10,8 @@ uniform float stars = 0.0;
 uniform float sun_disc = 1.0;
 uniform vec3 mist = vec3(0.7);
 uniform vec3 cloud_light = vec3(1.0, 0.9, 0.8);
+// A strip of low light under the cloud, brightest where the sun went. Off at 0.
+uniform vec3 afterglow = vec3(0.0);
 
 varying vec3 dir;
 
@@ -49,6 +51,18 @@ void fragment() {
 		vec3 cloud = textureLod(strip, at, 0.0).rgb;
 		cloud = mix(COLOR.rgb, cloud, smoothstep(-0.01, 0.10, d.y));
 		c = mix(c, cloud, overcast);
+	}
+	if (afterglow.r > 0.0) {
+		vec2 flat_sun = normalize(sun_dir.xz);
+		float near_sun = dot(normalize(d.xz), flat_sun) * 0.5 + 0.5;
+		// The cloud's lower edge hangs down in rags.
+		float rag = texture(clouds, vec2(atan(d.x, -d.z) * 1.9099, 0.3)).r + 0.5 * texture(clouds, vec2(atan(d.x, -d.z) * 5.7296, 0.7)).r;
+		float top = mix(0.035, 0.125, near_sun * near_sun) * (0.55 + 0.6 * rag);
+		float open = (1.0 - smoothstep(top * 0.72, top, d.y)) * smoothstep(-0.09, 0.0, d.y);
+		vec3 band = mix(afterglow, afterglow * vec3(1.12, 1.45, 1.9), smoothstep(top * 0.7, 0.0, d.y) * near_sun);
+		c = mix(c, band, open * mix(0.22, 1.0, smoothstep(0.35, 0.95, near_sun)));
+		// And lights the belly of the cloud just above it.
+		c += afterglow * 0.30 * (1.0 - smoothstep(top, top + 0.16, d.y)) * step(top, d.y) * near_sun * near_sun;
 	}
 	// A sea of mist in the valley, seen over the drop.
 	float az = atan(d.x, -d.z) * 0.9549;

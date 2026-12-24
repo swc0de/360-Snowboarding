@@ -1,4 +1,9 @@
 {
+	"blackvent": {
+		"count": 659,
+		"ground": "97930f4971168f0735328e5d729f35501229cf62fa8c14eb0e1d703a132f9df6",
+		"solid": "5347240494af3572886db491bef010bf2541c653763ab197ef36059f75ea6117"
+	},
 	"emberwood": {
 		"count": 8590,
 		"ground": "2de643f1da0fa7ea488f39bf70cecd5a50ca9f8144923a9e925e8e1bc157f8ef",

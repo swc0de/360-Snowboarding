@@ -52,6 +52,16 @@ const SPOTS := {
 		["beacon", Vector3(54, 13, 2.2), Vector3(60, 21, 2.6), 60],
 		["dome_close", Vector3(985, 10, 2.4), Vector3(1000, 34, 5.0), 66],
 	],
+	"blackvent": [
+		["start", Vector3(10, 3, 4.0), Vector3(60, -4, 2.0), 62],
+		["jump", Vector3(166, 1, 3.0), Vector3(200, 3, 0.5), 62],
+		["weave", Vector3(400, 0, 3.0), Vector3(460, 0, 2.0), 62],
+		["field", Vector3(676, 0, 3.0), Vector3(740, 0, 1.0), 66],
+		["shortcut", Vector3(846, -8, 4.0), Vector3(920, -20, 3.0), 62],
+		["landmark", Vector3(1246, 2, 3.5), Vector3(1312, 0, 11.0), 66],
+		["channel", Vector3(1372, 0, 3.0), Vector3(1430, 0, 2.0), 66],
+		["finish", Vector3(1690, 6, 3.5), Vector3(1770, -8, 3.0), 62],
+	],
 	"scrapyard": [
 		["start", Vector3(14, 3, 4.0), Vector3(60, 0, 2.0), 62],
 		["landmark", Vector3(905, -8, 3.5), Vector3(935, -33, 2.0), 64],

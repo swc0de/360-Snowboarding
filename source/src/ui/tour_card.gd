@@ -5,7 +5,6 @@ extends Control
 
 const LINES := 240
 const INK := Sheet.INK
-const COLUMN := 25.0
 
 var tour: Tour
 var pad := false
@@ -88,9 +87,10 @@ func _paint() -> void:
 
 	# Place, name, what each race brought, and the total.
 	var left := w * 0.5 - 150.0
-	var first := left + 122.0
+	var step := minf(25.0, 138.0 / races)      # between races, however many
+	var first := left + (122.0 if races < 6 else 116.0)
 	for r in races:
-		_text(first + r * COLUMN + slide, 76, Courses.titles(Courses.RACES[r])[0].replace("THE ", "").left(3), SegFont.SMALL, SegFont.SNOW if r == tour.ridden() - 1 else SegFont.FROST, 0.5)
+		_text(first + r * step + slide, 76, Courses.titles(Courses.RACES[r])[0].replace("THE ", "").left(3), SegFont.SMALL, SegFont.SNOW if r == tour.ridden() - 1 else SegFont.FROST, 0.5)
 	_text(left + 290 + slide, 76, "TOTAL", SegFont.SMALL, SegFont.FROST, 1.0)
 	var table := tour.table()
 	for i in table.size():
@@ -104,7 +104,7 @@ func _paint() -> void:
 		_text(x + 31, y + 1, l.label, SegFont.MED, SegFont.SNOW)
 		for r in races:
 			var on := r < l.got.size()
-			_text(x + 122 + r * COLUMN, y + 4, str(l.got[r]) if on else "-", SegFont.SMALL, SegFont.GOLD if on and r == l.got.size() - 1 else SegFont.SNOW, 0.5)
+			_text(x + first - left + r * step, y + 4, str(l.got[r]) if on else "-", SegFont.SMALL, SegFont.GOLD if on and r == l.got.size() - 1 else SegFont.SNOW, 0.5)
 		_text(x + 290, y + 1, str(l.total), SegFont.MED, SegFont.GOLD, 1.0)
 	var foot := "NEW CHAMPIONSHIP"
 	if tour.over():

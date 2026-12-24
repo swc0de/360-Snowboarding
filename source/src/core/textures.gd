@@ -54,6 +54,9 @@ static func _paint(name: String) -> Image:
 		"plate": return _plate()
 		"strata": return _strata()
 		"strip": return _strip()
+		"basalt": return _basalt()
+		"hexed": return _hexed()
+		"gas": return _gas_sign()
 		_: push_error("No texture named " + name)
 	return null
 
@@ -493,6 +496,100 @@ static func _strata() -> Image:
 	return img
 
 
+## Old lava: black crust broken into blocks, pitted by gas, baked red where air got
+## in, with a skin that wrinkled as it flowed. Alpha is 1 on the ledges, where snow
+## can lie.
+static func _basalt() -> Image:
+	const N := 128
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	# Clinker: lumps of every size, wedged together. Each pixel belongs to the lump
+	# whose middle is nearest, counted in that lump's own size.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 210
+	var lumps := []
+	for i in 92:
+		var r := 4.0 + 15.0 * pow(rng.randf(), 2.4)
+		lumps.append([Vector2(rng.randf(), rng.randf()) * N, r, rng.randf(), Vector2.from_angle(rng.randf() * TAU), rng.randf_range(0.7, 1.5)])
+	for y in N:
+		for x in N:
+			var q := Vector2(x + 7.0 * tile_noise(x / 10.67, y / 10.67, 12, 12, 211), y + 7.0 * tile_noise(x / 10.67, y / 10.67, 12, 12, 212))
+			var best := 99.0
+			var next := 99.0
+			var who := 0
+			var lie := Vector2.ZERO
+			for i in lumps.size():
+				var l: Array = lumps[i]
+				var d: Vector2 = q - l[0]
+				d.x = fposmod(d.x + N * 0.5, N) - N * 0.5
+				d.y = fposmod(d.y + N * 0.5, N) - N * 0.5
+				var m := Vector2(d.x, d.y * (l[4] as float)).length() / (l[1] as float)
+				if m < best:
+					next = best
+					best = m
+					who = i
+					lie = d / (l[1] as float)
+				elif m < next:
+					next = m
+			var own: Array = lumps[who]
+			var v := 0.15 + 0.12 * (own[2] as float) + 0.18 * (_grain(x, y, N, N, 216) - 0.45)
+			v += 0.07 * lie.dot(own[3]) - 0.09 * lie.y        # tilted its own way, lit from above
+			v *= lerpf(0.26, 1.0, smoothstep(0.02, 0.30, next - best))
+			# Wrinkles in the bigger pieces, where the skin was still soft.
+			if own[1] > 11.0:
+				v += 0.035 * sin(lie.dot(own[3]) * 21.0 + 5.0 * tile_noise(x / 16.0, y / 16.0, 8, 8, 217))
+			var pit := _hash(x, y, 218)
+			if pit > 0.92:
+				v *= 0.5
+			elif pit < 0.05:
+				v *= 1.4
+			var c := Color(v * 1.0, v * 0.99, v * 1.04)
+			var red := smoothstep(0.64, 0.92, tile_noise(x / 18.29, y / 18.29, 7, 7, 219) * 0.7 + 0.3 * (own[2] as float))
+			c = c.lerp(Color(v * 1.45, v * 0.95, v * 0.80), 0.55 * red)
+			c.a = 1.0 if lie.y < -0.30 and own[1] > 7.0 and own[2] > 0.35 else 0.0
+			img.set_pixel(x, y, c)
+	return img
+
+
+## The sides of basalt columns: long flat faces, chiselled across where each length
+## cooled, streaked by meltwater. One picture is one face wide.
+static func _hexed() -> Image:
+	var img := _new(32, 128)
+	for y in 128:
+		for x in 32:
+			var joint := fposmod(y + 2.0 * tile_noise(x / 8.0, 0.5, 4, 4, 230), 16.0)
+			var v := 0.25 + 0.10 * _hash(0, y / 16, 231) + 0.15 * (_grain(x, y, 32, 128, 232) - 0.45)
+			v *= lerpf(0.5, 1.0, smoothstep(0.0, 1.4, minf(joint, 16.0 - joint)))
+			v *= lerpf(0.45, 1.0, smoothstep(-0.5, 2.6, minf(x, 31 - x)))
+			v += 0.05 * smoothstep(3.5, 1.5, absf(x - 3.0))
+			var c := Color(v * 0.98, v * 0.99, v * 1.05)
+			c = c.lerp(Color(v * 1.5, v * 1.08, v * 0.74), 0.55 * smoothstep(0.62, 0.86, tile_noise(x / 4.0, y / 32.0, 8, 4, 233)))
+			c = c.lerp(Color(0.62, 0.64, 0.66), 0.35 * smoothstep(0.80, 0.95, tile_noise(x / 2.0, y / 42.67, 16, 3, 234)))
+			img.set_pixel(x, y, c)
+	return img
+
+
+## A warning in any language: a black triangle, wavy fumes, and the word.
+static func _gas_sign() -> Image:
+	var p := Paint.new(64, 64, Color(0.95, 0.74, 0.08), 91)
+	var ink := Color(0.10, 0.09, 0.08)
+	p.rect(0, 0, 64, 64, ink)
+	p.rect(2, 2, 60, 60, Color(0.95, 0.74, 0.08))
+	for i in 30:
+		for t in 4:
+			p.dot(32 - i * 7 / 10 - t, 7 + i, ink)
+			p.dot(32 + i * 7 / 10 + t, 7 + i, ink)
+	p.rect(10, 36, 45, 4, ink)
+	for w in 3:
+		for y in 15:
+			p.rect(23 + w * 7 + roundi(1.6 * sin(y * 0.75 + w)), 19 + y, 3, 1, ink)
+	var word := BitFont.image("GAS", BitFont.MED, [ink, ink, ink] as Array[Color])
+	p.img.blend_rect(word, Rect2i(Vector2i.ZERO, word.get_size()), Vector2i((64 - word.get_width()) / 2, 44))
+	p.grime(0, 0, 64, 64, Vector2(7, 9), 0.35)
+	for i in 14:
+		p.rect(int(_hash(i, 0, 92) * 62), int(_hash(i, 1, 92) * 62), 2, 1 + i % 3, Color(0.42, 0.24, 0.14), 0.8)
+	return p.img
+
+
 ## Fluorescent tubes behind dirty glass.
 static func _strip() -> Image:
 	var p := Paint.new(64, 32, Color(0.16, 0.18, 0.20), 90)
@@ -565,6 +662,7 @@ static func overcast(look: Dictionary) -> Image:
 	var low: Color = look.sky_low
 	var mid: Color = look.sky_mid
 	var high: Color = look.sky_high
+	var gaps: float = look.get("cloud_gaps", 0.55)      # how bright the breaks in it are
 	for y in H:
 		var up := 1.0 - float(y) / H        # 1 at the top
 		var far := 1.0 / (0.12 + up)         # cloud layers squeeze together with distance
@@ -575,7 +673,7 @@ static func overcast(look: Dictionary) -> Image:
 			n += tile_noise(x / 5.12, far * 9.0 + warp, 50, 64, 203) * 0.16
 			n += _hash(x, y, 204) * 0.08
 			var c := low.lerp(mid, smoothstep(0.02, 0.35, up)).lerp(high, smoothstep(0.35, 1.0, up))
-			c = c.darkened(0.42 * smoothstep(0.50, 0.72, n)).lightened(0.55 * smoothstep(0.46, 0.24, n))
+			c = c.darkened(0.42 * smoothstep(0.50, 0.72, n)).lightened(gaps * smoothstep(0.46, 0.24, n))
 			img.set_pixel(x, y, c)
 	img.generate_mipmaps()
 	return img

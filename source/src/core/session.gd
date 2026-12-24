@@ -13,7 +13,7 @@ const MODES: Array[Dictionary] = [
 	{name = "GATE CHALLENGE", key = "gates", note = "FOUR RIDERS, EVERY GATE, TWO SECONDS A MISS"},
 	{name = "TRAINING", key = "training", note = "LEARN EVERY MOVE, ONE AT A TIME"},
 	{name = "VERSUS", key = "versus", note = "TWO PLAYERS, SPLIT SCREEN"},
-	{name = "CHAMPIONSHIP", key = "championship", note = "ALL FIVE RACES, POINTS FOR EVERY PLACE"},
+	{name = "CHAMPIONSHIP", key = "championship", note = "ALL THE RACES, POINTS FOR EVERY PLACE"},
 ]
 
 static var mode := Mode.RACE

@@ -2,8 +2,8 @@ class_name Courses
 extends RefCounted
 ## Every course by name.
 
-const NAMES: Array[String] = ["emberwood", "lanternfall", "glassthroat", "kilowatt", "whiteroom", "scrapyard", "proving"]
-const RACES: Array[String] = ["emberwood", "lanternfall", "glassthroat", "kilowatt", "whiteroom"]
+const NAMES: Array[String] = ["emberwood", "lanternfall", "glassthroat", "kilowatt", "whiteroom", "blackvent", "scrapyard", "proving"]
+const RACES: Array[String] = ["emberwood", "lanternfall", "glassthroat", "kilowatt", "whiteroom", "blackvent"]
 
 
 static func _new(name: String) -> CourseDef:
@@ -12,6 +12,7 @@ static func _new(name: String) -> CourseDef:
 		"glassthroat": return Glassthroat.new()
 		"kilowatt": return Kilowatt.new()
 		"whiteroom": return WhiteRoom.new()
+		"blackvent": return Blackvent.new()
 		"scrapyard": return Scrapyard.new()
 		"proving": return ProvingGround.new()
 	return Emberwood.new()

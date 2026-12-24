@@ -153,7 +153,7 @@ func _draw_name(at: String) -> void:
 		"ready":
 			var tour := Session.mode == Session.Mode.CHAMPIONSHIP
 			title = "CHAMPIONSHIP" if tour else Courses.titles(Session.course)[0]
-			note = "FIVE RACES" if tour else Session.MODES[Session.mode].name
+			note = "ALL %d RACES" % Courses.RACES.size() if tour else Session.MODES[Session.mode].name
 			for i in Session.players():
 				note += ("     P%d  " % (i + 1) if Session.players() == 2 else "     ") + "%s ON %s" % [Roster.LIST[Session.riders[i]].name, Boards.LIST[Session.boards[i]].name]
 	var style := SegFont.BIG if SegFont.width(title, SegFont.BIG) < size.x - 40.0 else SegFont.LARGE

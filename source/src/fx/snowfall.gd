@@ -32,3 +32,8 @@ func set_wind(v: Vector3) -> void:
 
 func set_view_velocity(v: Vector3) -> void:
 	_mat.set_shader_parameter("eye_velocity", v)
+
+
+## How many of the flakes are volcanic ash, 0 to 1.
+func set_ash(share: float) -> void:
+	_mat.set_shader_parameter("ash", share)

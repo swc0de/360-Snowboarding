@@ -70,6 +70,12 @@ func glow(_s: float, _u: float) -> float:
 	return 0.0
 
 
+## Things that throw a long shadow over the snow, one for every 2 m of their
+## width: (s, u, metres tall). Override.
+func casters() -> Array[Vector3]:
+	return []
+
+
 ## Adds the course's own scenery. Override.
 func decorate(_view: CourseView) -> void:
 	pass

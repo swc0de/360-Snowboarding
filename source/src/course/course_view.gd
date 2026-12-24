@@ -47,6 +47,7 @@ func setup(terrain: TerrainField) -> void:
 	_bake_shade(trees)
 	if course.look.has("shadow_reach"):
 		_shade_trees(forest, 8.0)
+	_shade_trees(_casters(), 1.0)
 	_make_terrain()
 	for r in course.ramps:
 		Trackside.ramp(self, r)
@@ -199,6 +200,15 @@ func _shade_trees(trees: Array[Transform3D], height: float) -> void:
 			d += 2.0
 
 
+## What a course says will stand on it and throw shade: walls, roofs, wheels.
+func _casters() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for c in course.casters():
+		var xz := course.to_world_xz(c.x, c.y)
+		out.append(Transform3D(Basis.from_scale(Vector3(1.0, c.z, 1.0)), Vector3(xz.x, 0.0, xz.y)))
+	return out
+
+
 func _make_terrain() -> void:
 	var mat := Materials.shader("terrain")
 	mat.set_shader_parameter("packed_tex", Textures.get_tex("packed"))
@@ -208,6 +218,7 @@ func _make_terrain() -> void:
 	mat.set_shader_parameter("rock_scale", course.look.get("rock_scale", Vector2(0.125, 0.125)))
 	mat.set_shader_parameter("rock_beds", course.look.get("rock_beds", 0.0))
 	mat.set_shader_parameter("pipe", course.pipe)
+	mat.set_shader_parameter("ash", course.look.get("ash", 0.0))
 	var lamp: Color = course.look.get("glow_light", Color(1.30, 0.84, 0.52))
 	mat.set_shader_parameter("glow_light", Vector3(lamp.r, lamp.g, lamp.b))
 	mat.set_shader_parameter("glow_flicker", course.look.get("glow_flicker", 0.10))
@@ -761,6 +772,8 @@ func _make_sky() -> void:
 	mat.set_shader_parameter("clouds", Textures.get_tex("clouds"))
 	mat.set_shader_parameter("stars", k.get("stars", 0.0))
 	mat.set_shader_parameter("sun_disc", k.get("sun_disc", 1.0))
+	if k.has("afterglow"):
+		mat.set_shader_parameter("afterglow", Vector3(k.afterglow.r, k.afterglow.g, k.afterglow.b))
 	var mist: Color = k.get("mist", haze)
 	mat.set_shader_parameter("mist", Vector3(mist.r, mist.g, mist.b))
 	if k.get("overcast", 0.0) > 0.0:

@@ -8,7 +8,7 @@ const LEVEL := -3.0
 ## The practice slope borrows the park's tune.
 const PIECES := {"proving": "scrapyard"}
 ## Seconds of introduction: a piece repeats from here. Printed by tools/cut_music.py.
-const STARTS := {hut = 9.5674, emberwood = 18.2257, lanternfall = 32.7395, glassthroat = 1.6783, kilowatt = 3.4106, whiteroom = 7.1959, scrapyard = 18.2181}
+const STARTS := {hut = 9.5674, emberwood = 18.2257, lanternfall = 32.7395, glassthroat = 1.6783, kilowatt = 3.4106, whiteroom = 7.1959, blackvent = 11.5378, deadlode = 11.4039, wreckwater = 5.6981, scrapyard = 18.2181}
 
 static var _me: Music
 static var _want := ""

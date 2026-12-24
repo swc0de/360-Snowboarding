@@ -16,9 +16,10 @@ const WHO := {keys0 = 0, keys1 = 1, pad = 2}
 const TUNES: Array[Array] = [
 	["THE HUT", "FUNKED UP", "JOTH"], ["EMBERWOOD", "SPACE BASS", "FUPI"], ["LANTERNFALL", "ENTER THE PARTY", "KEVIN MACLEOD"],
 	["GLASSTHROAT", "BLACK DIAMOND", "JOTH"], ["KILOWATT", "CLUB DIVER", "KEVIN MACLEOD"], ["THE WHITE ROOM", "HYPER ULTRA-RACING", "CYNICMUSIC"],
+	["BLACKVENT", "IN A HEARTBEAT", "KEVIN MACLEOD"], ["DEADLODE", "SOUTHERN GOTHIC", "KEVIN MACLEOD"], ["WRECKWATER", "AURORA", "KIM LIGHTYEAR"],
 	["PARK AND WINS", "GOT FUNK", "KEVIN MACLEOD"], ["OTHER FINISHES", "ACES HIGH", "KEVIN MACLEOD"]]
 const THANKS: Array[String] = [
-	"KEVIN MACLEOD: INCOMPETECH.COM, CUT TO REPEAT", "LICENCE: CREATIVECOMMONS.ORG/LICENSES/BY/4.0", "",
+	"KEVIN MACLEOD: INCOMPETECH.COM, CUT TO REPEAT", "LICENCE: CREATIVECOMMONS.ORG/LICENSES/BY/4.0", "KIM LIGHTYEAR: OPENGAMEART.ORG, LICENSES/BY/3.0", "",
 	"SOUNDS RECORDED BY, FROM FREESOUND.ORG:",
 	"NOX SOUND, TRP, CRIBBLER, KYLES, CRAIGSMITH,", "QUBODUP, JULIEN MATTHEY, OSIRUSWALTZ, MISJOC,", "HOWARDV, ADHARCA, MHTAYLOR67, NOISYREDFOX,",
 	"FLORIANREICHELT, LILMATI, PARTHEEBAN,", "UBERBOSSER, MARIAYOLANDA511, MCMIKAI"]
@@ -412,11 +413,13 @@ func _paint_credits(slide: float) -> void:
 		_text(x, y, line[0], SegFont.SMALL, SegFont.FROST)
 		_text(x + 84, y, line[1], SegFont.SMALL, SegFont.SNOW)
 		_text(x + 190, y, line[2], SegFont.SMALL, SegFont.GOLD)
-		y += 10.0
-	y += 5.0
+		y += 8.0
+	y += 4.0
+	var terms := true          # who has to be named, until the gap
 	for line in THANKS:
-		_text(x, y, line, SegFont.SMALL, SegFont.GOLD if y < 145.0 else SegFont.FROST)
-		y += 10.0 if line != "" else 4.0
+		_text(x, y, line, SegFont.SMALL, SegFont.GOLD if terms else SegFont.FROST)
+		terms = terms and line != ""
+		y += 8.0 if line != "" else 4.0
 	_bar(_row_y(0), SegFont.height(SegFont.SMALL), slide)
 	_text(22 + slide, _row_y(0), _rows[0], SegFont.SMALL, SegFont.SNOW)
 
@@ -447,13 +450,16 @@ func _paint_records(slide: float) -> void:
 	for c in COLUMNS.size():
 		_text(118 + step * (c + 1) + slide, 44, COLUMNS[c][0], SegFont.SMALL, SegFont.FROST, 1.0)
 	var y := 58.0
+	var tall := minf(20.0, floorf(130.0 / maxi(_best.size(), 1)))      # up to ten slopes above the total
+	var odd := false
 	for name: String in _best:
 		var line: Array = _best[name]
-		_slab(-20 + slide, y - 3, w + 10, 16, Color(INK, 0.6) if int(y) % 40 < 20 else Color(0.16, 0.15, 0.20, 0.6))
+		odd = not odd
+		_slab(-20 + slide, y - 3, w + 10, minf(16.0, tall - 1.0), Color(INK, 0.6) if odd else Color(0.16, 0.15, 0.20, 0.6))
 		_text(14 + slide, y + 1, line[0], SegFont.SMALL, SegFont.SNOW)
 		for c in COLUMNS.size():
 			_text(118 + step * (c + 1) + slide, y + 1, line[c + 1], SegFont.SMALL, SegFont.GOLD if line[c + 1] != "-" else SegFont.FROST, 1.0)
-		y += 20.0
+		y += tall
 	_text(14 + slide, 190, _tour, SegFont.SMALL, SegFont.GOLD)
 	for i in 2:
 		var x := 22.0 if i == 0 else w * 0.5 + 10.0

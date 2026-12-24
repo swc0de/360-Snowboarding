@@ -13,22 +13,22 @@ one() {
 }
 export -f one
 jobs() {
-	for c in emberwood lanternfall glassthroat kilowatt whiteroom; do echo "race_$c --script res://tests/race.gd -- $c 8"; done
+	for c in emberwood lanternfall glassthroat kilowatt whiteroom blackvent; do echo "race_$c --script res://tests/race.gd -- $c 8"; done
 	echo "boards --script res://tests/boards.gd"
 	echo "play --fixed-fps 60 res://tests/play.tscn"
 	for m in single versus; do echo "championship_$m --fixed-fps 60 --script res://tests/championship.gd -- $m"; done
-	for c in emberwood lanternfall glassthroat kilowatt whiteroom scrapyard; do echo "rivals_$c --script res://tests/rivals.gd -- $c 2"; done
+	for c in emberwood lanternfall glassthroat kilowatt whiteroom blackvent scrapyard; do echo "rivals_$c --script res://tests/rivals.gd -- $c 2"; done
 	for m in walk modes courses; do echo "menu_$m --fixed-fps 60 --script res://tests/switch.gd -- $m"; done
 	for m in time tricks gates training versus; do echo "mode_$m --fixed-fps 60 res://tests/modes.tscn -- $m"; done
 	# Every course: main line and shortcut, a beginner, and riders with random hands.
-	for c in emberwood lanternfall glassthroat kilowatt whiteroom scrapyard proving; do
+	for c in emberwood lanternfall glassthroat kilowatt whiteroom blackvent scrapyard proving; do
 		[ $c = proving ] || echo "route_$c --script res://tests/route.gd -- $c"
 		echo "novice_$c --script res://tests/novice.gd -- $c"
 		echo "soak0_$c --script res://tests/soak.gd -- 0 $c"
 		echo "soak5_$c --script res://tests/soak.gd -- 5 $c"
 	done
 	# The whole of every course in the real game, on each device.
-	for c in emberwood lanternfall glassthroat kilowatt whiteroom scrapyard proving; do
+	for c in emberwood lanternfall glassthroat kilowatt whiteroom blackvent scrapyard proving; do
 		for d in keys pad; do echo "finish_${c}_$d --fixed-fps 60 --script res://tests/finish.gd -- $c $d"; done
 	done
 	echo "saves --script res://tests/saves.gd"

@@ -49,6 +49,7 @@ func build(parent: Node, space: World3D, race: Race, views: Array[RiderView]) ->
 	_snow.layers = mine
 	_snow.set_wind(course.look.get("wind", Vector3(0.8, -1.7, 0.4)))
 	_snow.set_size(course.look.get("flake_size", 1.0))
+	_snow.set_ash(course.look.get("ash", 0.0))
 	world.add_child(_snow)
 	camera.cull_mask = 1 | mine
 	camera.field = rider.field

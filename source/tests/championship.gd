@@ -66,6 +66,7 @@ func _run() -> void:
 	# Places for entries 0 to 3 in each race.
 	var plan := [[1, 2, 3, 4], [2, 1, 4, 3], [4, 3, 2, 1], [1, 2, 4, 3], [2, 1, 3, 4]]
 	var sum := [0, 0, 0, 0]
+	var last := Courses.RACES.size() - 1
 	for n in Courses.RACES.size():
 		_check("race %d loads" % (n + 1), await _until(15.0, func() -> bool: return _in_game() and current_scene.field.course.title == Courses.titles(Courses.RACES[n])[0]))
 		var game := current_scene
@@ -75,7 +76,7 @@ func _run() -> void:
 		await _tap(KEY_R)
 		_check("  no starting over", race.clock > 0.5, race.clock)
 		for i in 4:
-			race.entries[i].rider.place(race.field.course.finish_s - 25.0 - 26.0 * plan[n][i], i * 3.0 - 4.5, 20.0)
+			race.entries[i].rider.place(race.field.course.finish_s - 25.0 - 26.0 * plan[n % plan.size()][i], i * 3.0 - 4.5, 20.0)
 		_check("  results come up", await _until(20.0, func() -> bool: return game._phase == 2))
 		if n != 2:       # once, do not wait for the rivals
 			await _until(20.0, func() -> bool: return race.entries.all(func(e: Race.Entry) -> bool: return e.time > 0.0))
@@ -88,9 +89,9 @@ func _run() -> void:
 		_check("  the points add up", tour.lines.map(func(l: Tour.Line) -> int: return l.total) == sum, sum)
 		var table := tour.table()
 		_check("  best first", range(3).all(func(i: int) -> bool: return table[i].total >= table[i + 1].total))
-		_check("  it is%s over" % ("" if n == 4 else " not"), tour.over() == (n == 4))
+		_check("  it is%s over" % ("" if n == last else " not"), tour.over() == (n == last))
 		await _wait(1.0)
-		if n < 4:
+		if n < last:
 			await _tap(KEY_SPACE)
 	if not _duo:
 		_check("the points are kept", Records.best(Records.TOUR, "points") == sum[0], Records.best(Records.TOUR, "points"))
