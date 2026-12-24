@@ -60,7 +60,7 @@ func build(def: CourseDef) -> void:
 			# Empty country well away from the course.
 			if p.distance_squared_to(def.line[hint]) > (far + 24.0) * (far + 24.0):
 				course_u[k] = far
-				heights[k] = def.base_height[hint] + 30.0
+				heights[k] = def.base_height[hint] + def.beyond
 				powder[k] = 1.0
 				continue
 			hint = def.nearest_index(p, hint)

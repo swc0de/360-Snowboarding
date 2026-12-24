@@ -11,6 +11,7 @@ var practice := false            ## No rivals here.
 var park := false                ## Built for tricks: no races here.
 var seed_value := 1
 var band := 92.0             ## Half-width of generated mountain around the line.
+var beyond := 30.0               ## How far above the piste the empty country outside the band is taken to lie.
 var control: PackedVector2Array  ## Centreline control points, world XZ.
 var slope_keys: PackedVector2Array  ## (s, degrees)
 var width_keys: PackedVector2Array  ## (s, half-width of the groomed piste)

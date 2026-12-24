@@ -718,6 +718,14 @@ static func after_half(view: CourseView, course: Wreckwater) -> void:
 		s += 2.0
 	var line := func(z: float) -> float: return CourseDef.key_at(lane, -z)
 	var deck := func(x: float, z: float) -> float: return p.snow_y(x, z)
+	var where := func(x: float, z: float) -> Vector2:
+		var q := p.xf * Vector3(x, 0, z)
+		return course.to_course(Vector2(q.x, q.z), course.nearest_index_global(Vector2(q.x, q.z)))
+	# As far towards the rail as it takes to stand clear of whoever comes along the deck.
+	var clear := func(x: float, z: float, r: float) -> float:
+		while x > -B + 0.4 and course.on_trail(where.call(x, z).x, where.call(x, z).y, 3.2 + r):
+			x -= 0.25
+		return x
 	# Plating: five metres of it down each side, by the frame.
 	var bays := roundi(L * 2.0 / 4.2)
 	for side: float in [-1.0, 1.0]:
@@ -747,7 +755,7 @@ static func after_half(view: CourseView, course: Wreckwater) -> void:
 			k.tile(T.RUST).bar(Vector3(xt, t0, z0), Vector3(xt, t1, z1), 0.34, 0.22, IRON * 0.8, Vector3.UP, 0, 4.8)
 			# Bulwark, where it has not gone overboard and nobody rides.
 			var lane_x: float = line.call((z0 + z1) * 0.5)
-			if absf(xt - lane_x) > 9.4 and rng.randf() < 0.72:
+			if not course.on_trail(where.call(xt, z0).x, where.call(xt, z0).y, 4.0) and not course.on_trail(where.call(xt, z1).x, where.call(xt, z1).y, 4.0) and (side < 0.0 or absf(where.call(xt, z0).y) > 20.5) and rng.randf() < 0.72:
 				var h := 1.15
 				if side > 0.0:
 					_plate(p, Vector3(xt, t0 + h, z0), Vector3(xt, t1 + h, z1), Vector3(xt, t1, z1), Vector3(xt, t0, z0), c * 1.05, from, 1.0)
@@ -774,29 +782,29 @@ static func after_half(view: CourseView, course: Wreckwater) -> void:
 		var x1 := lerpf(-B - 1.0, B + 1.0, (i + 1) / 10.0)
 		k.tile(T.SNOW).leaf(Vector3(x0, edge.call(x0), tear.call(x0)), Vector3(x1, edge.call(x1), tear.call(x1)), Vector3(x1, (edge.call(x1) as float) - 0.05, (tear.call(x1) as float) + 5.0), Vector3(x0, (edge.call(x0) as float) - 0.05, (tear.call(x0) as float) + 5.0), 1, 2, SlopeKit.grey(0.96))
 	_torn(p, view, tear, B + 1.0, B + 1.8, edge, func(x: float) -> float: return p.snow_y(x, (tear.call(x) as float) - 0.6) - 0.4, 1.0)
-	_house(p, view, 24.0, -20.0, -B + 0.4, line)
+	_house(p, view, 21.0, -9.0, -B - 0.1, line)
 	# Masts and their booms, one before the house and one abaft it, on the side away from the way through.
-	for q: Array in [[-54.0, 1.0], [46.0, 1.0]]:
+	for q: Array in [[-27.0, -1.0], [46.0, -1.0]]:
 		var z: float = q[0]
-		var x := (line.call(z) as float) + 9.6
-		if x > B - 0.8:
-			x = (line.call(z) as float) - 9.6
-		if -z > course.torn_at(x) - 3.0:
-			x = -B + 1.6
+		var x := (line.call(z) as float) + 9.9 * (q[1] as float)
+		if x > B - 0.8 or -z > course.torn_at(x) - 3.0:
+			x = (line.call(z) as float) - 9.9
+		x = clear.call(x, z + 0.6, 1.1)
 		var y: float = deck.call(x, z)
 		k.tile(T.RUST).rod(Vector3(x, y - 0.3, z), Vector3(x, y + 11.5, z), 0.34, 0.22, 8, CREAM * 0.72, T.RUST)
 		k.tile(T.STEEL).crate(Vector3(x, y + 8.2, z), Vector3(2.0, 0.14, 1.2), IRON)
 		k.tile(T.RUST).rod(Vector3(x, y + 1.5, z - 0.4), Vector3(x + 1.0, y + 9.6, z - 9.0), 0.17, 0.11, 6, CREAM * 0.66, T.RUST)
 		k.tile(T.STEEL).rod(Vector3(x, y + 11.3, z), Vector3(x + 1.0, y + 9.6, z - 9.0), 0.025, 0.025, 3, SlopeKit.grey(0.4))
 		k.rod(Vector3(x + 1.0, y + 9.6, z - 9.0), Vector3(x + 1.0, y + 4.0, z - 9.0), 0.025, 0.025, 3, SlopeKit.grey(0.4))
-		k.tile(T.RUST).crate(Vector3(x, y + 0.5, z + 1.6), Vector3(1.6, 1.0, 1.2), IRON * 0.9)
+		k.tile(T.RUST).crate(Vector3(x, y + 0.5, z + 1.6), Vector3(1.4, 1.0, 1.0), IRON * 0.9)
 		k.tube([Vector3(x - 1.0, y + 0.65, z + 1.6), Vector3(x + 1.0, y + 0.65, z + 1.6)], [0.42], 8, IRON * 0.75, T.RUST)
 		p.mound(x, z + 0.6, 1.3, 0.35, 1.0, 8)
 		LiftLine._ladder(p.fine, Vector3(x + 0.35, y, z), Vector3(x + 0.25, y + 8.2, z), Vector3.BACK, 0.42, IRON, 0.5)
-		view.solid(p.xf * Vector3(x, 0, z + 0.6), 1.4)
+		view.solid(p.xf * Vector3(x, 0, z + 0.6), 1.0)
 	# Cowl ventilators.
 	for q: Array in [[-40.0, 9.4], [33.0, 9.6], [38.0, -9.8]]:
 		var x := (line.call(q[0]) as float) + (q[1] as float)
+		x = clear.call(x, q[0], 0.6)
 		if absf(x) > B - 0.6:
 			continue
 		var y: float = deck.call(x, q[0])
@@ -815,17 +823,16 @@ static func _stern(p: Prop, L: float, line: Callable) -> void:
 		var x1 := lerpf(-B - 1.0, B + 1.0, (i + 1) / 8.0)
 		if absf((x0 + x1) * 0.5 - gate) < 8.5:
 			continue
-		var bend := func(x: float) -> float: return L + 0.6 + 1.8 * (1.0 - pow(x / (B + 1.0), 2.0))
+		var bend := func(x: float) -> float: return L + 1.2 + 0.5 * (1.0 - pow(x / (B + 1.0), 2.0))
 		var z0: float = bend.call(x0)
 		var z1: float = bend.call(x1)
 		var top := p.snow_y(clampf(x0, -B + 1.0, B - 1.0), L - 4.0) + 1.6
 		_plate(p, Vector3(x0, top, z0), Vector3(x1, top, z1), Vector3(x1, p.snow_y(x1, z1) - 0.5, z1), Vector3(x0, p.snow_y(x0, z0) - 0.5, z0), BLACK, i * 3.3, 0.0)
 		p.k.ridge(Vector3(x0, top, z0), Vector3(x1, top, z1), 0.14, 0.14, 2)
 		_rail(p, Vector3(x0, top, z0), Vector3(x1, top, z1), 0.9, 0.12)
-		p.view.solid(p.xf * Vector3((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5), 1.7)
-	var mid := Vector3(7.6, 0, L + 0.6 + 1.8 * (1.0 - pow(7.6 / (B + 1.0), 2.0)))
+	var mid := Vector3(7.6, 0, L + 1.2 + 0.5 * (1.0 - pow(7.6 / (B + 1.0), 2.0)))
 	mid.y = p.snow_y(7.0, L - 4.0) + 0.35
-	var along := Vector3(1, 0, -3.6 * 7.6 / pow(B + 1.0, 2.0)).normalized()
+	var along := Vector3(1, 0, -1.0 * 7.6 / pow(B + 1.0, 2.0)).normalized()
 	_name(p, Name.HALVARD, mid + Vector3(0.12, 0, 0.22), along, 5.6, 1.15)
 	var staff := Vector3(9.8, mid.y + 1.1, L + 1.0)
 	p.k.tile(T.STEEL).rod(staff, staff + Vector3(0, 4.2, 1.5), 0.05, 0.03, 5, SlopeKit.grey(0.7))
@@ -837,10 +844,10 @@ static func _stern(p: Prop, L: float, line: Callable) -> void:
 static func _house(p: Prop, view: CourseView, z0: float, z1: float, x0: float, line: Callable) -> void:
 	var k := p.k
 	var rng := p.rng
-	var x1 := x0 + 7.4
+	var x1 := x0 + 5.7
 	var y := p.snow_y(x0 + 3.0, z0) - 0.3       # level, though the deck is not
 	var low := p.snow_y(x0 + 3.0, z1) - 0.4
-	var floors := [[y + 3.0, z0, z1, x1], [y + 5.9, z0 - 3.0, z1 + 4.0, x1 - 0.5], [y + 8.7, z1 + 17.0, z1 + 6.5, x1 - 0.3]]
+	var floors := [[y + 3.0, z0, z1, x1], [y + 5.9, z0 - 3.0, z1 + 3.0, x1 - 0.5], [y + 8.7, z1 + 14.0, z1 + 5.0, x1 - 0.3]]
 	var foot := low
 	for i in 3:
 		var top: float = floors[i][0]
@@ -865,6 +872,22 @@ static func _house(p: Prop, view: CourseView, z0: float, z1: float, x0: float, l
 					LiftLine.halo(view, p.xf * Vector3(x + 0.4, top - 1.2, (za + zb) * 0.5), Color(0.34, 0.22, 0.09), 3.4)
 		_plate(p, Vector3(x0, top, a), Vector3(x, top, a), Vector3(x, foot, a), Vector3(x0, foot, a), col * 0.9, 0.0, 0.0, true)
 		_plate(p, Vector3(x, top, b), Vector3(x0, top, b), Vector3(x0, foot, b), Vector3(x, foot, b), col * 0.9, 0.0, 0.0, true)
+		if i < 2:      # portholes and a door in either end of it
+			for e: float in [-1.0, 1.0]:
+				var z := (a if e > 0.0 else b) + 0.03 * e
+				var y1 := top - 1.2
+				while y1 > (foot if i else p.snow_y(3.0 + x0, z)) + 1.0:
+					for j in 4:
+						if j == 2 and i == 1:
+							continue
+						var q := Vector3(lerpf(x0, x, (j + 0.5) / 4.0), y1, z)
+						var lamp := i == 1 and j == 1
+						k.tile(T.LIGHT if lamp else T.GLASS, 0.4, 0.4, 0.6, 0.6).tube([q, q + Vector3(0, 0, 0.08 * e)], [0.27], 7, WARM if lamp else SlopeKit.grey(0.7), T.LIGHT if lamp else T.GLASS)
+						p.fine.tile(T.STEEL).tube([q - Vector3(0, 0, 0.02 * e), q + Vector3(0, 0, 0.05 * e)], [0.36], 7, CREAM * 0.55)
+					k.tile(T.RUST).bar(Vector3(x0, y1 + 1.2, z), Vector3(x, y1 + 1.2, z), 0.16, 0.16, CREAM * 0.5, Vector3.UP, 0, 4.8)
+					y1 -= 2.9
+				if i == 1:
+					Trackside._door(k, p.fine, Vector3(lerpf(x0, x, 0.625), foot + 0.15, z), Vector3(e, 0, 0), Vector3(0, 0, e), 0.45, IRON * 1.6)
 		k.tile(T.STEEL).crate(Vector3((x0 + x) * 0.5, top + 0.06, (a + b) * 0.5), Vector3(x - x0 + 0.9, 0.16, a - b + 0.9), CREAM * 0.62, Basis.IDENTITY, 4.8)
 		k.blanket(Vector3(x0 - 0.3, top + 0.14, b - 0.3), Vector3(x - x0 + 0.6, 0, 0), Vector3(0, 0, a - b + 0.6), 0.34, 2, 5, 0.05)
 		p.fine.icicles(Vector3(x + 0.42, top - 0.02, a), Vector3(x + 0.42, top - 0.02, b), int((a - b) * 1.1), 1.0)
@@ -891,13 +914,13 @@ static func _house(p: Prop, view: CourseView, z0: float, z1: float, x0: float, l
 	p.fine.icicles(Vector3(x1, wy - 0.1, zb + 1.1), Vector3(wing, wy - 0.1, zb + 1.1), 20, 1.3)
 	_lamp(p, Vector3(wing - 0.2, wy + 1.35, zb + 2.4), Color(0.32, 1.0, 0.52), 0.15, 3.6)
 	# Funnel: raked, banded, streaked with soot.
-	var f := Vector3(x0 + 3.4, floors[1][0], z0 - 9.0)
+	var f := Vector3(x0 + 2.7, floors[1][0], z0 - 9.0)
 	k.tile(T.RUST).tube([f, f + Vector3(0, 3.1, 0.5), f + Vector3(0, 3.12, 0.5), f + Vector3(0, 4.3, 0.7), f + Vector3(0, 4.32, 0.7), f + Vector3(0, 5.6, 0.95)], [1.45, 1.40, 1.40, 1.36, 1.36, 1.34], 12, Color(1.0, 0.40, 0.30))
 	k.tile(T.PAINT).tube([f + Vector3(0, 3.1, 0.5), f + Vector3(0, 4.3, 0.7)], [1.44, 1.40], 12, CREAM * 0.8)
 	k.tile(T.RUST).tube([f + Vector3(0, 5.3, 0.9), f + Vector3(0, 5.7, 0.96)], [1.42, 1.42], 12, SlopeKit.grey(0.35), T.TREAD)
 	k.ridge(f + Vector3(-0.9, 5.7, 0.5), f + Vector3(0.9, 5.7, 0.5), 0.7, 0.25, 3)
 	# Mast over the bridge.
-	var m := Vector3(x0 + 3.4, top, (za + zb) * 0.5)
+	var m := Vector3(x0 + 2.7, top, (za + zb) * 0.5)
 	k.tile(T.RUST).rod(m, m + Vector3.UP * 7.0, 0.17, 0.10, 6, CREAM * 0.7)
 	k.rod(m + Vector3(-2.2, 4.4, 0), m + Vector3(2.2, 4.4, 0), 0.07, 0.07, 5, CREAM * 0.7)
 	k.tile(T.STEEL).crate(m + Vector3(0.2, 5.6, -0.3), Vector3(2.6, 0.28, 0.24), IRON, Basis(Vector3.UP, 0.6))
@@ -906,8 +929,8 @@ static func _house(p: Prop, view: CourseView, z0: float, z1: float, x0: float, l
 	_lamp(p, m + Vector3.UP * 7.1, Color(1.0, 0.92, 0.70), 0.13, 3.0)
 	var z := z0 - 1.6
 	while z > z1:
-		view.solid(p.xf * Vector3(x0 + 2.0, 0, z), 2.2)
-		view.solid(p.xf * Vector3(x0 + 5.0, 0, z), 2.3)
+		view.solid(p.xf * Vector3(x0 + 1.9, 0, z), 1.9)
+		view.solid(p.xf * Vector3(x0 + 3.5, 0, z), 1.9)
 		z -= 3.2
 
 

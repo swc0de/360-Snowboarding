@@ -11,7 +11,7 @@ const GAP_S := 1168.0                     ## Where the piste goes between the ha
 const SHORE := 1250.0                     ## Below here the ground runs down to the ice.
 const BEAM := 11.5                        ## Half the width of the ship's deck.
 
-const FORE := 62.0                        ## Metres of ice between the halves, and how far the fore half has swung.
+const FORE := 63.5                        ## Metres of ice between the halves, and how far the fore half has swung.
 const FORE_TURN := -0.22
 ## The village: where each house stands, on the left if it is under 0, and how far off the piste.
 const HOUSES: Array[Vector2] = [
@@ -51,7 +51,7 @@ func _init() -> void:
 	]
 	# Up the drift and along the deck, inside the long left-hander, and off the end.
 	var line := Cutoff.new(Vector2(790, -7), Vector2(1176, -2), Vector2(0.38, 0.38),
-		PackedVector2Array([Vector2(790, 7), Vector2(896, 5.0), Vector2(1096, 5.0), Vector2(1176, 7)]),
+		PackedVector2Array([Vector2(790, 7), Vector2(896, 5.0), Vector2(930, 5.0), Vector2(944, 1.6), Vector2(1040, 1.6), Vector2(1054, 5.0), Vector2(1090, 5.0), Vector2(1176, 7)]),
 		PackedVector2Array([Vector2(790, 0), Vector2(878, 0.5), Vector2(932, 5.0), Vector2(1040, 4.6), Vector2(1084, 4.6), Vector2(1092, 5.0), Vector2(1097, 0.5), Vector2(1176, 0)]))
 	line.drift = 5.5
 	line.powder = 0.0
@@ -62,6 +62,7 @@ func _init() -> void:
 	splits = [770.0, 1290.0]
 	clear = [Vector2(1100, 1230)]
 	forest_rows = 0
+	beyond = -2.0
 	hoardings = false
 	boulders = false
 	lodge = false
@@ -83,7 +84,7 @@ func _init() -> void:
 		glow_light = Color(1.40, 0.92, 0.50),
 		glow_flicker = 0.0,
 		fill = Color(0.80, 0.92, 1.0),
-		aurora = 1.0,
+		aurora = 1.35,
 		sea = Color(0.13, 0.25, 0.32),
 		coast = true,
 		stars = 1.0,
@@ -133,7 +134,7 @@ func deck(s: float, u: float) -> float:
 	if s < SHIP.x - 60.0 or s > SHIP.y + 40.0 or u > 0.0 or u < -80.0:
 		return 0.0
 	var q := aboard(to_world_xz(s, u))
-	return smoothstep(-hull_long - 1.0, -hull_long + 3.0, q.x) * (1.0 - smoothstep(torn_at(q.y) - 0.5, torn_at(q.y) + 2.0, q.x)) * (1.0 - smoothstep(BEAM - 0.5, BEAM + 2.0, absf(q.y)))
+	return smoothstep(-hull_long - 1.4, -hull_long + 0.8, q.x) * (1.0 - smoothstep(torn_at(q.y) - 0.5, torn_at(q.y) + 2.0, q.x)) * (1.0 - smoothstep(BEAM - 0.5, BEAM + 2.0, absf(q.y)))
 
 
 static func rough(x: float) -> float:
@@ -160,7 +161,9 @@ func flank(s: float, d: float, side: float) -> float:
 	# Low ground for the ship to lie on, inside the bend.
 	if side < 0.0:
 		var low := smoothstep(826.0, 890.0, s) * (1.0 - smoothstep(1150.0, 1210.0, s))
-		h = lerpf(h, 0.4 * smoothstep(2.0, 12.0, d) + 0.5 * maxf(d - 58.0, 0.0), low)
+		h = lerpf(h, 0.4 * smoothstep(2.0, 12.0, d) + 0.12 * maxf(d - 58.0, 0.0), low)
+		# Both arms of the bend look into the same hollow, so they agree on how deep it is.
+		h = lerpf(h, height_at(1010.0) - height_at(s), smoothstep(34.0, 86.0, d) * smoothstep(730.0, 805.0, s) * (1.0 - smoothstep(1180.0, 1250.0, s)))
 	else:
 		var room := smoothstep(1130.0, 1160.0, s) * (1.0 - smoothstep(1240.0, 1290.0, s))
 		h = lerpf(h, 0.3 * smoothstep(2.0, 12.0, d) + 0.3 * maxf(d - 60.0, 0.0), room)
@@ -325,6 +328,10 @@ func decorate(view: CourseView) -> void:
 	Coast.boxes(view, 1534.0, 45.0, -0.1, 3, 25)
 	for q: Array in [[1342, 1.0, 16.0], [1478, 1.0, 16.0], [1586, 1.0, 16.5], [1350, -1.0, 15.0], [1404, -1.0, 17.0], [1440, -1.0, 16.0]]:
 		Coast.house(view, q[0], q[1], q[2], 6.4, 6.6, paint[int(q[0]) % 4], int(q[0]) % 3 != 0, -1, int(q[0]))
+	for q: Array in [[1318, 30.0, 0], [1372, 28.5, 1], [1416, -31.0, 0], [1466, -31.0, 1]]:
+		Coast.buoy(view, q[0], q[1], q[2], int(q[0]))
+	for q: Array in [[1330, -28.0], [1400, 31.0], [1462, 33.0], [1580, -34.0]]:
+		Coast.gear(view, q[0], q[1], int(q[0]))
 	Coast.held(view, 1474.0, 50.0, 0.4, 36)
 	Coast.held(view, 1500.0, -40.0, -0.6, 37)
 	Coast.held(view, 1650.0, 42.0, 0.3, 38)
@@ -335,7 +342,7 @@ func decorate(view: CourseView) -> void:
 	Coast.anchor(view, 1612.0, 36.0, 0.3, 43)
 	for q: Array in [[1546, -31, 0], [1622, -34, 1], [1700, 35, 0], [1744, -38, 1], [1830, 34, 0], [1860, -40, 1]]:
 		Coast.buoy(view, q[0], q[1], q[2], int(q[0]))
-	for q: Array in [[1520, -42, 9.0, 6.0], [1590, -50, 13.0, 8.0], [1666, -46, 9.0, 5.5], [1700, 56, 12.0, 7.0], [1770, 52, 9.0, 5.0], [1800, -54, 14.0, 9.0], [1880, 46, 13.0, 7.5], [1926, -34, 11.0, 6.0], [1940, 14, 14.0, 8.0],
+	for q: Array in [[1520, -42, 9.0, 6.0], [1590, -50, 13.0, 8.0], [1666, -46, 9.0, 5.5], [1700, 56, 12.0, 7.0], [1770, 52, 9.0, 5.0], [1800, -54, 14.0, 9.0], [1880, 46, 13.0, 7.5], [1926, -34, 11.0, 6.0], [1940, 42, 14.0, 8.0],
 			[1330, -140, 46.0, 24.0], [1500, -190, 60.0, 28.0], [1660, -130, 38.0, 17.0], [1600, 160, 48.0, 22.0], [1780, 135, 34.0, 15.0], [1900, -165, 52.0, 24.0], [1958, 120, 44.0, 20.0], [1100, 190, 60.0, 30.0]]:
 		Coast.berg(view, q[0], q[1], q[2], q[3], int(q[0]))
 	var s := 1560.0
@@ -347,7 +354,8 @@ func decorate(view: CourseView) -> void:
 			elif s > 1660.0:
 				Coast.crack(view, s, (w + dice.randf_range(7.0, 26.0)) * side, dice.randf_range(-1.2, 1.2), dice.randf_range(16.0, 30.0), dice.randf_range(0.5, 1.2), int(s))
 		s += dice.randf_range(18.0, 30.0)
-	Scenery.arrow_sign(view, 830.0, -21.5, -0.7)
+	Gorge.pressure_ridge(view, 1296.0, 1700.0)
+	Scenery.arrow_sign(view, 826.0, -27.0, -0.7)
 	Scenery.crowd(view, 1716.0, 1800.0, 1)
 	Scenery.crowd(view, 1764.0, 1800.0, -1)
 	Scenery.crowd(view, 36.0, 74.0, -1)
