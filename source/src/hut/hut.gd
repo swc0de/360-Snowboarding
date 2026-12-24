@@ -14,6 +14,7 @@ const DOOR := Rect2(-0.5, 0.0, 1.0, 2.1)             ## On the front wall.
 const RACK_X := 4.18
 const RACK_Z := -0.3
 const NOTICE := Vector3(2.95, 1.62, -3.30)
+const TIES: Array[float] = [-2.7, 0.7, 3.4]          ## Beams from the front wall to the back.
 const DARK := Color(0.45, 0.42, 0.42)
 
 var cards: Array[Node3D] = []       ## One notice for each mode.
@@ -22,12 +23,15 @@ var _mats: Array[ShaderMaterial] = []      # Everything the room lighting dims.
 var _glows: Array[ShaderMaterial] = []
 var _panes: Array[ShaderMaterial] = []
 var _by_tex := {}
+var _shadows: Array[Array] = []            # [box, reach, depth, "w" and or "f"]: see _shade.
 var _kits := {}
 var _view := ""
 var _slide := 1.0
 
 
 func _init() -> void:
+	HutPaint.prepare()
+	_shade()
 	_shell()
 	_hearth()
 	_window()
@@ -103,9 +107,11 @@ func _mat(key: String) -> ShaderMaterial:
 
 
 ## The room's geometry, gathered by texture so it draws in a dozen calls.
-func _kit(key: String) -> MeshKit:
+func _kit(key: String) -> HutKit:
 	if not _kits.has(key):
-		_kits[key] = MeshKit.new()
+		var k := HutKit.new(hash(key))
+		k.span = HutPaint.SPAN.get(key.rstrip("0123456789"), Vector2.ONE)
+		_kits[key] = k
 	return _kits[key]
 
 
@@ -130,44 +136,143 @@ func _glow(at: Vector3, size: float, tint: Vector3, face := true) -> void:
 		i.rotation.x = -PI * 0.5
 
 
-## Rounded logs stacked up a wall. `mid` is the foot of the wall's middle and
-## `n` faces the room; `along` is measured to the right, seen from inside.
-func _wall(mid: Vector3, n: Vector3, half: float, holes: Array[Rect2], gable := false) -> void:
-	var k := _kit("log")
+# --- Shade ------------------------------------------------------------------
+
+## Everything that throws shade on the logs or the boards: a box, how far its
+## shade reaches from it and how dark it is right beside it.
+func _shade() -> void:
+	var h := HALF
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			_shadows.append([AABB(Vector3(h.x * x, 0, h.y * z), Vector3(0, 4, 0)), 0.60, 0.50, "wf"])
+	_shadows.append([AABB(Vector3(-h.x, -0.1, -h.y), Vector3(h.x * 2.0, 0.1, h.y * 2.0)), 0.42, 0.45, "w"])     # grime off the floor
+	for z: float in [-1.0, 1.0]:
+		_shadows.append([AABB(Vector3(-h.x, 2.72, h.y * z), Vector3(h.x * 2.0, 0.2, 0)), 0.40, 0.50, "w"])       # under the eaves
+		_shadows.append([AABB(Vector3(-h.x, 0, h.y * z), Vector3(h.x * 2.0, 0.2, 0)), 0.55, 0.50, "f"])
+	for x: float in [-1.0, 1.0]:
+		_shadows.append([AABB(Vector3(h.x * x, 0, -h.y), Vector3(0, 0.2, h.y * 2.0)), 0.55, 0.50, "f"])
+	for x: float in TIES:
+		for z: float in [-1.0, 1.0]:
+			_shadows.append([AABB(Vector3(x - 0.1, 2.5, h.y * z), Vector3(0.2, 0.3, 0)), 0.30, 0.45, "w"])
+	# The chimney, firewood and notice board on the back wall.
+	_shadows.append([AABB(Vector3(-1.80, 0, -3.5), Vector3(2.40, 1.64, 0.7)), 0.45, 0.60, "wf"])
+	_shadows.append([AABB(Vector3(-1.40, 1.6, -3.5), Vector3(1.60, 1.5, 0.5)), 0.40, 0.55, "w"])
+	_shadows.append([AABB(Vector3(-3.70, 0, -3.5), Vector3(1.45, 1.05, 0.6)), 0.35, 0.60, "wf"])
+	_shadows.append([AABB(Vector3(1.92, 0.74, -3.5), Vector3(2.06, 1.66, 0.2)), 0.28, 0.50, "w"])
+	# The window and its curtains, the bench, the rack, the door.
+	_shadows.append([AABB(Vector3(-4.5, 0.80, -1.95), Vector3(0.1, 1.70, 3.5)), 0.22, 0.45, "w"])
+	_shadows.append([AABB(Vector3(-4.5, 0, -1.2), Vector3(0.7, 0.40, 2.7)), 0.30, 0.45, "wf"])
+	_shadows.append([AABB(Vector3(4.3, 0.1, RACK_Z - 1.75), Vector3(0.2, 1.65, 3.5)), 0.35, 0.35, "wf"])
+	_shadows.append([AABB(Vector3(-0.68, 0, 3.4), Vector3(1.36, 2.28, 0.1)), 0.25, 0.45, "w"])
+
+
+## The ones that reach into a box, for the walls or the floor.
+func _shadows_on(what: String, box: AABB) -> Array[Array]:
+	return _shadows.filter(func(q: Array) -> bool: return what in (q[3] as String) and (q[0] as AABB).grow(q[1]).intersects(box))
+
+
+## How much light is left at `p`.
+static func _dim(p: Vector3, near: Array[Array]) -> float:
+	var left := 1.0
+	for q in near:
+		var box: AABB = q[0]
+		left *= 1.0 - q[2] * (1.0 - smoothstep(0.0, q[1], (p - p.clamp(box.position, box.end)).length()))
+	return left
+
+
+## Where something long needs vertices, from 0 to 1: at the ends, wherever a
+## shadow starts or stops, and often enough in between for the lamplight.
+static func _cuts(from: Vector3, run: Vector3, near: Array[Array], step := 0.8) -> PackedFloat32Array:
+	var long := run.length()
+	var d := run / long
+	var marks: Array[float] = [long]
+	for q in near:
+		var a := ((q[0] as AABB).position - from).dot(d)
+		var b := ((q[0] as AABB).end - from).dot(d)
+		marks.append_array([minf(a, b) - q[1], minf(a, b), maxf(a, b), maxf(a, b) + q[1]])
+	marks.sort()
+	var out := PackedFloat32Array([0.0])
+	for m in marks:
+		var last := out[-1] * long
+		if m > long or m < 0.12 or m - last < 0.12 and m < long:
+			continue
+		if m == long and m - last < 0.12 and out.size() > 1:
+			out[-1] = 1.0
+			continue
+		var n := maxi(ceili((m - last) / step), 1)
+		for i in range(1, n + 1):
+			out.append((last + (m - last) * i / n) / long)
+	return out
+
+
+# --- Walls ------------------------------------------------------------------
+
+## Logs stacked up a wall. `mid` is the foot of the wall's middle and `n` faces
+## the room; `along` is measured to the right, seen from inside. Rows start at
+## `low`: half a log higher on the side walls than on the others, so that at the
+## corners each log lies in the notch between two of its neighbours'.
+func _wall(mid: Vector3, n: Vector3, half: float, holes: Array[Rect2], low: float, gable := false) -> void:
 	var along := Vector3.UP.cross(n)
-	var rows := int((RIDGE if gable else EAVES) / ROW)
-	for r in rows:
-		var y := (r + 0.5) * ROW
+	var chink := _kit("chink")
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 40 + int(n.x * 3.0 + n.z * 7.0)
+	var kind := dice.randi_range(0, 4)
+	var y := low
+	while y < (RIDGE if gable else EAVES + 0.01):
 		var reach := half
-		if y > EAVES:
-			reach = half * (RIDGE - y) / (RIDGE - EAVES)
-		var runs: Array[Vector2] = [Vector2(-reach, reach)]
+		if y > EAVES + ROW * 0.5:
+			reach = half * (RIDGE - y + ROW * 0.5) / (RIDGE - EAVES)     # the roof hides what sticks out
+		# Openings take out the logs level with them, and halve those along the edge.
+		var runs: Array[Array] = [[-reach, reach, 0, 4]]
+		var gaps: Array[Vector2] = [Vector2(-reach, reach)]
 		for h in holes:
-			if y > h.position.y and y < h.end.y:
-				var cut: Array[Vector2] = []
-				for q in runs:
-					cut.append(Vector2(q.x, h.position.x))
-					cut.append(Vector2(h.end.x, q.y))
-				runs = cut
+			if y + ROW * 0.45 > h.position.y and y - ROW * 0.45 < h.end.y:
+				runs = [[-reach, h.position.x, 0, 4], [h.end.x, reach, 0, 4]]
+				if absf(y - h.end.y) < 0.02:
+					runs.append([h.position.x - 0.05, h.end.x + 0.05, 0, 2])
+			var seam := y + ROW * 0.5
+			if seam > h.position.y + 0.02 and seam < h.end.y - 0.02:
+				gaps = [Vector2(-reach, h.position.x), Vector2(h.end.x, reach)]
 		for q in runs:
-			if q.y - q.x > 0.05:
-				_log(k, mid + along * q.x + Vector3.UP * y, along * (q.y - q.x), n, ROW * 0.5, r * 0.37)
+			# No tree is nine metres long and straight: two of them, joined.
+			var parts: Array[Vector2] = [Vector2(q[0], q[1])]
+			if q[1] - q[0] > 4.8:
+				var join: float = lerpf(q[0], q[1], dice.randf_range(0.34, 0.66))
+				parts = [Vector2(q[0], join + 0.03), Vector2(join - 0.03, q[1])]    # overlapping, so no light shows through
+			for part in parts:
+				kind = (kind + dice.randi_range(1, 4)) % 5       # never the same as the last
+				_log(mid + along * part.x + Vector3.UP * y, along * (part.y - part.x), n, kind, dice, q[2], q[3], part.x > q[0], part.y < q[1])
+		for g in gaps:
+			var at := mid + along * g.x + Vector3.UP * (y + ROW * 0.5 + 0.034) + n * 0.046
+			var near := _shadows_on("w", AABB(at, Vector3.ZERO).expand(at + along * (g.y - g.x)))
+			var tone := dice.randf_range(0.80, 1.0)
+			chink.board(at, along * (g.y - g.x), Vector3.DOWN * 0.068, _cuts(at, along * (g.y - g.x), near, 1.2),
+				Rect2(dice.randf(), 0, (g.y - g.x) / chink.span.x, 1), func(p: Vector3) -> Color: return Color.WHITE * tone * _dim(p, near) * (0.62 if p.y > at.y - 0.03 else 1.05))
+		y += ROW
 
 
-func _log(k: MeshKit, from: Vector3, run: Vector3, n: Vector3, r: float, shift: float) -> void:
-	var segs := maxi(ceili(run.length() / 0.55), 1)
-	var first := k.verts.size()
-	for i in segs + 1:
-		for j in 5:
-			var a := lerpf(PI * 0.5, -PI * 0.5, j / 4.0)
-			var shade := Color.WHITE.lerp(Color(0.50, 0.46, 0.46), pow(absf(j / 2.0 - 1.0), 2.0))
-			k.vert(from + run * i / segs + Vector3.UP * sin(a) * r + n * cos(a) * r * 0.75, shade,
-				Vector2(run.length() * i / segs / 1.3 + shift, j / 4.0))
-	for i in segs:
-		for j in 4:
-			var a := first + i * 5 + j
-			k.tri(a, a + 5, a + 6)
-			k.tri(a, a + 6, a + 1)
+func _log(from: Vector3, run: Vector3, n: Vector3, kind: int, dice: RandomNumberGenerator, lo: int, hi: int, sawn_a: bool, sawn_b: bool) -> void:
+	var k := _kit("log%d" % kind)
+	var long := run.length()
+	var r0 := ROW * 0.5 * dice.randf_range(0.93, 1.03)
+	var r1 := ROW * 0.5 * dice.randf_range(0.93, 1.03)
+	from += n * dice.randf_range(-0.008, 0.006)
+	var near := _shadows_on("w", AABB(from, Vector3.ZERO).expand(from + run).grow(0.13))
+	# Some honey, some straw, some gone grey.
+	var tone: Color = [Color(1.0, 0.98, 0.94), Color(1.08, 1.04, 0.98), Color(0.92, 0.88, 0.84), Color(0.97, 1.0, 1.0), Color(1.04, 0.95, 0.86)][dice.randi_range(0, 4)]
+	tone *= dice.randf_range(0.90, 1.06)
+	var uv := Rect2(dice.randf(), 0, long / k.span.x, 1)
+	if dice.randf() < 0.5:
+		uv = Rect2(uv.position.x, 1, uv.size.x, -1)
+	if dice.randf() < 0.5:
+		uv.size.x *= -1.0
+	# Dark where two of them are joined.
+	if sawn_a:
+		near.append([AABB(from, Vector3.ZERO).grow(0.02), 0.13, 0.62])
+	if sawn_b:
+		near.append([AABB(from + run, Vector3.ZERO).grow(0.02), 0.13, 0.62])
+	k.trunk(from, run, n, r0, r1, dice.randf_range(-0.004, 0.010) * minf(long / 3.0, 1.0), _cuts(from, run, near), uv,
+		func(p: Vector3) -> Color: return tone * _dim(p, near), lo, hi)
 
 
 ## A squared timber between two points.
@@ -194,10 +299,10 @@ func _timber(a: Vector3, b: Vector3, thick: Vector2, key := "beam", col := Color
 
 func _shell() -> void:
 	_kit("plank").sheet(Vector3(-HALF.x, 0, -HALF.y), Vector3(HALF.x * 2.0, 0, 0), Vector3(0, 0, HALF.y * 2.0), 18, 14, Color(0.95, 0.92, 0.90), Vector2(5, 7))
-	_wall(Vector3(0, 0, -HALF.y), Vector3.BACK, HALF.x, [])
-	_wall(Vector3(0, 0, HALF.y), Vector3.FORWARD, HALF.x, [DOOR])
-	_wall(Vector3(-HALF.x, 0, 0), Vector3.RIGHT, HALF.y, [WINDOW], true)
-	_wall(Vector3(HALF.x, 0, 0), Vector3.LEFT, HALF.y, [], true)
+	_wall(Vector3(0, 0, -HALF.y), Vector3.BACK, HALF.x, [], 0.0)
+	_wall(Vector3(0, 0, HALF.y), Vector3.FORWARD, HALF.x, [DOOR], 0.0)
+	_wall(Vector3(-HALF.x, 0, 0), Vector3.RIGHT, HALF.y, [WINDOW], ROW * 0.5, true)
+	_wall(Vector3(HALF.x, 0, 0), Vector3.LEFT, HALF.y, [], ROW * 0.5, true)
 	# Roof boards from the ridge down to each eave, with rafters under them.
 	for s: float in [-1.0, 1.0]:
 		var slope := Vector3(0, EAVES - RIDGE, HALF.y * s)
@@ -205,10 +310,8 @@ func _shell() -> void:
 		for i in 7:
 			var x := -4.2 + i * 1.4
 			_timber(Vector3(x, RIDGE - 0.08, 0.0), Vector3(x, EAVES - 0.08, HALF.y * s), Vector2(0.11, 0.15), "beam", Color(0.8, 0.76, 0.74))
-		for x: float in [-1.0, 1.0]:
-			_timber(Vector3((HALF.x - 0.06) * x, 0, (HALF.y - 0.06) * s), Vector3((HALF.x - 0.06) * x, EAVES, (HALF.y - 0.06) * s), Vector2(0.24, 0.24))
 	_timber(Vector3(-HALF.x, RIDGE - 0.12, 0), Vector3(HALF.x, RIDGE - 0.12, 0), Vector2(0.2, 0.24))
-	for x: float in [-2.7, 0.7, 3.4]:
+	for x in TIES:
 		_timber(Vector3(x, EAVES - 0.06, -HALF.y), Vector3(x, EAVES - 0.06, HALF.y), Vector2(0.20, 0.24))
 
 
@@ -287,7 +390,7 @@ func _hearth() -> void:
 		for i in 7 - row % 2:
 			var r := rng.randf_range(0.082, 0.098)
 			var at := Vector3(-3.55 + i * 0.19 + (row % 2) * 0.095, 0.10 + row * 0.165, -2.78 + rng.randf_range(-0.05, 0.05))
-			_round(ends, _kit("log"), at, r, 0.6)
+			_round(ends, _kit("log2"), at, r, 0.6)
 
 
 ## A short log lying front to back, sawn end towards the room.
@@ -507,7 +610,7 @@ func _clutter() -> void:
 		ends.vert(t + Vector3(cos(a) * 0.46, 0.40, sin(a) * 0.46), Color.WHITE, Vector2(0.5 + cos(a) * 0.45, 0.5 + sin(a) * 0.45))
 		if i:
 			ends.tri(hub, hub + i, hub + i + 1)
-	_kit("log").loft([[t + Vector3(0, 0.36, 0), 0.20, 0.20, Color(0.8, 0.75, 0.7)], [t, 0.22, 0.22, Color(0.5, 0.45, 0.42)]], 7, false, false)
+	_kit("log2").loft([[t + Vector3(0, 0.36, 0), 0.20, 0.20, Color(0.8, 0.75, 0.7)], [t, 0.22, 0.22, Color(0.5, 0.45, 0.42)]], 7, false, false)
 	_mug(t + Vector3(0.24, 0.40, 0.12), Color(0.85, 0.80, 0.70), 0.3)
 	_mug(t + Vector3(-0.26, 0.40, -0.10), Color(0.90, 0.40, 0.08), 3.6)
 	_kit("mail").sheet(t + Vector3(-0.16, 0.408, 0.0), Vector3(0.30, 0, 0.08), Vector3(-0.06, 0, 0.23), 1, 1, Color.WHITE)

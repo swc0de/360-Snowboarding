@@ -3,52 +3,113 @@ extends RefCounted
 ## Everything painted for the hut: timber, stone, wool and paper, 32 to 64
 ## pixels a side like the rest of the game.
 
+## What the room itself needs, painted all at once. The rest is painted when asked for.
+const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "plank", "beam", "stone", "slab", "rug", "plain", "cork", "snow", "mail", "wool"]
+## Metres covered by one turn of a texture: about 2 cm to the pixel, for all of them.
+const SPAN := {
+	"log": Vector2(2.56, 0.45), "chink": Vector2(1.28, 0.06), "beam": Vector2(1.2, 0.5),
+}
+
 static var _cache := {}
 
 
 static func get_tex(name: String) -> ImageTexture:
 	if not _cache.has(name):
-		var p: Paint
-		match name:
-			"log": p = _log()
-			"end": p = _end()
-			"plank": p = _plank()
-			"beam": p = _beam()
-			"stone": p = _stone()
-			"slab": p = _slab()
-			"rug": p = _rug()
-			"plain": p = _plain()
-			"cork": p = _cork()
-			"snow": p = _snow()
-			"mail": p = _mail()
-			"wool": p = _wool()
-			_:
-				if name.begins_with("card"):
-					p = _card(name.substr(4).to_int())
-				else:
-					p = _flag(name.substr(4))
-		_cache[name] = p.texture()
+		_cache[name] = _paint(name).texture()
 	return _cache[name]
 
 
-## One log, lit from above, dark where it meets the next. Tiles along its length.
-static func _log() -> Paint:
-	var p := Paint.new(64, 32, Color(0.62, 0.38, 0.19), 201)
+## Paints the room's textures side by side, on as many threads as there are.
+static func prepare() -> void:
+	var todo := ROOM.filter(func(n: String) -> bool: return not _cache.has(n))
+	if todo.is_empty():
+		return
+	var done: Array[Paint] = []
+	done.resize(todo.size())
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: done[i] = _paint(todo[i]), todo.size(), -1, true, "hut textures")
+	WorkerThreadPool.wait_for_group_task_completion(job)
+	for i in todo.size():
+		_cache[todo[i]] = done[i].texture()
+
+
+static func _paint(name: String) -> Paint:
+	match name:
+		"chink": return _chink()
+		"end": return _end()
+		"plank": return _plank()
+		"beam": return _beam()
+		"stone": return _stone()
+		"slab": return _slab()
+		"rug": return _rug()
+		"plain": return _plain()
+		"cork": return _cork()
+		"snow": return _snow()
+		"mail": return _mail()
+		"wool": return _wool()
+	if name.begins_with("log"):
+		return _log(name.substr(3).to_int())
+	if name.begins_with("card"):
+		return _card(name.substr(4).to_int())
+	return _flag(name.substr(4))
+
+
+## Darkens a crack along `y`, wandering, thin at both ends, with a lit lower lip.
+static func _crack(p: Paint, x: int, y: float, long: int, deep: float, sd: int, drift := 0.0) -> void:
+	for i in long:
+		var at := y + drift * i / long + (Textures.tile_noise(i / 9.0, 0.5, 64, 4, sd) - 0.5) * 3.0
+		var a := minf(1.0, minf(i, long - i) / (long * 0.22)) * deep
+		p.dot(x + i, roundi(at), Color(0.10, 0.06, 0.04), a)
+		p.dot(x + i, roundi(at) + 1, Color(1.0, 0.92, 0.75), a * 0.16)
+
+
+## Five kinds of log, 2.56 m of each. The wall shades them, so any of them can be
+## turned end over end. Knots are [x, y, size]; cracks [x, y, length, depth].
+const LOGS: Array[Dictionary] = [
+	{pale = Color(0.85, 0.69, 0.45), dark = Color(0.60, 0.44, 0.27), knots = [], cracks = [[18, 11, 46, 0.55]]},
+	{pale = Color(0.86, 0.68, 0.42), dark = Color(0.56, 0.38, 0.21), knots = [Vector3(30, 12, 3.6), Vector3(97, 22, 2.2)], cracks = [[52, 18, 34, 0.5]]},
+	{pale = Color(0.77, 0.65, 0.46), dark = Color(0.53, 0.42, 0.29), knots = [], cracks = [[4, 20, 62, 0.8], [80, 9, 34, 0.55]]},
+	{pale = Color(0.82, 0.63, 0.38), dark = Color(0.52, 0.34, 0.19), knots = [Vector3(66, 17, 4.6)], cracks = [[72, 17, 26, 0.6], [6, 7, 30, 0.45]]},
+	{pale = Color(0.87, 0.72, 0.49), dark = Color(0.62, 0.47, 0.30), knots = [Vector3(14, 21, 1.8), Vector3(20, 9, 1.5), Vector3(108, 13, 2.6)], cracks = []},
+]
+
+
+static func _log(n: int) -> Paint:
+	var kind := LOGS[n]
+	var pale: Color = kind.pale
+	var dark: Color = kind.dark
+	var p := Paint.new(128, 32, pale, 201 + n * 11)
+	var sd := 202 + n * 11
 	for y in 32:
-		for x in 64:
-			var grain := Textures.tile_noise(x / 16.0, y / 1.6, 4, 20, 202) * 0.7 + Textures.tile_noise(x / 5.0, y / 1.0, 13, 32, 203) * 0.3
-			var c := Color(0.92, 0.62, 0.34).lerp(Color(0.56, 0.32, 0.16), grain)
-			var edge := absf(y - 14.0) / 17.0
-			c = c.darkened(0.55 * edge * edge)
-			if y > 29 or y < 1:
-				c = Color(0.10, 0.055, 0.035)
-			p.dot(x, y, c)
-	for k: Vector2i in [Vector2i(41, 15)]:
-		for y in range(-3, 4):
-			for x in range(-4, 5):
-				var d := Vector2(x / 4.0, y / 3.0).length()
+		for x in 128:
+			var line := float(y)
+			for k: Vector3 in kind.knots:       # the grain parts round a knot
+				var far := fposmod(x - k.x + 64.0, 128.0) - 64.0
+				var up := y - k.y
+				line -= signf(up) * k.z * exp(-far * far / (k.z * k.z * 6.0)) * exp(-absf(up) / (k.z * 1.6))
+			var grain := Textures.tile_noise(x / 32.0, line / 2.3, 4, 64, sd) * 0.62 + Textures.tile_noise(x / 8.0, line / 1.1, 16, 64, sd + 1) * 0.38
+			var c := pale.lerp(dark, smoothstep(0.18, 0.88, grain))
+			c = c.darkened(0.16 * smoothstep(0.55, 0.9, Textures.tile_noise(x / 21.3, y / 9.0, 6, 8, sd + 2)))    # weathered patches
+			for k: Vector3 in kind.knots:
+				var d := Vector2((fposmod(x - k.x + 64.0, 128.0) - 64.0) / 1.2, y - k.y).length() / k.z
 				if d < 1.0:
-					p.dot(k.x + x, k.y + y, Color(0.30, 0.16, 0.08), 0.62 - 0.5 * absf(d - 0.4))
+					c = Color(0.46, 0.27, 0.14).lerp(Color(0.24, 0.13, 0.08), absf(sin(d * 4.6)) if d > 0.35 else 1.0)
+				elif d < 1.5:
+					c = c.lerp(Color(0.44, 0.27, 0.15), (1.5 - d) * 1.3)
+			p.dot(x, y, c)
+	for q: Array in kind.cracks:
+		_crack(p, q[0], q[1], q[2], q[3], sd + q[0])
+	return p
+
+
+## Moss and lime packed between the logs: pale, lumpy, ragged where it meets them.
+static func _chink() -> Paint:
+	var p := Paint.new(64, 16, Color(0.62, 0.58, 0.51), 222)
+	for y in 16:
+		for x in 64:
+			var lump := Textures.tile_noise(x / 5.33, y / 4.0, 12, 4, 223)
+			var edge := absf(y - 7.5) / 7.5 + (Textures.tile_noise(x / 2.67, y / 8.0, 24, 2, 224) - 0.5) * 0.5
+			var c := Color(0.62, 0.59, 0.53).lerp(Color(0.86, 0.83, 0.76), lump)
+			p.dot(x, y, c.lerp(Color(0.13, 0.09, 0.06), smoothstep(0.62, 1.0, edge)))
 	return p
 
 
