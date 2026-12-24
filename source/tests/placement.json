@@ -4,6 +4,11 @@
 		"ground": "97930f4971168f0735328e5d729f35501229cf62fa8c14eb0e1d703a132f9df6",
 		"solid": "5347240494af3572886db491bef010bf2541c653763ab197ef36059f75ea6117"
 	},
+	"deadlode": {
+		"count": 5,
+		"ground": "a56a3694eedfda94d12bce7649fcf0b0b2fa1e4b5512b11f7a97693d1b8f39aa",
+		"solid": "fa36a1e75a37cc631f04286dd0d12daf6b6f8dda528053eeddaa0556ade66338"
+	},
 	"emberwood": {
 		"count": 8590,
 		"ground": "2de643f1da0fa7ea488f39bf70cecd5a50ca9f8144923a9e925e8e1bc157f8ef",
