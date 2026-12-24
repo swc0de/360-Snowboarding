@@ -111,7 +111,7 @@ A 64-bit or early 128-bit console game shown at 520 lines. The picture is sharp;
   bones each. Outfits are loud colour blocks in red, blue, black, orange and dark green, each in its own 90s cut, with a race number.
 - The shadow is the rider's own mesh, flattened onto the snow in one flat tone.
 - Light is per vertex. No antialiasing, no post effects.
-- The HUD is drawn at 240 lines and enlarged softly: smoked-grey leaning strips, heavy leaning letters, yellow numbers.
+- The HUD is drawn at 240 lines and enlarged in square pixels: smoked-grey leaning strips, chiselled pixel letters with a slight lean, yellow numbers.
 
 ## Stages
 
