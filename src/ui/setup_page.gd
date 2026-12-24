@@ -64,6 +64,29 @@ func _draw() -> void:
 	_draw_foot(at)
 
 
+## Middle of each of the title's choices, with the same gap between them all.
+func _front_x() -> Array[float]:
+	var room := size.x - 28.0
+	for word in Setup.FRONT:
+		room -= BitFont.width(word, BitFont.MED)
+	var out: Array[float] = []
+	var x := 14.0
+	for word in Setup.FRONT:
+		var wide := BitFont.width(word, BitFont.MED)
+		out.append(x + room / Setup.FRONT.size() * 0.5 + wide * 0.5)
+		x += wide + room / Setup.FRONT.size()
+	return out
+
+
+## Which of them is under a point, or -1.
+func front_at(at: Vector2) -> int:
+	var mids := _front_x()
+	for i in mids.size():
+		if at.y > 196.0 and at.y < 226.0 and absf(at.x - mids[i]) < BitFont.width(Setup.FRONT[i], BitFont.MED) * 0.5 + 8.0:
+			return i
+	return -1
+
+
 func _draw_title() -> void:
 	var w := size.x
 	_fade(Rect2(0, 0, w, 120), Color(INK, 0.72), Color(INK, 0.0))
@@ -73,9 +96,15 @@ func _draw_title() -> void:
 	_text(18, 20, "COLDLINE", BitFont.HUGE, BitFont.SNOW)
 	_text(24, 80, "SNOWBOARDING", BitFont.MED, BitFont.FIRE)
 	_fade(Rect2(0, 190, w, 50), Color(INK, 0.0), Color(INK, 0.80))
+	for i in Setup.FRONT.size():
+		var on := i == menu.front
+		var c := _front_x()[i]
+		var wide := BitFont.width(Setup.FRONT[i], BitFont.MED)
+		if on:
+			_slab(c - wide * 0.5 - 9, 202, wide + 12, 19, ORANGE)
+		_text(c, 205, Setup.FRONT[i], BitFont.MED, BitFont.SNOW if on else BitFont.FROST, 0.5)
 	if fmod(Time.get_ticks_msec() / 1000.0, 1.1) < 0.78:
-		_text(w * 0.5, 208, "PRESS A" if menu.pad else "PRESS SPACE", BitFont.MED, BitFont.GOLD, 0.5)
-	_text(w - 14, 226, "F10: QUIT", BitFont.SMALL, BitFont.SNOW, 1.0)
+		_text(w * 0.5, 227, "PRESS A" if menu.pad else "PRESS SPACE", BitFont.SMALL, BitFont.GOLD, 0.5)
 
 
 ## Heading on the left, and the five steps on the right so you can see how far

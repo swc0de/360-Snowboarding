@@ -24,6 +24,14 @@ static func submit(mode: String, course: String, value: float, high := false) ->
 	return true
 
 
+## Forgets every result and every ghost.
+static func erase() -> void:
+	DirAccess.remove_absolute(PATH)
+	for course: String in Courses.NAMES:
+		if FileAccess.file_exists(ghost_path(course)):
+			DirAccess.remove_absolute(ghost_path(course))
+
+
 static func ghost_path(course: String) -> String:
 	return "user://ghost_%s.dat" % course
 

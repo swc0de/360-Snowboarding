@@ -23,6 +23,7 @@ func _player(key: String, make: Callable, level: float) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = _made[key]
 	p.volume_db = level
+	p.bus = &"Sound"
 	add_child(p)
 	_shots[key] = p
 	return p

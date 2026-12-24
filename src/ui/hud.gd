@@ -139,7 +139,7 @@ func _draw() -> void:
 	if countdown > 0 and card == "":
 		var n := str(countdown)
 		BitFont.draw(self, Vector2(w * 0.70, 130), n, BitFont.HUGE, SUN, 0.5)
-	if card in ["paused", "finish"]:
+	if card == "finish":
 		_draw_card(w)
 	if show_telemetry:
 		_draw_telemetry(w)
@@ -384,21 +384,29 @@ func _draw_call(w: int) -> void:
 		BitFont.draw(self, Vector2(w * 0.5, y + 27), _call_sub, BitFont.MED, PAPER, 0.5)
 
 
+## What to press once it is over.
+func again(what: String) -> String:
+	return "%s: %s    %s: MENU" % [Bindings.name_of("jump", pad), what, Bindings.name_of("menu", pad)]
+
+
 func _draw_hint(w: int) -> void:
-	var rows: Array[Array]
-	if pad:
-		rows = [["STICK", "CARVE, FULL TO DIG IN"], ["RT / LT", "TUCK / BRAKE"], ["A", "HOLD, LET GO: JUMP"], ["UP / DOWN", "TILT IN THE AIR"], ["X + STICK", "SPIN IN THE AIR"], ["LB / RB", "GRAB IN THE AIR"], ["VIEW", "RESTART"]]
-	else:
-		rows = [["A / D", "CARVE"], ["+ SHIFT", "DIG IN, SPIN IN AIR"], ["W", "TUCK, NOSE DOWN"], ["S", "BRAKE, NOSE UP"], ["SPACE", "HOLD, LET GO: JUMP"], ["J / K", "GRAB IN THE AIR"], ["R", "RESTART"]]
+	var k := func(action: String) -> String: return Bindings.name_of(action, pad)
+	var both := func(a: String, b: String) -> String: return "STICK" if pad and k.call(a).begins_with("STICK") else "%s / %s" % [k.call(a), k.call(b)]
+	var rows: Array[Array] = [[both.call("steer_left", "steer_right"), "CARVE, FULL TO DIG IN" if pad else "CARVE"],
+		["+ " + k.call("dig"), "DIG IN, SPIN IN AIR"], [k.call("tuck"), "TUCK" if pad else "TUCK, NOSE DOWN"], [k.call("brake"), "BRAKE" if pad else "BRAKE, NOSE UP"],
+		[k.call("jump"), "HOLD, LET GO: JUMP"], [both.call("grab_front", "grab_rear"), "GRAB IN THE AIR"], [k.call("restart"), "RESTART"]]
 	# Down the left side, clear of the rider.
 	var slide := 0.0
 	if hint_age > 8.6:
 		slide = ease((hint_age - 8.6) / 0.4, 2.5) * w
+	var edge := 72
+	for q in rows:
+		edge = maxi(edge, BitFont.width(q[0], BitFont.SMALL) + 18)
 	for i in rows.size():
 		var y := 122 + i * 12
-		_strip(Rect2(-slide, y, 212 - i * 4, 11))
-		BitFont.draw(self, Vector2(66 - slide, y + 1), rows[i][0], BitFont.SMALL, SUN, 1.0)
-		BitFont.draw(self, Vector2(72 - slide, y + 1), rows[i][1], BitFont.SMALL, PAPER)
+		_strip(Rect2(-slide, y, edge + 140 - i * 4, 11))
+		BitFont.draw(self, Vector2(edge - 6 - slide, y + 1), rows[i][0], BitFont.SMALL, SUN, 1.0)
+		BitFont.draw(self, Vector2(edge - slide, y + 1), rows[i][1], BitFont.SMALL, PAPER)
 
 
 ## Final standings. Riders still on the hill fill in as they cross the line.
@@ -426,7 +434,7 @@ func _draw_results(w: int) -> void:
 	if score:
 		line += "   TRICKS %d" % score.total
 	BitFont.draw(self, Vector2(cx, y2 + 5), line, BitFont.SMALL, SUN if new_best else PAPER, 0.5)
-	BitFont.draw(self, Vector2(cx, y2 + 17), "A: RACE AGAIN    Y: MENU" if pad else "SPACE: RACE AGAIN    M: MENU", BitFont.SMALL, ICE, 0.5)
+	BitFont.draw(self, Vector2(cx, y2 + 17), again("RACE AGAIN"), BitFont.SMALL, ICE, 0.5)
 
 
 func _draw_card(w: int) -> void:
@@ -436,18 +444,12 @@ func _draw_card(w: int) -> void:
 	var cx := w * 0.5 + roundf((1.0 - ease(minf(card_age / 0.22, 1.0), 0.35)) * -w)
 	_strip(Rect2(cx - 130, 82, 270, 28), false, true)
 	_strip(Rect2(cx - 146, 113, 270, 46), false, true)
-	if card == "paused":
-		BitFont.draw(self, Vector2(cx, 86), "PAUSED", BitFont.LARGE, SUN, 0.5)
-		BitFont.draw(self, Vector2(cx, 118), "START: RIDE ON   VIEW: RESTART" if pad else "ESC: RIDE ON   R: RESTART", BitFont.SMALL, PAPER, 0.5)
-		BitFont.draw(self, Vector2(cx, 132), "Y: MENU   F2: PICTURE" if pad else "M: MENU   F2: PICTURE", BitFont.SMALL, ICE, 0.5)
-		BitFont.draw(self, Vector2(cx, 146), "F11: FULLSCREEN   F1: NUMBERS", BitFont.SMALL, ICE, 0.5)
-	else:
-		BitFont.draw(self, Vector2(cx, 86), headline, BitFont.LARGE, PAPER, 0.5)
-		for i in lines.size():
-			if i > 0 or not new_best or fmod(card_age, 0.6) < 0.42:
-				BitFont.draw(self, Vector2(cx, 118 + i * 12), lines[i][0], BitFont.SMALL, lines[i][1], 0.5)
-		_strip(Rect2(cx - 160, 162, 270, 14), false, true)
-		BitFont.draw(self, Vector2(cx - 10, 165), "A: AGAIN    Y: MENU" if pad else "SPACE: AGAIN    M: MENU", BitFont.SMALL, ICE, 0.5)
+	BitFont.draw(self, Vector2(cx, 86), headline, BitFont.LARGE, PAPER, 0.5)
+	for i in lines.size():
+		if i > 0 or not new_best or fmod(card_age, 0.6) < 0.42:
+			BitFont.draw(self, Vector2(cx, 118 + i * 12), lines[i][0], BitFont.SMALL, lines[i][1], 0.5)
+	_strip(Rect2(cx - 160, 162, 270, 14), false, true)
+	BitFont.draw(self, Vector2(cx - 10, 165), again("AGAIN"), BitFont.SMALL, ICE, 0.5)
 
 
 ## Training: what to do now, top right, where it hides neither rider nor slope.
@@ -461,7 +463,7 @@ func _draw_panel(w: int) -> void:
 	_strip(Rect2(x - BitFont.width(text, BitFont.SMALL) - 34, 30, BitFont.width(text, BitFont.SMALL) + 34, 12), true)
 	BitFont.draw(self, Vector2(x - 12, 32), text, BitFont.SMALL, PAPER, 1.0)
 	if panel[3]:
-		BitFont.draw(self, Vector2(x - 12, 46), "Y: SKIP" if pad else "N: SKIP", BitFont.SMALL, ICE, 1.0)
+		BitFont.draw(self, Vector2(x - 12, 46), Bindings.name_of("skip", pad) + ": SKIP", BitFont.SMALL, ICE, 1.0)
 
 
 ## Half a screen: place, time and speed, with the rest boiled down.
@@ -502,17 +504,13 @@ func _draw_half(w: int) -> void:
 		BitFont.draw(self, Vector2(w * 0.68, 44), str(countdown), BitFont.HUGE, SUN, 0.5)
 	if title_age < 2.6 and card == "":
 		BitFont.draw(self, Vector2(w * 0.5, h - 22), me.label + "  " + me.who.name, BitFont.MED, PAPER, 0.5)
-	if card == "paused":
-		_strip(Rect2(w * 0.5 - 150, 44, 300, 44), false, true)
-		BitFont.draw(self, Vector2(w * 0.5, 47), "PAUSED", BitFont.LARGE, SUN, 0.5)
-		BitFont.draw(self, Vector2(w * 0.5, 74), "START: RIDE ON   VIEW: RESTART   Y: MENU" if pad else "ESC: RIDE ON   R: RESTART   M: MENU", BitFont.SMALL, PAPER, 0.5)
-	elif card == "finish":
+	if card == "finish":
 		var mine := race.place_of(me)
 		var over := race.entries.slice(0, race.humans).all(func(e: Race.Entry) -> bool: return e.time > 0.0)
 		_strip(Rect2(w * 0.5 - 150, 34, 300, 60), false, true)
 		BitFont.draw(self, Vector2(w * 0.5, 37), ordinal(mine) + " PLACE", BitFont.LARGE, SUN if mine == 1 else PAPER, 0.5)
 		BitFont.draw(self, Vector2(w * 0.5, 64), clock(me.time) + "   TRICKS %d" % score.total, BitFont.SMALL, PAPER, 0.5)
-		BitFont.draw(self, Vector2(w * 0.5, 79), ("A: AGAIN    Y: MENU" if pad else "JUMP: AGAIN    M: MENU") if over else "WAITING FOR THE OTHER RIDER", BitFont.SMALL, ICE, 0.5)
+		BitFont.draw(self, Vector2(w * 0.5, 79), again("AGAIN") if over else "WAITING FOR THE OTHER RIDER", BitFont.SMALL, ICE, 0.5)
 
 
 ## F1. Numbers for tuning by feel.

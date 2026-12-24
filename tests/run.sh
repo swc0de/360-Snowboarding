@@ -25,6 +25,11 @@ jobs() {
 		echo "soak0_$c --script res://tests/soak.gd -- 0 $c"
 		echo "soak5_$c --script res://tests/soak.gd -- 5 $c"
 	done
+	# The whole of every course in the real game, on each device.
+	for c in emberwood lanternfall glassthroat kilowatt whiteroom scrapyard proving; do
+		for d in keys pad; do echo "finish_${c}_$d --fixed-fps 60 --script res://tests/finish.gd -- $c $d"; done
+	done
+	echo "options --fixed-fps 60 --script res://tests/options.gd"
 	echo "gates --script res://tests/gates.gd"
 	echo "pipe --script res://tests/pipe.gd"
 	for s in speeds carving jumping landing slope solid tricks falls; do echo "$s --script res://tests/measure.gd -- $s"; done

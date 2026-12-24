@@ -6,6 +6,7 @@ extends Control
 ## SetupPage draws the lettering over it.
 
 const LINES := 240
+const FRONT: Array[String] = ["RIDE", "RECORDS", "OPTIONS", "QUIT"]
 const WALK := 0.85            ## Seconds from one corner to the next.
 
 static var _been := false     # The title only greets you once per launch.
@@ -33,24 +34,23 @@ var _shown := ""              # Station the people and boards are arranged for.
 var _level := 1.0
 var _now := 0.0
 var _audio := HutAudio.new()
+var sheet := Sheet.new()       ## Options and records, from the title.
+var front := 0                 ## The title's own list: see FRONT.
 
 
 func _ready() -> void:
+	Settings.read()
 	Bindings.install(1)
 	get_window().title = "Coldline"
 	get_window().min_size = Vector2i(480, 360)
 	if not Engine.has_meta("started"):
 		Session.read_saved()
-	var cfg := ConfigFile.new()
-	cfg.load(Session.PATH)
 	var straight := Session.read_args() or "--demo" in OS.get_cmdline_user_args()
 	if straight and not Engine.has_meta("started"):
 		Engine.set_meta("started", true)
 		Session.settle()
 		get_tree().change_scene_to_file.call_deferred("res://src/core/boot.tscn")
 		return
-	if cfg.get_value("video", "fullscreen", false) and not Engine.has_meta("started"):
-		get_window().mode = Window.MODE_FULLSCREEN
 	Engine.set_meta("started", true)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_world.own_world_3d = true
@@ -82,6 +82,10 @@ func _ready() -> void:
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(r)
 	add_child(_audio)
+	add_child(sheet)
+	sheet.closed.connect(func() -> void: _page.visible = true)
+	sheet.changed.connect(_layout)
+	Music.play("hut")
 	get_window().size_changed.connect(_layout)
 	_layout()
 	step = 0 if _been else -1
@@ -95,7 +99,9 @@ func _layout() -> void:
 	var aspect := clampf(win.x / win.y, 4.0 / 3.0, 2.0)
 	var tall := minf(win.y, win.x / aspect)
 	_canvas.size = Vector2i(roundi(LINES * aspect), LINES)
-	_world.size = Vector2i(roundi(Seat.LINES * aspect), Seat.LINES)
+	var lines := Settings.lines(tall)
+	_world.size = Vector2i(roundi(lines * aspect), lines)
+	sheet.layout(Rect2(((win - Vector2(tall * aspect, tall).round()) * 0.5).floor(), Vector2(tall * aspect, tall).round()))
 	_page.size = _canvas.size
 	for r: TextureRect in [_picture, _out]:
 		r.size = Vector2(tall * aspect, tall).round()
@@ -115,6 +121,7 @@ func turn() -> int:
 ## How many things there are to flick through here.
 func count() -> int:
 	match station():
+		"title": return FRONT.size()
 		"mode": return Session.MODES.size()
 		"course": return Session.courses_for(Session.mode).size()
 		"rider": return Roster.LIST.size()
@@ -236,7 +243,7 @@ func _process(dt: float) -> void:
 # --- Input ------------------------------------------------------------------
 
 func _input(e: InputEvent) -> void:
-	if hut == null or leaving >= 0.0 or e.is_echo():
+	if hut == null or leaving >= 0.0 or sheet.handle(e) or e.is_echo():
 		return
 	if e is InputEventKey or e is InputEventMouseButton:
 		pad = false
@@ -258,43 +265,59 @@ func _input(e: InputEvent) -> void:
 		if e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
 			_back()
 		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			var side := _page.side_of((e.position - _out.position) * LINES / _out.size.y)
-			if side and count() > 1:
+			var spot: Vector2 = (e.position - _out.position) * LINES / _out.size.y
+			var side := _page.side_of(spot)
+			if station() == "title":
+				var item := _page.front_at(spot)
+				front = item if item >= 0 else front
+				_confirm()
+			elif side and count() > 1:
 				_change(side)
 			else:
 				_confirm()
 		return
 	elif e.is_action_pressed("fullscreen"):
-		var full := get_window().mode == Window.MODE_FULLSCREEN
-		get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
+		Settings.fullscreen = not Settings.fullscreen
+		Settings.apply()
+		Settings.save()
 		return
 	elif e is InputEventKey and e.pressed and e.keycode == KEY_F10:
 		get_tree().quit()
 		return
 	elif e is InputEventKey and e.pressed and e.keycode == KEY_TAB or e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START:
 		if step < 0:
+			front = 0
 			_confirm()
 		elif station() != "ready":
 			_audio.play("take")
 			_go(steps.size() - 1)
 		return
-	elif e.is_action_pressed("ui_cancel") or e is InputEventKey and e.pressed and e.keycode == KEY_BACKSPACE \
-			or e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B:
+	elif e.is_action_pressed("ui_cancel") or e is InputEventKey and e.pressed and e.keycode == KEY_BACKSPACE:
 		_back()
 		return
+	elif e.is_action_pressed("ui_left"):      # the arrows first: they never change
+		go.x = -1
+	elif e.is_action_pressed("ui_right"):
+		go.x = 1
+	elif e.is_action_pressed("ui_up"):
+		go.y = -1
+	elif e.is_action_pressed("ui_down"):
+		go.y = 1
 	elif e.is_action_pressed("jump") or e.is_action_pressed("ui_accept"):
 		_confirm()
 		return
-	elif e.is_action_pressed("steer_left") or e.is_action_pressed("ui_left"):
+	elif e.is_action_pressed("steer_left"):
 		go.x = -1
-	elif e.is_action_pressed("steer_right") or e.is_action_pressed("ui_right"):
+	elif e.is_action_pressed("steer_right"):
 		go.x = 1
-	elif e.is_action_pressed("lean_forward") or e.is_action_pressed("ui_up"):
+	elif e.is_action_pressed("lean_forward"):
 		go.y = -1
-	elif e.is_action_pressed("lean_back") or e.is_action_pressed("ui_down"):
+	elif e.is_action_pressed("lean_back"):
 		go.y = 1
 	if go.x and count() > 1:
 		_change(go.x)
+	elif go.y and station() == "title":
+		_change(go.y)
 	elif go.y and station() == "mode":
 		_change(go.y * 3)      # the notices hang in two rows of three
 
@@ -302,6 +325,8 @@ func _input(e: InputEvent) -> void:
 func _change(by: int) -> void:
 	var n := turn()
 	match station():
+		"title":
+			front = posmod(front + by, FRONT.size())
 		"mode":
 			Session.mode = posmod(Session.mode + by, Session.MODES.size()) as Session.Mode
 		"course":
@@ -326,6 +351,15 @@ func _change(by: int) -> void:
 func _confirm() -> void:
 	if station() == "ready":
 		_start()
+		return
+	if station() == "title" and front > 0:
+		_audio.play("take")
+		if front == 3:
+			get_tree().quit()
+			return
+		_page.visible = false
+		sheet.pad = pad
+		sheet.open("records" if front == 1 else "options")
 		return
 	_audio.play("take")
 	_audio.play("ring")

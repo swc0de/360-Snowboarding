@@ -3,7 +3,6 @@ extends RefCounted
 ## One human player's share of the game: controls, camera, picture, HUD, sound
 ## and trick score. Split-screen is simply two of these on the same hill.
 
-const LINES := 520          ## Height of the full picture.
 const SPLIT_HUD := 136      ## HUD height of half a screen.
 
 var index := 0
@@ -94,10 +93,11 @@ func build(parent: Node, space: World3D, race: Race, views: Array[RiderView]) ->
 		camera.kick(hit))
 
 
-## The world is drawn at 520 lines over the whole window and scaled up. The
-## low-resolution option is a true 320 x 240.
-func layout(area: Rect2, share: float, low_res: bool) -> void:
-	var lines := int((240 if low_res else LINES) * share)
+## The world is drawn at `tall` lines over the whole window and scaled up. The
+## lowest setting is a true 320 x 240.
+func layout(area: Rect2, share: float, tall_world: int) -> void:
+	var low_res := tall_world <= 240
+	var lines := int(tall_world * share)
 	var aspect := area.size.x / area.size.y
 	world.size = Vector2i(roundi(lines * aspect), lines)
 	_mat.set_shader_parameter("dither", 1.0 if low_res else 0.0)
@@ -144,7 +144,7 @@ func draw(dt: float, views: Array[RiderView], race: Race) -> void:
 
 
 func _shake_pad(weak: float, strong: float, time: float) -> void:
-	if input.pad >= 0:
+	if input.pad >= 0 and Settings.rumble:
 		Input.start_joy_vibration(input.pad, weak, strong, time)
 
 
@@ -174,5 +174,5 @@ func _on_crashed(impact: float) -> void:
 	var call: String = {
 		RiderPhysics.Fall.WALL: "WIPEOUT", RiderPhysics.Fall.EDGE: "CAUGHT AN EDGE",
 		RiderPhysics.Fall.NOSE: "OVER THE NOSE", RiderPhysics.Fall.TAIL: "SLAMMED"}[rider.fall]
-	hud.shout("KNOCKED OUT" if rider.knocked_out else call, Hud.RED, "TAP JUMP TO GET UP")
+	hud.shout("KNOCKED OUT" if rider.knocked_out else call, Hud.RED, "TAP %s TO GET UP" % Bindings.name_of(input.prefix + "jump", input.pad >= 0))
 	_shake_pad(0.7, 1.0, 0.45)

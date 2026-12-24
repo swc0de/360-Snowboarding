@@ -4,8 +4,6 @@ extends Node
 
 enum Phase { READY, RIDE, FINISH }
 
-const SETTINGS := "user://settings.cfg"
-
 var field: TerrainField
 var race: Race
 var mode: GameMode
@@ -18,8 +16,8 @@ var now := 0.0              ## Seconds since the event was loaded, pauses exclud
 var _phase := Phase.READY
 var _phase_time := 0.0
 var _races := 0             ## Seeds the next race.
-var _low_res := false       ## True for the 320 x 240 picture, otherwise 520 lines.
 var _paused := false
+var _sheet := Sheet.new()   ## Pause menu and options.
 var _views: Array[RiderView] = []   ## Entry order; players first.
 
 # The first player's things, for tests and tools.
@@ -32,6 +30,7 @@ var _score: TrickScore:
 
 
 func _ready() -> void:
+	Settings.read()
 	Bindings.install(Session.players())
 	get_window().title = "Coldline"
 	get_window().min_size = Vector2i(480, 360)
@@ -77,9 +76,13 @@ func _ready() -> void:
 		if s:
 			mode.crossed(s))
 
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS)
-	_low_res = cfg.get_value("video", "low_res", false) or "--240" in args
+	if "--240" in args:
+		Settings.picture = 0
+	add_child(_sheet)
+	_sheet.closed.connect(_set_paused.bind(false))
+	_sheet.chose.connect(_on_chose)
+	_sheet.changed.connect(_layout)
+	Music.play(Session.course)
 	if "--demo" in args:
 		pilot = Pilot.new()
 	mode = GameMode.make(Session.mode)
@@ -99,23 +102,26 @@ func _seat_of(e: Race.Entry) -> Seat:
 ## One picture, or two halves with a gap between them.
 func _layout() -> void:
 	var win := Vector2(get_window().size)
-	var aspect := 4.0 / 3.0 if _low_res else clampf(win.x / win.y, 4.0 / 3.0, 2.4)
+	var aspect := 4.0 / 3.0 if Settings.picture == 0 else clampf(win.x / win.y, 4.0 / 3.0, 2.4)
 	var tall := minf(win.y, win.x / aspect)
 	var area := Rect2(Vector2.ZERO, Vector2(tall * aspect, tall).round())
 	area.position = ((win - area.size) * 0.5).floor()
+	_sheet.layout(area)
+	var lines := Settings.lines(tall)
 	if seats.size() == 1:
-		seats[0].layout(area, 1.0, _low_res)
+		seats[0].layout(area, 1.0, lines)
 		return
 	var gap := maxf(roundf(tall / 180.0), 2.0)
 	var half := Vector2(area.size.x, floorf((area.size.y - gap) * 0.5))
 	for i in 2:
-		seats[i].layout(Rect2(area.position + Vector2(0, i * (half.y + gap)), half), 0.5, _low_res)
+		seats[i].layout(Rect2(area.position + Vector2(0, i * (half.y + gap)), half), 0.5, lines)
 
 
 func _restart() -> void:
 	_phase = Phase.READY
 	_phase_time = 0.0
 	_races += 1
+	Music.duck(1.0)
 	race.line_up(_races * 31 + int(Time.get_unix_time_from_system()) % 100000 if not pilot else _races)
 	for v in _views:
 		v.reset()
@@ -133,6 +139,13 @@ func _input(e: InputEvent) -> void:
 	for s in seats:
 		s.input.note_event(e)
 		s.hud.pad = s.input.pad >= 0
+	# The sheet has first call while it is up, except for the shortcuts it lists.
+	if _paused and not (_sheet.page == "pause" and (e.is_action_pressed("menu") or e.is_action_pressed("restart"))):
+		if e.is_action_pressed("pause") and not _sheet.listening and (e is InputEventJoypadButton or _sheet.page == "pause"):
+			_set_paused(false)
+			return
+		if _sheet.handle(e):
+			return
 	if e.is_echo():
 		return
 	if e.is_action_pressed("pause") and _phase != Phase.FINISH:
@@ -146,18 +159,27 @@ func _input(e: InputEvent) -> void:
 	elif e.is_action_pressed("restart"):
 		_set_paused(false)
 		_restart()
-	elif _phase == Phase.FINISH and _phase_time > 0.8 and seats.any(func(s: Seat) -> bool: return e.is_action_pressed(s.input.prefix + "jump")):
+	elif _phase == Phase.FINISH and _phase_time > 0.8 and seats.any(func(s: Seat) -> bool: return e.is_action_pressed(s.input.prefix + "jump") or e.is_action_pressed("ui_accept")):
 		_restart()
 	elif e.is_action_pressed("picture"):
-		_low_res = not _low_res
+		Settings.picture = (Settings.picture + 1) % Settings.PICTURES.size()
+		Settings.save()
 		_layout()
-		_save("video", "low_res", _low_res)
 	elif e.is_action_pressed("fullscreen"):
-		var full := get_window().mode == Window.MODE_FULLSCREEN
-		get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
-		_save("video", "fullscreen", not full)
+		Settings.fullscreen = not Settings.fullscreen
+		Settings.apply()
+		Settings.save()
 	elif e.is_action_pressed("telemetry"):
 		_hud.show_telemetry = not _hud.show_telemetry
+
+
+func _on_chose(what: String) -> void:
+	match what:
+		"resume": _set_paused(false)
+		"restart":
+			_set_paused(false)
+			_restart()
+		"leave": _leave()
 
 
 func _leave() -> void:
@@ -173,17 +195,16 @@ func _set_paused(on: bool) -> void:
 	if on == _paused:
 		return
 	_paused = on
+	Music.duck(0.45 if on else (0.35 if _phase == Phase.FINISH else 1.0))
+	if on:
+		_sheet.open("pause")
+	else:
+		_sheet.put_away()
 	for s in seats:
 		s.hud.set_card("paused" if on else ("finish" if s.done else ""))
+		s.hud_screen.visible = not on      # the menu is easier to read without it
 		if on:
 			s.audio.silence()
-
-
-func _save(section: String, key: String, value: Variant) -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS)
-	cfg.set_value(section, key, value)
-	cfg.save(SETTINGS)
 
 
 func _physics_process(dt: float) -> void:
@@ -246,7 +267,7 @@ func _run_out(s: Seat, c: RiderControls, dt: float) -> void:
 func finish(s: Seat) -> void:
 	s.done = true
 	s.hud.set_card("finish")
-	s.audio.play("go", 0.6, 1.5 if race.place_of(s.entry) == 1 else 1.0)
+	Music.sting(race.place_of(s.entry) == 1 if race.entries.size() > 1 else s.hud.new_best)
 	if seats.all(func(o: Seat) -> bool: return o.done):
 		_phase = Phase.FINISH
 		_phase_time = 0.0

@@ -31,6 +31,7 @@ func _loop(key: String, make: Callable) -> void:
 		_made[key] = make.call()
 	p.stream = _made[key]
 	p.volume_db = -80.0
+	p.bus = &"Sound"
 	add_child(p)
 	p.play()
 	_loops[key] = p
@@ -42,6 +43,7 @@ func _shot(key: String, make: Callable) -> void:
 		_made[key] = make.call()
 	p.stream = _made[key]
 	p.max_polyphony = 3
+	p.bus = &"Sound"
 	add_child(p)
 	_shots[key] = p
 
