@@ -483,7 +483,12 @@ static func sign_tex(text: String, base: Color, slash: Color, ramp: Array[Color]
 	for y in 32:
 		p.rect(wide - 34 - y / 2, y, 14, 1, slash)
 		p.rect(6 + (32 - y) / 2, y, 6, 1, slash)
-	var word := BitFont.image(text, BitFont.LARGE if wide > 64 else BitFont.MED, ramp)
+	# The biggest lettering that fits.
+	var word: Image
+	for style: Dictionary in [BitFont.LARGE, BitFont.TITLE, BitFont.MED, BitFont.SMALL]:
+		word = BitFont.image(text, style, ramp)
+		if word.get_width() <= wide - 4 and word.get_height() <= 28:
+			break
 	p.img.blend_rect(word, Rect2i(Vector2i.ZERO, word.get_size()), Vector2i((wide - word.get_width()) / 2 + 2, (32 - word.get_height()) / 2 + 1))
 	p.rect(0, 0, wide, 2, Color(0.95, 0.96, 1.0))
 	p.rect(0, 30, wide, 2, Color(0.10, 0.10, 0.22))
