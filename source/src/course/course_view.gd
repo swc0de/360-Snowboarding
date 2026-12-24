@@ -206,6 +206,7 @@ func _make_terrain() -> void:
 	mat.set_shader_parameter("ice_tex", Textures.get_tex("ice"))
 	mat.set_shader_parameter("rock_tex", Textures.get_tex(course.look.get("rock", "cliff")))
 	mat.set_shader_parameter("rock_scale", course.look.get("rock_scale", Vector2(0.125, 0.125)))
+	mat.set_shader_parameter("rock_beds", course.look.get("rock_beds", 0.0))
 	var lamp: Color = course.look.get("glow_light", Color(1.30, 0.84, 0.52))
 	mat.set_shader_parameter("glow_light", Vector3(lamp.r, lamp.g, lamp.b))
 	mat.set_shader_parameter("glow_flicker", course.look.get("glow_flicker", 0.10))
@@ -274,31 +275,65 @@ func _chunk(ci: int, cj: int) -> Array:
 				idx.append_array([a, b, c, b, d, c])
 	if idx.is_empty():
 		return []
+	# From afar: blocks of two by two cells become one. Those on the border, or by a
+	# gap, stay whole; where they meet a big one they leave out the point between, as
+	# otherwise a hairline of sky would show there.
 	var coarse := PackedInt32Array()
-	for j in range(0, wj, 2):
-		for i in range(0, wi, 2):
-			var k := (cj + j) * nx + ci + i
-			var a := j * (wi + 1) + i
-			var row := wi + 1
-			var whole := i > 0 and j > 0 and i + 2 < wi and j + 2 < wj
-			if whole:
+	var row := wi + 1
+	var bw := (wi + 1) / 2
+	var bh := (wj + 1) / 2
+	var state := PackedByteArray()      # 0 gaps in it, 1 full, 2 to be drawn big
+	state.resize(bw * bh)
+	for bj in bh:
+		for bi in bw:
+			var k := (cj + bj * 2) * nx + ci + bi * 2
+			var full := bi * 2 + 2 <= wi and bj * 2 + 2 <= wj
+			if full:
 				for q: int in [0, 1, 2, nx, nx + 1, nx + 2, nx * 2, nx * 2 + 1, nx * 2 + 2]:
-					whole = whole and inside[k + q] == 1
-			if whole:
+					full = full and inside[k + q] == 1
+			state[bj * bw + bi] = 1 if full else 0
+	for bj in range(1, bh - 1):
+		for bi in range(1, bw - 1):
+			var o := bj * bw + bi
+			if state[o] and state[o - 1] and state[o + 1] and state[o - bw] and state[o + bw]:
+				state[o] = 2
+	for bj in bh:
+		for bi in bw:
+			var o := bj * bw + bi
+			var i := bi * 2
+			var j := bj * 2
+			var k := (cj + j) * nx + ci + i
+			var a := j * row + i
+			if state[o] == 2:
 				if absf(node_h[k] - node_h[k + nx * 2 + 2]) < absf(node_h[k + 2] - node_h[k + nx * 2]):
 					coarse.append_array([a, a + 2, a + row * 2 + 2, a, a + row * 2 + 2, a + row * 2])
 				else:
 					coarse.append_array([a, a + 2, a + row * 2, a + 2, a + row * 2 + 2, a + row * 2])
-				continue
-			for dj in mini(2, wj - j):
-				for di in mini(2, wi - i):
-					var o := k + dj * nx + di
-					if inside[o] + inside[o + 1] + inside[o + nx] + inside[o + nx + 1] == 4:
-						var b := a + dj * row + di
-						if absf(node_h[o] - node_h[o + nx + 1]) < absf(node_h[o + 1] - node_h[o + nx]):
-							coarse.append_array([b, b + 1, b + row + 1, b, b + row + 1, b + row])
-						else:
-							coarse.append_array([b, b + 1, b + row, b + 1, b + row + 1, b + row])
+			elif state[o] == 1:
+				var ring := [a]
+				if bj == 0 or state[o - bw] != 2:
+					ring.append(a + 1)
+				ring.append(a + 2)
+				if bi == bw - 1 or state[o + 1] != 2:
+					ring.append(a + row + 2)
+				ring.append(a + row * 2 + 2)
+				if bj == bh - 1 or state[o + bw] != 2:
+					ring.append(a + row * 2 + 1)
+				ring.append(a + row * 2)
+				if bi == 0 or state[o - 1] != 2:
+					ring.append(a + row)
+				for n in ring.size():
+					coarse.append_array([a + row + 1, ring[n], ring[(n + 1) % ring.size()]])
+			else:
+				for dj in mini(2, wj - j):
+					for di in mini(2, wi - i):
+						var at := k + dj * nx + di
+						if inside[at] + inside[at + 1] + inside[at + nx] + inside[at + nx + 1] == 4:
+							var c := a + dj * row + di
+							if absf(node_h[at] - node_h[at + nx + 1]) < absf(node_h[at + 1] - node_h[at + nx]):
+								coarse.append_array([c, c + 1, c + row + 1, c, c + row + 1, c + row])
+							else:
+								coarse.append_array([c, c + 1, c + row, c + 1, c + row + 1, c + row])
 	var count := (wi + 1) * (wj + 1)
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()

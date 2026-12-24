@@ -10,6 +10,9 @@ uniform sampler2D ice_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D rock_tex : filter_linear_mipmap, repeat_enable;
 
 uniform vec2 rock_scale = vec2(0.125, 0.125);
+// 1 where the rock lies in beds: two sizes of it are mixed so that no repeat shows,
+// and the texture's alpha says where there is a ledge for snow to lie on.
+uniform float rock_beds = 0.0;
 uniform vec3 glow_light = vec3(1.3, 0.84, 0.52);
 uniform float glow_flicker = 0.1;
 
@@ -33,15 +36,33 @@ void fragment() {
 	float broad = tex3(packed_tex, UV * vec2(0.055, 0.017) + 0.37).g;
 	vec3 c = vec3(0.965, 0.98, 1.0) * (0.16 + 0.60 * fine + 0.26 * broad);
 	c = mix(c, tex3(powder_tex, world.xz * 0.115).rgb, UV2.y);
-	c = mix(c, tex3(ice_tex, UV * vec2(0.09, 0.035)).rgb, UV2.x);
+	// Snow has blown over the edges of the ice, further in some places than in others.
+	float frozen = clamp(UV2.x + (broad - fine * 0.6 - 0.22) * 2.6 * UV2.x * (1.0 - UV2.x), 0.0, 1.0);
+	c = mix(c, tex3(ice_tex, UV * vec2(0.09, 0.035)).rgb, frozen);
 	vec3 bare = min(c * 1.06, vec3(1.0));
 	c = bare * lit + sun_color * shine * 0.7;
 	// Stone shows where the bank is steep, with a ragged edge under the snow.
 	if (COLOR.g > 0.02) {
 		// Measured along the face, not straight down, so that nothing is stretched.
-		vec3 r = tex3(rock_tex, vec2(UV.y, -abs(UV.x) - world.y) * rock_scale).rgb;
+		vec2 at = vec2(UV.y, -abs(UV.x) - world.y);
+		vec4 r = tex3(rock_tex, at * rock_scale);
+		if (rock_beds > 0.0) {
+			at.y += 2.2 * sin(at.x * 0.019) + 1.1 * sin(at.x * 0.047 + 1.0);      // the beds dip and rise
+			r = tex3(rock_tex, at * rock_scale);
+			vec4 big = tex3(rock_tex, at * rock_scale * vec2(0.41, 0.47) + vec2(0.3, 0.55));
+			float which = tex3(packed_tex, at * vec2(0.0043, 0.011) + 0.6).g;
+			r = mix(r, big, clamp(smoothstep(0.42, 0.60, which) + smoothstep(90.0, 220.0, distance(CAMERA_POSITION_WORLD, world)), 0.0, 1.0));
+			r.rgb *= 0.72 + 0.56 * tex3(powder_tex, at * vec2(0.009, 0.021)).g;       // and are stained in broad patches
+		}
 		float ragged = COLOR.g + (r.r - 0.35) * 0.55;
-		c = mix(c, r * lit * 1.12, smoothstep(0.44, 0.56, ragged));
+		float stone = smoothstep(0.44, 0.56, ragged);
+		if (rock_beds > 0.0) {
+			// Swept bare by the wind here, deep there; far off the ledges run into the grey.
+			float swept = tex3(powder_tex, at * vec2(0.031, 0.052) + 0.2).g + 0.55 * (tex3(packed_tex, at * vec2(0.012, 0.007)).g - 0.5);
+			float lies = smoothstep(0.42, 0.62, r.a * smoothstep(0.46, 0.60, swept) + (1.0 - COLOR.g) * 0.25);
+			stone *= 1.0 - rock_beds * lies * mix(1.0, 0.35, smoothstep(90.0, 260.0, distance(CAMERA_POSITION_WORLD, world)));
+		}
+		c = mix(c, r.rgb * lit * 1.12, stone);
 	}
 	float flicker = 1.0 - glow_flicker + glow_flicker * sin(fx_time * 9.0 + sin(fx_time * 5.3) * 2.0);
 	// Lamplight. Blue gives way first and red last: mixed evenly, blue snow would

@@ -97,6 +97,10 @@ func drift(ring: PackedVector2Array, high: float, wide: float, dark := 0.55) -> 
 		for i in n:
 			out[i] = -out[i]
 	var flip := _back.basis
+	snow_y(mid.x, mid.y)
+	if _g.normal.y < 0.70:       # a rock wall: no snow would stay there
+		high = 0.0
+		dark *= 0.6
 	if high > 0.0:
 		var k := fine if fine_drift else self.k
 		k.tile(T.SNOW)

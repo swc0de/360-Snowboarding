@@ -120,18 +120,46 @@ static func _powder() -> Image:
 	return img
 
 
-## Old ice: grey-green, cloudy, scored along the piste and cracked across it.
+## River ice: clear and dark below, scored along the piste by edges, with cracks
+## that show white where they catch the light, and bubbles trapped as it froze.
 static func _ice() -> Image:
-	var img := _new(64, 64)
-	for y in 64:
-		for x in 64:
-			var body := tile_noise(x / 16.0, y / 21.4, 4, 3, 21) * 0.6 + _grain(x, y, 64, 64, 25) * 0.4
+	const N := 64
+	var img := _new(N, N)
+	for y in N:
+		for x in N:
+			var body := tile_noise(x / 16.0, y / 21.4, 4, 3, 21) * 0.6 + _grain(x, y, N, N, 25) * 0.4
 			var score := tile_noise(x / 1.4, y / 32.0, 46, 2, 22)
-			var crack := absf(tile_noise(x / 12.8, y / 12.8, 5, 5, 23) - 0.5)
-			var c := Color(0.36, 0.54, 0.62).lerp(Color(0.76, 0.88, 0.92), body)
-			c = c.lerp(Color(0.95, 0.98, 1.0), smoothstep(0.68, 0.92, score) * 0.7)
-			c = c.lerp(Color(0.97, 1.0, 1.0), (1.0 - smoothstep(0.0, 0.03, crack)) * 0.8)
+			var c := Color(0.34, 0.53, 0.62).lerp(Color(0.74, 0.87, 0.92), body)
+			c = c.lerp(Color(0.93, 0.97, 1.0), smoothstep(0.72, 0.94, score) * 0.6)
 			img.set_pixel(x, y, c)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var put := func(x: int, y: int, c: Color, a: float) -> void:
+		img.set_pixel(posmod(x, N), posmod(y, N), img.get_pixel(posmod(x, N), posmod(y, N)).lerp(c, a))
+	# Cracks: each wanders off one way, forks, and has depth on one side.
+	for i in 5:
+		var at := Vector2(rng.randf(), rng.randf()) * N
+		var way := rng.randf() * TAU
+		var arms := [[at, way, rng.randi_range(22, 40)]]
+		while arms.size():
+			var arm: Array = arms.pop_back()
+			var p: Vector2 = arm[0]
+			var dir: float = arm[1]
+			for step in arm[2]:
+				put.call(roundi(p.x), roundi(p.y), Color(0.95, 0.99, 1.0), 0.50)
+				put.call(roundi(p.x) + 1, roundi(p.y) + 1, Color(0.24, 0.42, 0.54), 0.26)
+				if step % 6 == 5:
+					dir += rng.randf_range(-0.55, 0.55)
+				if arms.size() < 2 and arm[2] > 20 and rng.randf() < 0.045:
+					arms.append([p, dir + (0.9 if rng.randf() < 0.5 else -0.9), rng.randi_range(6, 14)])
+				p += Vector2.from_angle(dir)
+	# Bubbles, in strings, the biggest lowest.
+	for i in 9:
+		var at := Vector2(rng.randf(), rng.randf()) * N
+		for j in rng.randi_range(3, 7):
+			var q := at + Vector2(rng.randf_range(-3.5, 3.5), rng.randf_range(-3.0, 3.0))
+			put.call(roundi(q.x), roundi(q.y), Color(0.95, 0.99, 1.0), rng.randf_range(0.45, 0.85))
+			put.call(roundi(q.x), roundi(q.y) + 1, Color(0.30, 0.48, 0.58), 0.30)
 	return img
 
 
@@ -360,16 +388,24 @@ static func _clock() -> Image:
 	return img
 
 
-## Water frozen as it fell: long pale strands over blue.
+## Water frozen as it fell: strands that run together, blue where it is thick and
+## clear, chalk white where it froze full of air, and ripples where it froze in waves.
 static func _icefall() -> Image:
-	var img := _new(64, 64)
-	for y in 64:
-		for x in 64:
-			var a := tile_noise(x / 3.2, y / 32.0, 20, 2, 150)
-			var b := tile_noise(x / 8.0, y / 16.0, 8, 4, 151)
-			var v := clampf(a * 0.75 + b * 0.45 - 0.12, 0.0, 1.0)
-			var c := Color(0.34, 0.60, 0.80).lerp(Color(0.93, 0.98, 1.0), v)
-			img.set_pixel(x, y, c.darkened((_hash(x, y, 152) - 0.4) * 0.12))
+	const N := 128
+	var img := _new(N, N)
+	for y in N:
+		for x in N:
+			var sway := 2.4 * tile_noise(x / 32.0, y / 32.0, 4, 4, 153)
+			var a := tile_noise((x + sway) / 4.0, y / 42.67, 32, 3, 150)
+			var b := tile_noise((x + sway) / 12.8, y / 32.0, 10, 4, 151)
+			var ripple := tile_noise(x / 16.0, y / 3.2, 8, 40, 154)
+			var v := clampf(a * 0.62 + b * 0.55 + (ripple - 0.5) * 0.22 - 0.14, 0.0, 1.0)
+			var c := Color(0.22, 0.50, 0.70).lerp(Color(0.66, 0.86, 0.95), smoothstep(0.10, 0.55, v)).lerp(Color(0.96, 0.99, 1.0), smoothstep(0.48, 0.82, v))
+			# Opaque patches.
+			c = c.lerp(Color(0.90, 0.95, 0.98), 0.75 * smoothstep(0.60, 0.74, tile_noise(x / 21.33, y / 25.6, 6, 5, 155) + 0.10 * (a - 0.5)))
+			var seam := absf(a - 0.36)
+			c = c.darkened(0.22 * (1.0 - smoothstep(0.0, 0.05, seam)))
+			img.set_pixel(x, y, c.darkened((_hash(x, y, 152) - 0.4) * 0.10))
 	return img
 
 
@@ -403,18 +439,56 @@ static func _plate() -> Image:
 	return img
 
 
-## Slabby gorge rock: uneven layers, split by a few long cracks.
+## Gorge rock, lying in beds: thick and thin, each a little undercut by the next,
+## split by joints that stop where the bed does and by a few cracks that do not.
+## Alpha is 1 on the ledges, where snow can lie.
 static func _strata() -> Image:
-	var img := _new(64, 64)
-	for y in 64:
-		for x in 64:
-			var wave := 5.0 * tile_noise(x / 16.0, 0.0, 4, 8, 180)
-			var bed := tile_noise(3.0, (y + wave) / 5.33, 8, 12, 181)
-			var v := 0.22 + 0.30 * bed + 0.22 * _grain(x, y, 64, 64, 182)
-			var crack := absf(fposmod(x + 9.0 * tile_noise(x / 32.0, y / 10.7, 2, 6, 183), 32.0) - 16.0)
-			v *= 0.55 + 0.45 * smoothstep(0.0, 1.6, crack)
-			v += 0.16 * smoothstep(0.72, 0.9, tile_noise(x / 5.33, (y + wave) / 2.67, 12, 24, 184))
-			img.set_pixel(x, y, Color(v * 0.94, v, v * 1.10))
+	const N := 128
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 180
+	var tops: Array[int] = [0, 17, 24, 41, 47, 66, 74, 93, 99, 116]
+	var tone: Array[float] = []
+	var shelf: Array[float] = []
+	var joints := []
+	for i in tops.size():
+		tone.append(rng.randf_range(0.30, 0.52))
+		shelf.append([1.0, 0.0, 0.75, 0.0, 1.0, 0.25, 0.85, 0.0, 0.6, 0.0][i])
+		var at := []
+		var x := rng.randf_range(0.0, 14.0)
+		while x < N - 6:
+			at.append([x, rng.randf_range(-0.25, 0.25), rng.randf_range(0.9, 2.0)])
+			x += rng.randf_range(9.0, 34.0)
+		joints.append(at)
+	for y in N:
+		for x in N:
+			var wave := 5.0 * tile_noise(x / 32.0, 0.0, 4, 8, 181) + 1.6 * tile_noise(x / 5.33, 0.0, 24, 8, 182)
+			var h := fposmod(y + wave, N)
+			var n := tops.size() - 1
+			while tops[n] > h:
+				n -= 1
+			var end := tops[n + 1] if n + 1 < tops.size() else N
+			var into := h - tops[n]
+			var left := end - h
+			var v := tone[n] + 0.10 * (tile_noise(x / 16.0, h / 4.0, 8, 32, 183) - 0.5) + 0.20 * (_grain(x, y, N, N, 184) - 0.5)
+			# Thin partings within the bed.
+			v *= 0.90 + 0.10 * smoothstep(0.30, 0.50, tile_noise(x / 21.33, h / 2.0, 6, 64, 185))
+			# The upper edge catches light, the foot is cut back into shade.
+			v += 0.12 * (1.0 - smoothstep(0.0, 2.5, into))
+			v *= lerpf(0.42, 1.0, smoothstep(0.0, 3.6, left + 1.2 * tile_noise(x / 4.0, 0.0, 32, 8, 186)))
+			for j: Array in joints[n]:
+				var d := absf(x - (j[0] as float) - into * (j[1] as float) - 1.4 * (tile_noise(x / 8.0, y / 4.0, 16, 32, 187) - 0.5))
+				d = minf(d, N - d)
+				if d < j[2]:
+					v *= lerpf(0.42, 1.0, d / (j[2] as float))
+			var long := absf(fposmod(x + 13.0 * tile_noise(1.0, y / 16.0, 4, 8, 188), 64.0) - 32.0 + (9.0 if y > 64 else 0.0))
+			v *= lerpf(0.70, 1.0, smoothstep(0.0, 1.5, long))
+			var c := Color(v * 0.96, v, v * 1.08)
+			# Rust and lichen, in stains that run down from the joints.
+			c = c.lerp(Color(v * 1.16, v * 1.0, v * 0.82), 0.6 * smoothstep(0.62, 0.85, tile_noise(x / 8.0, y / 32.0, 16, 4, 189)))
+			var lie := shelf[n] * (2.6 + 5.0 * tile_noise(x / 12.8, n * 1.0, 10, 16, 190)) * smoothstep(0.30, 0.55, tile_noise(x / 21.33, n + 0.5, 6, 16, 191) + shelf[n] * 0.18)
+			c.a = 1.0 if into < lie else 0.0
+			img.set_pixel(x, y, c)
 	return img
 
 

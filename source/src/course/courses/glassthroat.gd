@@ -39,6 +39,7 @@ func _init() -> void:
 	ledge.edge = 3.5
 	ledge.powder = 0.0
 	trails = [ledge]
+	paints = ["icefall"]
 	start_s = 24.0
 	finish_s = 1452.0
 	splits = [530.0, 1100.0]
@@ -63,6 +64,7 @@ func _init() -> void:
 		glow_flicker = 0.0,
 		rock = "strata",
 		rock_scale = Vector2(0.045, 0.075),
+		rock_beds = 1.0,
 		overcast = 0.25,
 		glare = 0.5,
 		flakes = 0.25,
@@ -90,11 +92,18 @@ func flank(s: float, d: float, side: float) -> float:
 func rock(s: float, u: float) -> float:
 	var w := key_at(width_keys, s)
 	var d := absf(u) - w
+	if u > 0.0 and s > 905.0 and s < 1075.0:      # the face the ledge was cut into
+		var in_from := u - trails[0].centre_at(s) - 4.2
+		if in_from > 0.0:
+			return smoothstep(0.7, 1.7, in_from + 0.4 * sin(s * 0.11)) * (1.0 - smoothstep(3.6, 5.0, in_from + 0.7 * sin(s * 0.07)))
 	if d < 1.0 or on_trail(s, u, 1.0):
 		return 0.0
-	var up := smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(15.0, 18.0, d))
-	# Snow lies on shelves across the face.
-	return up * (0.62 + 0.42 * sin(d * 1.7 + 2.0 * sin(s * 0.05)))
+	# Drifts reach higher in some places, and the rim is rounded off with snow.
+	var foot := 3.4 + 1.3 * sin(s * 0.083) + 0.8 * sin(s * 0.21 + signf(u))
+	if u > 0.0:      # room for the crowd at the start
+		foot += 7.0 * zone(s, 24.0, 78.0)
+	var rim := 17.0 + 1.6 * sin(s * 0.061 + signf(u) * 2.0) + 0.7 * sin(s * 0.19)
+	return smoothstep(foot - 1.0, foot + 1.6, d) * (1.0 - smoothstep(rim - 1.6, rim + 1.6, d))
 
 
 func tree_density(s: float, u: float) -> float:
@@ -112,6 +121,9 @@ func decorate(view: CourseView) -> void:
 	for at: Vector2 in [Vector2(270, -1), Vector2(430, 1), Vector2(610, -1), Vector2(790, -1), Vector2(1310, 1)]:
 		Gorge.wall_falls(view, at.x, at.y)
 	Gorge.shards(view, 200.0, 1400.0)
+	Gorge.outcrops(view, 60.0, 1440.0)
+	for z: Vector2 in [Vector2(210, 396), Vector2(580, 676), Vector2(745, 865), Vector2(1210, 1376)]:
+		Gorge.pressure_ridge(view, z.x, z.y)
 	Scenery.footbridge(view, 480.0)
 	Scenery.arrow_sign(view, 868.0, 16.5, 0.7)
 	Scenery.crowd(view, 30.0, 70.0, 1)

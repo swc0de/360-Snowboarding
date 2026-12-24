@@ -418,7 +418,8 @@ static func hut(view: CourseView, xf: Transform3D) -> void:
 	const R := 0.17
 	const ROWS := 11
 	var low := p.span_y(HX + 0.3, HZ + 0.3)
-	var floor_y := maxf(low.y + 0.25, 0.45)
+	# On a steep bank it is dug in at the back, so that the door stays near the snow.
+	var floor_y := minf(maxf(low.y + 0.25, 0.45), p.snow_y(HX + 0.9, -1.35) + 1.4)
 	# Footing: courses of rough stone, down to below the lowest corner.
 	k.tile(T.STONE)
 	for i in 4:
