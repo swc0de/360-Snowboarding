@@ -25,6 +25,7 @@ var _panes: Array[ShaderMaterial] = []
 var _by_tex := {}
 var _shadows: Array[Array] = []            # [box, reach, depth, "w" and or "f"]: see _shade.
 var _kits := {}
+var _dark := MeshKit.new()                 # Every soft shadow that never moves, in one mesh.
 var _view := ""
 var _slide := 1.0
 
@@ -39,8 +40,10 @@ func _init() -> void:
 	_rack()
 	_doorway()
 	_clutter()
+	_contacts()
 	for key: String in _kits:
 		_mesh(_kits[key], _mat(key))
+	_mesh(_dark, Materials.shader("blob"))
 
 
 # --- Life -------------------------------------------------------------------
@@ -159,6 +162,7 @@ func _shade() -> void:
 	_shadows.append([AABB(Vector3(-1.40, 1.6, -3.5), Vector3(1.60, 1.5, 0.5)), 0.40, 0.55, "w"])
 	_shadows.append([AABB(Vector3(-3.70, 0, -3.5), Vector3(1.45, 1.05, 0.6)), 0.35, 0.60, "wf"])
 	_shadows.append([AABB(Vector3(1.92, 0.74, -3.5), Vector3(2.06, 1.66, 0.2)), 0.28, 0.50, "w"])
+	_shadows.append([AABB(Vector3(-1.96, 0, -3.5), Vector3(2.72, 0.17, 1.25)), 0.24, 0.50, "f"])
 	# The window and its curtains, the bench, the rack, the door.
 	_shadows.append([AABB(Vector3(-4.5, 0.80, -1.95), Vector3(0.1, 1.70, 3.5)), 0.22, 0.45, "w"])
 	_shadows.append([AABB(Vector3(-4.5, 0, -1.2), Vector3(0.7, 0.40, 2.7)), 0.30, 0.45, "wf"])
@@ -209,6 +213,54 @@ static func _cuts(from: Vector3, run: Vector3, near: Array[Array], step := 0.9) 
 		for i in range(1, n + 1):
 			out.append((last + (m - last) * i / n) / long)
 	return out
+
+
+## A soft dark patch lying on something, reaching `u` to the right and `v` down
+## from its middle. The redder `c`, the darker.
+func _smudge(at: Vector3, u: Vector3, v: Vector3, c: Color) -> void:
+	_dark.face(at - u - v, at + u - v, at + u + v, at - u + v, c)
+
+
+## Where one thing stands on another, or hangs close to a wall.
+func _contacts() -> void:
+	var flat := func(at: Vector3, wide: float, deep: float, dark: float) -> void:
+		_smudge(at, Vector3(wide, 0, 0), Vector3(0, 0, deep), Color.WHITE * dark)
+	var c := HEARTH
+	# On the mantel: mugs, frames and the cup.
+	for q: Array in [[-1.12, 0.66, 0.080, 0.065], [-0.93, 0.71, 0.080, 0.065], [-0.62, 0.67, 0.19, 0.085], [0.44, 0.68, 0.27, 0.095], [0.95, 0.62, 0.125, 0.115]]:
+		flat.call(c + Vector3(q[0], 1.6435, q[1]), q[2], q[3], 1.0)
+	# On the hearth, and in front of it.
+	flat.call(c + Vector3(1.03, 0.170, 0.99), 0.19, 0.17, 0.9)
+	for x: float in [-0.44, 0.44]:
+		flat.call(c + Vector3(x, 0.166, 0.74), 0.13, 0.09, 0.8)
+	# On the table and the crates.
+	var t := Vector3(-0.75, 0.4035, -0.55)
+	flat.call(t + Vector3(0.245, 0, 0.145), 0.085, 0.080, 1.0)
+	flat.call(t + Vector3(-0.265, 0, -0.075), 0.085, 0.080, 1.0)
+	_smudge(t + Vector3(-0.03, 0, 0.06), Vector3(0.90, 0, -0.44).normalized() * 0.175, Vector3(0.44, 0, 0.90).normalized() * 0.215, Color.WHITE * 0.8)
+	flat.call(Vector3(3.22, 0.5035, -2.95), 0.26, 0.13, 1.0)
+	# The logs that rolled off, the axe, the boots, the shovel, the mat.
+	_smudge(Vector3(-2.16, 0.0055, -2.31), Vector3(0.31, 0, -0.14), Vector3(0.05, 0, 0.12), Color.WHITE)
+	_smudge(Vector3(-2.52, 0.0055, -2.55), Vector3(0.14, 0, 0.24), Vector3(-0.12, 0, 0.07), Color.WHITE)
+	flat.call(Vector3(-2.20, 0.0055, -2.68), 0.15, 0.10, 0.9)
+	flat.call(Vector3(-1.74, 0.0125, 3.13), 0.22, 0.20, 0.9)
+	flat.call(Vector3(-2.23, 0.0125, 3.12), 0.22, 0.20, 0.9)
+	flat.call(Vector3(-1.02, 0.0055, 3.26), 0.31, 0.14, 0.9)
+	flat.call(Vector3(0.0, 0.0050, 2.88), 0.66, 0.42, 0.7)
+	for z: float in [1.60, -1.60]:       # feet of the rack
+		flat.call(Vector3(RACK_X, 0.0065, RACK_Z + z), 0.28, 0.13, 0.8)
+	# Coats and the shovel on the front wall.
+	for q: Array in [[-1.59, 1.30, 0.36, 0.56], [-1.92, 1.34, 0.34, 0.52], [-2.26, 1.32, 0.36, 0.55], [-2.58, 1.38, 0.14, 0.48], [-1.02, 0.62, 0.10, 0.74]]:
+		_smudge(Vector3(q[0], q[1], 3.371), Vector3(-q[2], 0, 0), Vector3(0, -q[3], 0), Color.WHITE * 0.9)
+	# Behind the curtains, and under the rails of the rack.
+	for z: float in [-WINDOW.position.x + 0.27, -WINDOW.end.x - 0.27]:
+		_smudge(Vector3(-4.371, 1.52, z), Vector3(0, 0, -0.38), Vector3(0, -1.10, 0), Color.WHITE)
+	for y: float in [0.52, 1.62]:
+		_smudge(Vector3(4.371, y, RACK_Z), Vector3(0, 0, 2.1), Vector3(0, -0.15, 0), Color.WHITE * 0.8)
+	# The skis on the stones.
+	for s: float in [-1.0, 1.0]:
+		var up := Vector3(0.70 * s, 0.714, 0)
+		_smudge(c + Vector3(0.035, 2.245, FLUE + 0.043), Vector3(up.y, -up.x, 0) * 0.115, up * -0.82, Color.WHITE * 0.95)
 
 
 # --- Walls ------------------------------------------------------------------
@@ -296,8 +348,15 @@ func _shell() -> void:
 	_wall(Vector3(0, 0, HALF.y), Vector3.FORWARD, HALF.x, [DOOR], 0.0)
 	_wall(Vector3(-HALF.x, 0, 0), Vector3.RIGHT, HALF.y, [WINDOW], ROW * 0.5, true)
 	_wall(Vector3(HALF.x, 0, 0), Vector3.LEFT, HALF.y, [], ROW * 0.5, true)
+	# The lowest logs of those two lie on the boards: moss packed underneath.
+	for s: float in [-1.0, 1.0]:
+		_kit("chink").sheet(Vector3((HALF.x - 0.05) * s, 0.045, -HALF.y * s), Vector3(0, 0, HALF.y * 2.0 * s), Vector3(0, -0.055, 0), 6, 1, Color(0.30, 0.27, 0.24), Vector2(5.5, 1))
 	_floor()
 	_roof()
+	# Black under the boards and behind the chimney, in case a crack shows.
+	var black := Color(0.055, 0.040, 0.032)
+	_kit("plain").sheet(Vector3(-HALF.x, -0.03, -HALF.y), Vector3(HALF.x * 2.0, 0, 0), Vector3(0, 0, HALF.y * 2.0), 1, 1, black)
+	_kit("plain").sheet(HEARTH + Vector3(-1.10, 3.0, 0.02), Vector3(2.20, 0, 0), Vector3(0, -3.0, 0), 1, 1, black)
 
 
 # --- Floor and roof ---------------------------------------------------------
@@ -338,7 +397,7 @@ func _floor() -> void:
 			if HALF.x - x - long < 0.3:
 				long = HALF.x - x
 			strip = (strip + dice.randi_range(1, 3)) % HutPaint.STRIPS
-			var tone: Color = [Color(1.0, 1.0, 1.0), Color(1.06, 1.02, 0.96), Color(0.92, 0.94, 0.97), Color(0.98, 0.94, 0.90)][dice.randi_range(0, 3)]
+			var tone: Color = [Color(0.93, 0.99, 1.08), Color(0.99, 1.02, 1.04), Color(0.86, 0.94, 1.06), Color(0.93, 0.95, 0.98)][dice.randi_range(0, 3)]
 			tone *= dice.randf_range(0.84, 1.12)
 			var u := dice.randi_range(0, 3) * JOIST / k.span.x
 			var v := float(strip) / HutPaint.STRIPS
@@ -548,6 +607,10 @@ func _chimney() -> void:
 		return Color(1.05, 1.02, 0.98) * light
 	var slab := _kit("slab")
 	slab.patch(8, 4, Vector2(2.7, 1.0), func(q: Vector2) -> Vector3: return c + Vector3(lerpf(-1.33, 1.33, q.x), 0.16, lerpf(0.12, 1.12, q.y)), ember)
+	# Dark behind the joints.
+	slab.sheet(c + Vector3(-1.35, 0.16, 1.10), Vector3(2.70, 0, 0), Vector3(0, -0.32, 0), 1, 1, Color(0.16, 0.13, 0.12))
+	slab.sheet(c + Vector3(1.33, 0.155, 1.12), Vector3(0, 0, -0.2), Vector3(0, -0.20, 0), 1, 1, Color(0.16, 0.13, 0.12))
+	slab.sheet(c + Vector3(-1.33, 0.155, 0.92), Vector3(0, 0, 0.2), Vector3(0, -0.20, 0), 1, 1, Color(0.16, 0.13, 0.12))
 	var x := -1.36
 	while x < 1.30:
 		var wide := minf(dice.randf_range(0.34, 0.52), 1.36 - x)
@@ -852,7 +915,6 @@ func _trophy(at: Vector3) -> void:
 	for s: float in [-1.0, 1.0]:
 		k.tube([at + Vector3(0.080 * s, 0.284, 0), at + Vector3(0.125 * s, 0.300, 0), at + Vector3(0.142 * s, 0.262, 0), at + Vector3(0.118 * s, 0.212, 0), at + Vector3(0.064 * s, 0.206, 0)], 0.0100, gold * 1.05, 3)
 	k.face(at + Vector3(-0.034, 0.058, 0.068), at + Vector3(0.034, 0.058, 0.068), at + Vector3(0.034, 0.020, 0.072), at + Vector3(-0.034, 0.020, 0.072), gold * 1.5)
-	blob(at, Vector2(0.24, 0.24))
 
 
 ## A picture `wide` across, in a mitred frame. `turn` faces it into the room; one
@@ -889,11 +951,9 @@ func _picture(what: String, at: Vector3, wide: float, frame: float, wood: Color,
 	_against(at, turn, half + Vector2.ONE * frame)
 
 
-## The shadow something flat throws on the logs behind it.
+## The shadow something flat throws on the logs behind it, a little below it.
 func _against(at: Vector3, turn: Basis, half: Vector2) -> void:
-	var k := MeshKit.new()
-	_decal(k, at + turn * Vector3(0.015, -0.035, -0.022), turn * Vector3(half.x * 1.55, 0, 0), turn * Vector3(0, -half.y * 1.55, 0), Color.WHITE)
-	_mesh(k, Materials.shader("blob"))
+	_smudge(at + turn * Vector3(0.015, -0.035, -0.022), turn * Vector3(half.x * 1.55, 0, 0), turn * Vector3(0, -half.y * 1.55, 0), Color.WHITE)
 
 
 # --- Window -----------------------------------------------------------------
@@ -1259,7 +1319,7 @@ func _leaf() -> void:
 	var wide := [0.21, 0.18, 0.22, 0.19, 0.20]
 	var x := 0.0
 	for i in 5:
-		var tone := Color(1.42, 1.30, 1.14) * ([1.0, 0.88, 1.06, 0.93, 1.02][i] as float)
+		var tone := Color(1.30, 1.28, 1.20) * ([1.0, 0.88, 1.06, 0.93, 1.02][i] as float)
 		var proud := -0.004 * float(i % 2)
 		planks.board(Vector3(x, 0.012, proud), Vector3(0, 2.08, 0), Vector3(-wide[i], 0, 0), PackedFloat32Array([0.0, 0.10, 0.26, 0.5, 0.75, 1.0]), Rect2(0.13 + i * 0.29, (i * 3 % 4) * 0.25, 2.08 / planks.span.x, 0.25),
 			func(p: Vector3) -> Color:
@@ -1308,17 +1368,15 @@ func _entrance(z: float) -> void:
 	for q: Array in [[-0.34, 3.235, 0.15, 0.040, 0.07], [0.08, 3.225, 0.21, 0.055, 0.085], [0.40, 3.22, 0.11, 0.032, 0.06], [0.22, 3.02, 0.07, 0.030, 0.05], [-0.16, 2.92, 0.05, 0.020, 0.04], [-0.62, 3.05, 0.06, 0.018, 0.045], [0.58, 2.86, 0.045, 0.014, 0.035]]:
 		snow.lump(Vector3(q[0], 0.016, q[1]), Vector3(q[2], q[3], q[4]), white, blue, 6)
 	# Boot marks in from the door, fainter with every step.
-	var wet := MeshKit.new()
 	for i in 9:
 		var t := i / 8.0
 		var at := Vector3(0.10, 0, 2.45).lerp(Vector3(0.62, 0, -0.10), t) + Vector3(0.115 if i % 2 else -0.115, 0, 0)
 		var turn := Basis(Vector3.UP, -0.2 + (0.12 if i % 2 else -0.12))
 		var c := Color.WHITE * lerpf(1.0, 0.30, t)
 		for q: Array in [[Vector3(0, 0, -0.065), 0.075, 0.115], [Vector3(0, 0, 0.095), 0.062, 0.062]]:
-			_decal(wet, at + turn * (q[0] as Vector3), turn * Vector3(q[1], 0, 0), turn * Vector3(0, 0, q[2]), c)
+			_smudge(at + turn * (q[0] as Vector3) + Vector3(0, 0.006, 0), turn * Vector3(q[1], 0, 0), turn * Vector3(0, 0, q[2]), c)
 	for q: Array in [[0.30, 2.78, 0.44, 0.30], [-0.42, 2.92, 0.34, 0.26], [0.0, 2.55, 0.5, 0.22], [-0.70, 3.08, 0.2, 0.15]]:
-		_decal(wet, Vector3(q[0], 0, q[1]), Vector3(q[2], 0, 0), Vector3(0, 0, q[3]), Color.WHITE * 0.9)
-	_mesh(wet, Materials.shader("blob")).position.y = 0.006
+		_smudge(Vector3(q[0], 0.006, q[1]), Vector3(q[2], 0, 0), Vector3(0, 0, q[3]), Color.WHITE * 0.9)
 	_glow(Vector3(0.36, 0.008, 2.74), 0.16, Vector3(0.10, 0.12, 0.16), false)
 	_glow(Vector3(-0.50, 0.008, 2.90), 0.12, Vector3(0.08, 0.10, 0.14), false)
 	# Coats on their hooks.
@@ -1339,11 +1397,6 @@ func _entrance(z: float) -> void:
 	for q: Array in [[-1.66, 3.16, 0.10, 0], [-1.82, 3.18, -0.06, 0], [-2.16, 3.14, 0.35, 1], [-2.30, 3.19, -0.12, 1]]:
 		_boot(Transform3D(Basis(Vector3.UP, q[2]), Vector3(q[0], 0.012, q[1])), [Color(0.46, 0.28, 0.15), Color(0.17, 0.19, 0.25)][q[3]], [Color(0.86, 0.80, 0.68), Color(0.70, 0.14, 0.10)][q[3]])
 	_shovel(Vector3(-1.02, 0.0, z - 0.21))
-
-
-## Adds a soft dark patch to `k`, reaching `u` and `v` from its middle.
-static func _decal(k: MeshKit, at: Vector3, u: Vector3, v: Vector3, c: Color) -> void:
-	k.face(at - u - v, at + u - v, at + u + v, at - u + v, c)
 
 
 ## A ski jacket hung by its loop, facing the room. `hang` is its length, `turn`
@@ -1521,9 +1574,7 @@ func _rug() -> void:
 			tassel.face(b, a, Vector3(a.x, minf(a.y * 0.4 + 0.004, a.y), a.z) + long, Vector3(b.x, minf(b.y * 0.4 + 0.004, b.y), b.z) + long, Color(0.92, 0.88, 0.80))
 			for n in 4:
 				tassel.uvs[first + n].x = tassel.uvs[first + n].x * 0.5 + j * 0.5
-	var shade := MeshKit.new()
-	_decal(shade, Vector3(0.93, 0.004, 0.30), Vector3(0.36, 0, 0), Vector3(0, 0, 0.20), Color.WHITE)
-	_mesh(shade, Materials.shader("blob"))
+	_smudge(Vector3(0.93, 0.004, 0.30), Vector3(0.36, 0, 0), Vector3(0, 0, 0.20), Color.WHITE)
 
 
 ## One slice of a big spruce with the bark still on, on three stubby legs.
