@@ -325,7 +325,7 @@ static func ramp(view: CourseView, r: Ramp) -> void:
 			for b in n:
 				var lo := b * DEEP
 				var hi := lo + DEEP * 0.94
-				var c := WOOD * (0.62 + 0.35 * fposmod(sin(b * 7.3 + floorf(i / 4.0) * 3.1) * 43.7, 1.0)) * lerpf(0.72, 1.0, minf((lo + 0.2) / 1.2, 1.0))
+				var c := WOOD * (0.62 + 0.35 * fposmod(sin(b * 7.3 + floorf(i / 4.0) * 3.1) * 43.7, 1.0)) * lerpf(0.90, 1.12, minf((lo + 0.2) / 1.2, 1.0))
 				var on := func(foot: Vector3, lip: Vector3, h: float, y: float) -> Vector3:
 					return foot.lerp(lip, clampf(y / maxf(h, 0.001), 0.0, 1.0)) - origin + Vector3(side.x, 0.35, side.y) * way * 0.03
 				if minf(h0, h1) < lo and high - lo < 0.05:

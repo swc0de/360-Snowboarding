@@ -151,7 +151,7 @@ func done() -> void:
 	view.field.sample(xf.origin.x, xf.origin.z, _g)
 	var n := _back.basis * _g.normal
 	var slope := Vector2(-n.x / n.y, -n.z / n.y)
-	for kit: SlopeKit in [k, fine, far]:
+	for kit: SlopeKit in ([k, fine, far] if k != fine else [fine, far]):
 		if kit.verts.is_empty():
 			continue
 		for i in kit.verts.size():
@@ -166,5 +166,5 @@ func done() -> void:
 				c *= lerpf(1.0 - damp, 1.0, smoothstep(-0.1, soil, up))
 			kit.colors[i] = c
 	for part: Array in [["kit", k], ["kit_fine", fine], ["kit_far", far]]:
-		if part[1].verts.size():
+		if part[1].verts.size() and not (part[0] == "kit" and k == fine):
 			view.stock(part[0], xf.origin).append(part[1], xf)

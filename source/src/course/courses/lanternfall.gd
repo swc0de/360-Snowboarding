@@ -41,6 +41,7 @@ func _init() -> void:
 	roofs.edge = 3.0
 	roofs.powder = 0.0
 	trails = [roofs]
+	paints = ["clock"]
 	start_s = 24.0
 	finish_s = 1500.0
 	splits = [510.0, 980.0]
@@ -139,6 +140,7 @@ func decorate(view: CourseView) -> void:
 	Village.rooftops(view, trails[0], 760.0, 900.0)
 	Village.clock_tower(view, TOWER_S, 21.0)
 	Village.strings(view, 602.0, 700.0)
+	Village.square(view)
 	Scenery.arrow_sign(view, 706.0, -21.5, -0.7)
 	Scenery.crowd(view, 606.0, 640.0, 1)
 	Scenery.crowd(view, 606.0, 690.0, -1)

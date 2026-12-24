@@ -5,7 +5,7 @@ extends Node3D
 const CHUNK := 32
 const YARD := 48.0         ## Metres a side of the squares that scenery is gathered into.
 const COARSE := 150.0    ## Metres at which the ground is drawn half as finely.
-const RANGED: Array[String] = ["kit_fine", "kit_far", "contact", "crowd0_far", "crowd1_far"]
+const RANGED: Array[String] = ["kit_fine", "kit_far", "contact", "cliff_fine", "crowd0_far", "crowd1_far"]
 const FINE := 100.0        ## How far off small parts are still drawn.
 
 var field: TerrainField
@@ -346,6 +346,7 @@ func material(name: String) -> ShaderMaterial:
 			"crowd0", "crowd1", "crowd0_far", "crowd1_far":
 				m = Materials.shader("cutout")
 				m.set_shader_parameter("tex", Textures.get_tex(name.left(6)))
+			"cliff_fine": m = material("cliff")
 			"contact": m = Materials.shader("contact")
 			_: m = Materials.textured(Textures.get_tex(name), course.look.get("prop_fill", 0.12))
 		_mats[name] = m

@@ -47,7 +47,6 @@ static func _paint(name: String) -> Image:
 		"bark": return _bark()
 		"ember": return _ember()
 		"arrow": return _arrow()
-		"facade": return _facade()
 		"clock": return _clock()
 		"icefall": return _icefall()
 		"concrete": return _concrete()
@@ -325,51 +324,39 @@ static func _arrow() -> Image:
 	return p.img
 
 
-## Timber-framed house front. Alpha 0 marks lit glass (see lamp.gdshader).
-static func _facade() -> Image:
-	var p := Paint.new(64, 64, Color(0.74, 0.66, 0.56), 88)
-	p.grime(0, 0, 64, 64, Vector2(9, 7), 0.45)
-	var wood := Color(0.30, 0.18, 0.12)
-	for y: int in [0, 27, 60]:
-		p.rect(0, y, 64, 4, wood)
-	for x: int in [0, 31]:
-		p.rect(x, 0, 3, 64, wood)
-	p.line(Vector2(3, 27), Vector2(12, 4), wood, 1.0, 2)
-	p.line(Vector2(61, 27), Vector2(52, 4), wood, 1.0, 2)
-	p.rect(0, 48, 64, 12, Color(0.42, 0.40, 0.42))
-	p.grime(0, 48, 64, 16, Vector2(5, 4), 0.5)
-	var img := p.img
-	for w: Array in [[11, 8, true], [42, 8, false], [11, 34, false], [42, 34, true]]:
-		for y in 13:
-			for x in 13:
-				var at := Vector2i(w[0] + x, w[1] + y)
-				var frame := x < 2 or x > 10 or y < 2 or y > 10 or x == 6 or y == 6
-				if frame:
-					img.set_pixelv(at, Color(0.88, 0.84, 0.76) if x < 1 or y < 1 or x > 11 or y > 11 else wood)
-				elif w[2] or y > 6:
-					img.set_pixelv(at, Color(1.0, 0.80 - y * 0.018, 0.36 + _hash(x, y, 7) * 0.08, 0.0))
-				else:
-					img.set_pixelv(at, Color(0.95, 0.62, 0.28, 0.0) if w[1] > 20 else Color(0.16, 0.17, 0.30))
-	return img
-
-
+## A lit clock face: hour marks, a minute track, and hands at ten to twelve.
 static func _clock() -> Image:
-	var p := Paint.new(64, 64, Color(0.30, 0.24, 0.24), 89)
-	p.grime(0, 0, 64, 64, Vector2(6, 6), 0.4)
+	var p := Paint.new(128, 128, Color(0.34, 0.27, 0.26), 89)
+	p.grime(0, 0, 128, 128, Vector2(6, 6), 0.4)
 	var img := p.img
-	for y in 64:
-		for x in 64:
-			var d := Vector2(x - 31.5, y - 31.5)
+	var ink := Color(0.12, 0.08, 0.08)
+	for y in 128:
+		for x in 128:
+			var d := Vector2(x - 63.5, y - 63.5)
 			var r := d.length()
-			if r < 28.0:
-				img.set_pixel(x, y, Color(1.0, 0.90, 0.62, 0.0).lerp(Color(0.96, 0.66, 0.30, 0.0), smoothstep(8.0, 28.0, r)))
-				var tick := absf(fposmod(d.angle() / TAU * 12.0 + 0.5, 1.0) - 0.5)
-				if r > 21.0 and r < 26.0 and tick < 0.09:
-					img.set_pixel(x, y, Color(0.12, 0.08, 0.08))
-			elif r < 30.5:
+			if r > 62.0:
+				continue
+			if r > 59.0:
 				img.set_pixel(x, y, Color(0.62, 0.46, 0.22))
-	p.line(Vector2(31, 32), Vector2(20, 21), Color(0.10, 0.07, 0.08), 1.0, 3)
-	p.line(Vector2(31, 32), Vector2(37, 11), Color(0.10, 0.07, 0.08), 1.0, 2)
+				continue
+			var turn := fposmod(d.angle() / TAU + 0.25, 1.0)
+			var hour := roundi(turn * 12.0) % 12
+			var off := (turn * 12.0 - roundf(turn * 12.0)) * TAU / 12.0 * r      # pixels to the side of the mark
+			var c := Color(1.0, 0.90, 0.62, 0.0).lerp(Color(0.96, 0.64, 0.28, 0.0), smoothstep(16.0, 59.0, r))
+			var strokes := 3 if hour % 3 == 0 else 1
+			if r > 40.0 and r < 53.0:
+				for i in strokes:
+					if absf(off - (i - (strokes - 1) * 0.5) * 4.2) < 1.2:
+						c = ink
+			elif r > 55.0 and r < 57.5 and absf(fposmod(turn * 60.0 + 0.5, 1.0) - 0.5) < 0.16:
+				c = ink
+			elif (r > 54.0 and r < 55.0) or (r > 38.0 and r < 38.8):
+				c = Color(0.52, 0.34, 0.16)
+			img.set_pixel(x, y, c)
+	for hand: Array in [[-1.05, 30.0, 6], [-0.10, 46.0, 4]]:
+		var way := Vector2(sin(hand[0]), -cos(hand[0]))
+		p.line(Vector2(63, 63) - way * 9.0, Vector2(63, 63) + way * (hand[1] as float), ink, 1.0, hand[2])
+	p.rect(59, 59, 9, 9, ink)
 	return img
 
 

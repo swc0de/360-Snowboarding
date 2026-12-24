@@ -106,7 +106,7 @@ static func _texel(id: int, x: int, y: int) -> Color:
 			# Pale, so that the tint paints it. Chipped, and dirty in streaks.
 			var v := 0.90 - 0.14 * g - 0.12 * smoothstep(0.55, 0.9, noise(x / 2.0, y / 16.0, 16, 2, 410))
 			var c := Color(v, v, v)
-			if noise(x / 2.67, y / 2.67, 12, 12, 411) > 0.88:
+			if noise(x / 2.67, y / 2.67, 12, 12, 411) > 0.94:
 				c = Color(0.50, 0.36, 0.28)
 			return c
 		Tile.GLASS:
