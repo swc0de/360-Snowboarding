@@ -262,7 +262,7 @@ static func creek(view: CourseView, s: float) -> void:
 			var at := s + rng.randf_range(-13.0, 11.0)
 			var u := side * rng.randf_range(18.5, 36.0)
 			var big := rng.randf_range(0.35, 0.95)
-			if view.course.on_trail(at, u, 4.0) or _steep(view, at, u):
+			if view.course.on_trail(at, u, 4.0) or _steep(view, at, u) or absf(u) - big < CourseDef.key_at(view.course.width_keys, at) + 3.5:
 				continue
 			var p := view.prop(at, u, rng.randf() * TAU, i + 60)
 			p.k.stone(Vector3(0, big * 0.15, 0), Vector3(big * 1.1, big * 0.8, big), 7, 0.8, T.MOSS, Color(0.72, 0.72, 0.74))

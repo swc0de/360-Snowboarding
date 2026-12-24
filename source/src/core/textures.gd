@@ -3,35 +3,59 @@ extends RefCounted
 ## Paints every texture in code, 32 to 64 pixels a side.
 
 static var _cache := {}
+static var _jobs := {}         ## Being painted: name -> [task, [the picture]]
 
 
 static func get_tex(name: String) -> ImageTexture:
 	if not _cache.has(name):
 		var img: Image
-		match name:
-			"kit": img = SlopePaint.kit()
-			"packed": img = _packed()
-			"powder": img = _powder()
-			"ice": img = _ice()
-			"puff": img = _puff()
-			"clouds": img = _clouds()
-			"cliff": img = _cliff()
-			"ramp": img = _ramp()
-			"stripes": img = _stripes()
-			"bark": img = _bark()
-			"ember": img = _ember()
-			"arrow": img = _arrow()
-			"facade": img = _facade()
-			"clock": img = _clock()
-			"icefall": img = _icefall()
-			"concrete": img = _concrete()
-			"plate": img = _plate()
-			"strata": img = _strata()
-			"strip": img = _strip()
-			_: push_error("No texture named " + name)
-		img.generate_mipmaps()
+		if _jobs.has(name):
+			WorkerThreadPool.wait_for_task_completion(_jobs[name][0])
+			img = _jobs[name][1][0]
+			_jobs.erase(name)
+		else:
+			img = _paint(name)
+			img.generate_mipmaps()
 		_cache[name] = ImageTexture.create_from_image(img)
 	return _cache[name]
+
+
+## Starts painting these on other threads, for whoever asks for them later.
+static func prepare(names: Array) -> void:
+	for name: String in names:
+		if _cache.has(name) or _jobs.has(name):
+			continue
+		var out := [null]
+		var id := WorkerThreadPool.add_task(func() -> void:
+			var img := _paint(name)
+			img.generate_mipmaps()
+			out[0] = img, true)
+		_jobs[name] = [id, out]
+
+
+static func _paint(name: String) -> Image:
+	match name:
+		"kit": return SlopePaint.kit()
+		"packed": return _packed()
+		"powder": return _powder()
+		"ice": return _ice()
+		"puff": return _puff()
+		"clouds": return _clouds()
+		"cliff": return _cliff()
+		"ramp": return _ramp()
+		"stripes": return _stripes()
+		"bark": return _bark()
+		"ember": return _ember()
+		"arrow": return _arrow()
+		"facade": return _facade()
+		"clock": return _clock()
+		"icefall": return _icefall()
+		"concrete": return _concrete()
+		"plate": return _plate()
+		"strata": return _strata()
+		"strip": return _strip()
+		_: push_error("No texture named " + name)
+	return null
 
 
 ## Takes in a picture painted elsewhere.

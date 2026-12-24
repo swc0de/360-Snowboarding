@@ -159,7 +159,7 @@ static func prepare() -> void:
 	var data := sheet.get_data()
 	_job = WorkerThreadPool.add_group_task(func(n: int) -> void:
 		_bodies[n] = _body(n)
-		_sheets[n] = Portrait.take(_bodies[n], data, 128, CARD, PX, FOOT, Rect2(), 0.38, Color(0.2, 0.2, 0.24)), COUNT)
+		_sheets[n] = Portrait.take(_bodies[n], data, 128, CARD, PX, FOOT, Rect2(), 0.38, Color(0.2, 0.2, 0.24)), COUNT, -1, true)
 
 
 static func _finish() -> void:

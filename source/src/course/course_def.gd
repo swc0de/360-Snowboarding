@@ -19,6 +19,7 @@ var trails: Array[Trail] = []
 var splits: Array[float] = []    ## Distances where the clock is compared with the best run.
 var start_s := 14.0
 var finish_s := 1000.0
+var paints: Array[String] = []   ## Textures of its own that are worth painting ahead of time.
 var look: Dictionary = {}
 var banks: Array[Vector4] = []   ## Stone banks: (from s, to s, side, height).
 var fences: Array[Vector3] = []  ## Log fences: (from s, to s, side).

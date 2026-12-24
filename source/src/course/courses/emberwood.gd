@@ -40,6 +40,7 @@ func _init() -> void:
 		PackedVector2Array([Vector2(586, 7), Vector2(680, 8.5), Vector2(860, 8.5), Vector2(952, 7)]),
 		PackedVector2Array([Vector2(586, 0), Vector2(660, 1.0), Vector2(730, 3.4), Vector2(800, 2.6), Vector2(890, 0.4), Vector2(952, 0)]))]
 	trails[0].powder = 0.2
+	paints = ["bark", "ember"]
 	start_s = 24.0
 	finish_s = 1790.0
 	splits = [580.0, 1190.0]

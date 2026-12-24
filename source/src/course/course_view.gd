@@ -4,6 +4,7 @@ extends Node3D
 
 const CHUNK := 32
 const YARD := 48.0         ## Metres a side of the squares that scenery is gathered into.
+const COARSE := 150.0    ## Metres at which the ground is drawn half as finely.
 const RANGED: Array[String] = ["kit_fine", "kit_far", "contact", "crowd0_far", "crowd1_far"]
 const FINE := 100.0        ## How far off small parts are still drawn.
 
@@ -28,9 +29,10 @@ func setup(terrain: TerrainField) -> void:
 	_apply_look()
 	# The two big backdrops are painted on other threads while the hill is built.
 	var jobs := [
-		WorkerThreadPool.add_task(func() -> void: _peaks = Peaks.paint(course.look)),
-		WorkerThreadPool.add_task(func() -> void: _cloud = Textures.overcast(course.look)),
+		WorkerThreadPool.add_task(func() -> void: _peaks = Peaks.paint(course.look), true),
+		WorkerThreadPool.add_task(func() -> void: _cloud = Textures.overcast(course.look), true),
 	]
+	Textures.prepare(["kit", course.look.get("rock", "cliff"), "packed", "ice", "powder", "ramp"] + course.paints)
 	Trees.prepare()
 	var trees := _scatter_trees()
 	var forest := _plan_forest()
@@ -111,21 +113,40 @@ func _bake_shade(trees: Array[Transform3D]) -> void:
 	var flat := Vector2(sun.x, sun.z)
 	var rise := sun.y / flat.length()
 	flat = flat.normalized()
-	for j in range(2, field.nz - 2):
-		for i in range(2, nx - 2):
-			var k := j * nx + i
-			if field.inside[k] == 0 or absf(field.course_u[k]) > 72.0:
-				continue
-			var dark := 0.0
-			for d: float in [6.0, 14.0, 26.0, 44.0]:
-				var gx := clampi(i + roundi(flat.x * d / TerrainField.CELL), 1, nx - 2)
-				var gz := clampi(j + roundi(flat.y * d / TerrainField.CELL), 1, field.nz - 2)
-				var q := gz * nx + gx
-				if field.inside[q] == 0:
-					break
-				var over := _node_h[q] - (_node_h[k] + d * rise)
-				dark = maxf(dark, clampf(over / (0.5 + d * 0.06), 0.0, 1.0))
-			_sun_seen[k] = 1.0 - dark * 0.85
+	# In strips of rows, each on a thread of its own.
+	const STRIPS := 12
+	var nz := field.nz
+	var inside := field.inside
+	var far_u := field.course_u
+	var node_h := _node_h
+	var strips := []
+	strips.resize(STRIPS)
+	var work := func(n: int) -> void:
+		var from := nz * n / STRIPS
+		var to := nz * (n + 1) / STRIPS
+		var out := PackedFloat32Array()
+		out.resize((to - from) * nx)
+		out.fill(1.0)
+		for j in range(maxi(from, 2), mini(to, nz - 2)):
+			for i in range(2, nx - 2):
+				var k := j * nx + i
+				if inside[k] == 0 or absf(far_u[k]) > 72.0:
+					continue
+				var dark := 0.0
+				for d: float in [6.0, 14.0, 26.0, 44.0]:
+					var gx := clampi(i + roundi(flat.x * d / TerrainField.CELL), 1, nx - 2)
+					var gz := clampi(j + roundi(flat.y * d / TerrainField.CELL), 1, nz - 2)
+					var q := gz * nx + gx
+					if inside[q] == 0:
+						break
+					var over := node_h[q] - (node_h[k] + d * rise)
+					dark = maxf(dark, clampf(over / (0.5 + d * 0.06), 0.0, 1.0))
+				out[k - from * nx] = 1.0 - dark * 0.85
+		strips[n] = out
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, STRIPS, -1, true))
+	_sun_seen.clear()
+	for one: PackedFloat32Array in strips:
+		_sun_seen.append_array(one)
 	_shade_trees(trees, 6.0)
 
 
@@ -164,38 +185,96 @@ func _make_terrain() -> void:
 	var lamp: Color = course.look.get("glow_light", Color(1.30, 0.84, 0.52))
 	mat.set_shader_parameter("glow_light", Vector3(lamp.r, lamp.g, lamp.b))
 	mat.set_shader_parameter("glow_flicker", course.look.get("glow_flicker", 0.10))
+	var corners: Array[Vector2i] = []
 	for cj in range(1, field.nz - 2, CHUNK):
 		for ci in range(1, field.nx - 2, CHUNK):
-			var mesh := _chunk(ci, cj)
-			if mesh:
-				var m := MeshInstance3D.new()
-				m.mesh = mesh
-				m.material_override = mat
+			corners.append(Vector2i(ci, cj))
+	var made := []
+	made.resize(corners.size())
+	course.glow(0.0, 0.0)      # some hills list their lamps on the first call
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: made[i] = _chunk(corners[i].x, corners[i].y), corners.size(), -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(job)
+	for one: Array in made:
+		if one.is_empty():
+			continue
+		var coarse: PackedInt32Array = one.pop_back()
+		var node: MeshInstance3D = null
+		for far in 2:
+			if far == 1:
+				one[Mesh.ARRAY_INDEX] = coarse
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, one)
+			var m := MeshInstance3D.new()
+			m.mesh = mesh
+			m.material_override = mat
+			if far == 0:
+				node = m
+				m.visibility_range_end = COARSE
+			else:
+				m.custom_aabb = node.mesh.get_aabb()      # both change over at one distance
+				m.visibility_range_begin = COARSE
 				m.visibility_range_end = course.look.fog_far + 80.0
-				add_child(m)
+			add_child(m)
 
 
-func _chunk(ci: int, cj: int) -> ArrayMesh:
+## The arrays for one square of ground, and after them the indices for seeing it
+## from afar: half as fine, but whole along its border, so that no gaps open.
+func _chunk(ci: int, cj: int) -> Array:
 	var nx := field.nx
+	# Held here, as fetching a member for every point is slow with many threads at it.
+	var inside := field.inside
+	var heights := field.heights
+	var along := field.course_s
+	var across := field.course_u
+	var ice := field.ice
+	var powder := field.powder
+	var node_h := _node_h
+	var node_n := _node_n
+	var sun_seen := _sun_seen
 	var wi := mini(CHUNK, field.nx - 2 - ci)
 	var wj := mini(CHUNK, field.nz - 2 - cj)
 	var idx := PackedInt32Array()
 	for j in wj:
 		for i in wi:
 			var k := (cj + j) * nx + ci + i
-			if field.inside[k] + field.inside[k + 1] + field.inside[k + nx] + field.inside[k + nx + 1] < 4:
+			if inside[k] + inside[k + 1] + inside[k + nx] + inside[k + nx + 1] < 4:
 				continue
 			var a := j * (wi + 1) + i
 			var b := a + 1
 			var c := a + wi + 1
 			var d := c + 1
 			# Split along the flatter diagonal, so ridges stay clean.
-			if absf(_node_h[k] - _node_h[k + nx + 1]) < absf(_node_h[k + 1] - _node_h[k + nx]):
+			if absf(node_h[k] - node_h[k + nx + 1]) < absf(node_h[k + 1] - node_h[k + nx]):
 				idx.append_array([a, b, d, a, d, c])
 			else:
 				idx.append_array([a, b, c, b, d, c])
 	if idx.is_empty():
-		return null
+		return []
+	var coarse := PackedInt32Array()
+	for j in range(0, wj, 2):
+		for i in range(0, wi, 2):
+			var k := (cj + j) * nx + ci + i
+			var a := j * (wi + 1) + i
+			var row := wi + 1
+			var whole := i > 0 and j > 0 and i + 2 < wi and j + 2 < wj
+			if whole:
+				for q: int in [0, 1, 2, nx, nx + 1, nx + 2, nx * 2, nx * 2 + 1, nx * 2 + 2]:
+					whole = whole and inside[k + q] == 1
+			if whole:
+				if absf(node_h[k] - node_h[k + nx * 2 + 2]) < absf(node_h[k + 2] - node_h[k + nx * 2]):
+					coarse.append_array([a, a + 2, a + row * 2 + 2, a, a + row * 2 + 2, a + row * 2])
+				else:
+					coarse.append_array([a, a + 2, a + row * 2, a + 2, a + row * 2 + 2, a + row * 2])
+				continue
+			for dj in mini(2, wj - j):
+				for di in mini(2, wi - i):
+					var o := k + dj * nx + di
+					if inside[o] + inside[o + 1] + inside[o + nx] + inside[o + nx + 1] == 4:
+						var b := a + dj * row + di
+						if absf(node_h[o] - node_h[o + nx + 1]) < absf(node_h[o + 1] - node_h[o + nx]):
+							coarse.append_array([b, b + 1, b + row + 1, b, b + row + 1, b + row])
+						else:
+							coarse.append_array([b, b + 1, b + row, b + 1, b + row + 1, b + row])
 	var count := (wi + 1) * (wj + 1)
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
@@ -211,14 +290,14 @@ func _chunk(ci: int, cj: int) -> ArrayMesh:
 	for j in wj + 1:
 		for i in wi + 1:
 			var k := (cj + j) * nx + ci + i
-			v[q] = Vector3(field.origin.x + (ci + i) * TerrainField.CELL, _node_h[k], field.origin.y + (cj + j) * TerrainField.CELL)
-			n[q] = _node_n[k]
+			v[q] = Vector3(field.origin.x + (ci + i) * TerrainField.CELL, node_h[k], field.origin.y + (cj + j) * TerrainField.CELL)
+			n[q] = node_n[k]
 			# Hollows gather blue, crests catch light.
-			var bend := field.heights[k] * 4.0 - field.heights[k - 1] - field.heights[k + 1] - field.heights[k - nx] - field.heights[k + nx]
+			var bend := heights[k] * 4.0 - heights[k - 1] - heights[k + 1] - heights[k - nx] - heights[k + nx]
 			var ao := clampf(1.0 + bend * 0.14, 0.80, 1.06)
-			col[q] = Color(clampf((ao - 0.80) / 0.20, 0.0, 1.0), course.rock(field.course_s[k], field.course_u[k]), course.glow(field.course_s[k], field.course_u[k]), _sun_seen[k])
-			uv[q] = Vector2(field.course_u[k], field.course_s[k])
-			uv2[q] = Vector2(field.ice[k], field.powder[k])
+			col[q] = Color(clampf((ao - 0.80) / 0.20, 0.0, 1.0), course.rock(along[k], across[k]), course.glow(along[k], across[k]), sun_seen[k])
+			uv[q] = Vector2(across[k], along[k])
+			uv2[q] = Vector2(ice[k], powder[k])
 			q += 1
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -228,9 +307,8 @@ func _chunk(ci: int, cj: int) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	arrays.append(coarse)
+	return arrays
 
 
 # --- Gathering ---------------------------------------------------------------
@@ -283,7 +361,7 @@ func _unload() -> void:
 	var work := func(i: int) -> void:
 		if kits[i].indices.size():
 			made[i] = kits[i].surface(true)
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, kits.size()))
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, kits.size(), -1, true))
 	var boxes := {}      # near and far versions of one square must change over at one distance
 	var nodes: Array[MeshInstance3D] = []
 	for i in keys.size():

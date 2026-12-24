@@ -171,7 +171,7 @@ static func prepare() -> void:
 	small.resize(64, 64, Image.INTERPOLATE_BILINEAR)
 	Textures.adopt("boughs", sheet)
 	var data := small.get_data()
-	_job = WorkerThreadPool.add_group_task(func(kind: int) -> void: _pics[kind] = Portrait.take(_meshes[kind], data, 64, PIC, PX, FOOT, SNOW), Kind.size())
+	_job = WorkerThreadPool.add_group_task(func(kind: int) -> void: _pics[kind] = Portrait.take(_meshes[kind], data, 64, PIC, PX, FOOT, SNOW), Kind.size(), -1, true)
 
 
 static func _finish() -> void:
