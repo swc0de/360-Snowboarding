@@ -4,7 +4,7 @@ extends RefCounted
 ## pixels a side like the rest of the game.
 
 ## What the room itself needs, painted all at once. The rest is painted when asked for.
-const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "cut", "bark", "split", "plank", "floor", "roof", "beam", "pine", "table", "stone", "rock", "slab", "ash", "coal", "ski", "rug", "mat", "blanket", "coat", "plain", "cork", "snow", "mail", "wool"]
+const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "cut", "bark", "split", "crate", "floor", "roof", "beam", "pine", "table", "stone", "rock", "slab", "ash", "coal", "ski", "rug", "fringe", "mat", "blanket", "coat", "plain", "chain", "cork", "snow", "wool"]
 ## Metres covered by one turn of a texture: about 2 cm to the pixel, for all of them.
 const SPAN := {
 	"log": Vector2(2.56, 0.45), "chink": Vector2(1.28, 0.06), "floor": Vector2(2.56, 0.88), "roof": Vector2(2.56, 0.96), "beam": Vector2(2.4, 0.6), "pine": Vector2(1.2, 0.6),
@@ -23,7 +23,7 @@ static func get_tex(name: String) -> ImageTexture:
 
 ## Paints the room's textures side by side, on as many threads as there are.
 static func prepare() -> void:
-	var todo := ROOM.filter(func(n: String) -> bool: return not _cache.has(n))
+	var todo := (ROOM + HutPrints.NAMES).filter(func(n: String) -> bool: return not _cache.has(n))
 	if todo.is_empty():
 		return
 	var done: Array[Paint] = []
@@ -45,7 +45,7 @@ static func _paint(name: String) -> Paint:
 		"ash": return _ash()
 		"coal": return _coal()
 		"ski": return _ski()
-		"plank": return _plank()
+		"crate": return _crate()
 		"floor": return _floor()
 		"roof": return _roof()
 		"beam": return _beam()
@@ -54,19 +54,20 @@ static func _paint(name: String) -> Paint:
 		"stone": return _stone()
 		"slab": return _slab()
 		"rug": return _rug()
+		"fringe": return _fringe()
 		"mat": return _mat()
 		"blanket": return _blanket()
 		"coat": return _coat()
 		"plain": return _plain()
+		"chain": return _chain()
 		"cork": return _cork()
 		"snow": return _snow()
-		"mail": return _mail()
 		"wool": return _wool()
 	if name.begins_with("log"):
 		return _log(name.substr(3).to_int())
 	if name.begins_with("card"):
 		return _card(name.substr(4).to_int())
-	return _flag(name.substr(4))
+	return HutPrints.paint(name)
 
 
 ## Darkens a crack along `y`, wandering, thin at both ends, with a lit lower lip.
@@ -199,23 +200,28 @@ static func _split() -> Paint:
 	return p
 
 
-static func _plank() -> Paint:
-	var p := Paint.new(64, 64, Color(0.42, 0.25, 0.14), 206)
-	for y in 64:
-		for x in 64:
-			var board := y / 16
-			var gx := x + board * 23
-			var grain := Textures.tile_noise(gx / 16.0, y / 1.5, 4, 43, 207 + board) * 0.75 + 0.25 * Textures.tile_noise(gx / 3.0, y / 2.0, 21, 32, 208)
-			var c := Color(0.76, 0.50, 0.29).lerp(Color(0.44, 0.26, 0.15), grain).darkened(0.12 * (board % 3))
-			if y % 16 == 0 or posmod(gx, 64) == 0:
-				c = Color(0.08, 0.045, 0.03)
-			elif y % 16 == 1:
-				c = c.lightened(0.14)
+## Four sawn slats, cheap spruce gone brown, nailed at both ends.
+static func _crate() -> Paint:
+	var p := Paint.new(32, 32, Color(0.62, 0.48, 0.32), 271)
+	for y in 32:
+		var strip := y / 8
+		for x in 32:
+			var grain := Textures.tile_noise(x / 16.0, y / 1.6, 2, 20, 272 + strip) * 0.6 + Textures.tile_noise(x / 4.0, y / 1.0, 8, 32, 276) * 0.4
+			var c: Color = [Color(0.78, 0.63, 0.44), Color(0.70, 0.58, 0.42), Color(0.80, 0.62, 0.40), Color(0.68, 0.54, 0.40)][strip]
+			c = c.lerp(Color(0.40, 0.29, 0.19), smoothstep(0.25, 0.9, grain))
+			if y % 8 == 0:
+				c = c.lightened(0.16)
+			elif y % 8 == 7:
+				c = c.darkened(0.34)
 			p.dot(x, y, c)
-	for b in 4:
-		for dx: int in [2, 62]:
-			p.dot(dx - b * 23, b * 16 + 4, Color(0.06, 0.05, 0.05))
-			p.dot(dx - b * 23, b * 16 + 12, Color(0.06, 0.05, 0.05))
+		if y % 8 == 2 or y % 8 == 5:
+			for x: int in [1, 30]:
+				p.dot(x, y, Color(0.13, 0.11, 0.11))
+				p.dot(x, y + 1, Color(0.34, 0.19, 0.11), 0.7)       # rust
+	_knot(p, 12, 11, 1.8)
+	_knot(p, 21, 28, 1.6)
+	_crack(p, 15, 3, 14, 0.7, 277)
+	_crack(p, 2, 20, 12, 0.6, 278)
 	return p
 
 
@@ -451,7 +457,8 @@ static func _ski() -> Paint:
 	return p
 
 
-## Woven rug: bold zigzag bands, fringe at the short ends.
+## Woven rug: bold zigzag bands inside a dark border. The left half is as it was
+## bought; the right half has been walked on for thirty winters.
 static func _rug() -> Paint:
 	var p := Paint.new(64, 64, Color(0.52, 0.09, 0.08), 214)
 	var band := [Color(0.62, 0.11, 0.09), Color(0.08, 0.16, 0.30), Color(0.80, 0.70, 0.50), Color(0.08, 0.16, 0.30), Color(0.62, 0.11, 0.09), Color(0.78, 0.36, 0.08), Color(0.09, 0.23, 0.15), Color(0.78, 0.36, 0.08)]
@@ -459,13 +466,44 @@ static func _rug() -> Paint:
 		for x in 64:
 			var z := absi((x % 16) - 8)
 			var c: Color = band[posmod((y + z) / 4, 8)]
+			var edge := mini(y, 63 - y)
+			if edge < 5:
+				c = Color(0.07, 0.10, 0.16) if edge != 2 else Color(0.72, 0.60, 0.40)
+			if x >= 32:
+				var worn := smoothstep(15.0, 4.0, absf(x - 47.5)) * smoothstep(0, 9, edge + 2) + 0.9 * (Textures.tile_noise(x / 5.33, y / 5.33, 12, 12, 215) - 0.5)
+				c = c.lerp(Color(0.50, 0.42, 0.34), 0.66 * clampf(worn, 0.0, 1.0) * smoothstep(16.0, 13.0, absf(x - 47.5)))
 			if (x + y) % 2 == 0:
 				c = c.darkened(0.16)
 			p.dot(x, y, c)
-	for x in 64:
-		for y: int in [0, 1, 62, 63]:
-			p.dot(x, y, Color(0.82, 0.75, 0.60) if x % 3 else Color(0.25, 0.15, 0.12))
 	p.grime(0, 0, 64, 64, Vector2(7, 7), 0.35)
+	return p
+
+
+## Knotted tassels, clear between them.
+static func _fringe() -> Paint:
+	var p := Paint.new(32, 16, Color(0.74, 0.66, 0.50, 0.0), 279)
+	for x in 32:
+		var n := x % 4
+		var long := 15 - (x / 4 * 5 % 4)
+		if n < 3:
+			p.rect(x, 0, 1, long, Color(0.86, 0.78, 0.60) if n else Color(0.62, 0.52, 0.38))
+	p.rect(0, 0, 32, 2, Color(0.80, 0.70, 0.52))
+	for x in range(0, 32, 4):
+		p.rect(x, 4, 3, 1, Color(0.46, 0.36, 0.25))
+	return p
+
+
+## Two links of chain, one seen flat and one edge on. They nearly fill the
+## picture, so that from far off there is still a line.
+static func _chain() -> Paint:
+	var p := Paint.new(8, 24, Color(0.5, 0.5, 0.5, 0.0), 280)
+	for y in 16:
+		for x in 8:
+			var d := Vector2(x - 3.5, maxf(absf(y - 7.5) - 4.0, 0.0)).length()
+			if d < 4.2 and d > 1.2:
+				p.dot(x, y, Color(0.96, 0.94, 0.92) if x < 4 else Color(0.62, 0.60, 0.60))
+	for y: int in [0, 1, 2, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]:
+		p.rect(2, y, 4, 1, Color(0.80, 0.78, 0.76))
 	return p
 
 
@@ -537,26 +575,6 @@ static func _cork() -> Paint:
 static func _snow() -> Paint:
 	var p := Paint.new(32, 32, Color(0.95, 0.97, 1.0), 217)
 	p.grime(0, 0, 32, 32, Vector2(5, 5), 0.16)
-	return p
-
-
-## Holiday postcards and snapshots, for tucking round the room.
-static func _mail() -> Paint:
-	var p := Paint.new(32, 32, Color(0.90, 0.86, 0.76), 218)
-	p.rect(2, 2, 28, 18, Color(0.45, 0.62, 0.82))
-	for x in range(2, 30):
-		var top := 17 - int(9.0 * Textures.tile_noise(x / 5.0, 0.0, 9, 4, 219))
-		p.rect(x, top, 1, 20 - top, Color(0.93, 0.95, 0.98) if top < 13 else Color(0.25, 0.32, 0.30))
-	for y: int in [23, 26]:
-		p.rect(3, y, 20, 1, Color(0.35, 0.30, 0.30), 0.7)
-	return p
-
-
-## Cloth pennant in one colour, with a pale band.
-static func _flag(html: String) -> Paint:
-	var p := Paint.new(32, 32, Color(html), 220)
-	p.rect(0, 10, 32, 4, Color(0.90, 0.86, 0.76))
-	p.folds(0, 0, 32, 32, 5, 0.35)
 	return p
 
 

@@ -247,7 +247,7 @@ func _wall(mid: Vector3, n: Vector3, half: float, holes: Array[Rect2], low: floa
 				parts = [Vector2(q[0], join + 0.03), Vector2(join - 0.03, q[1])]    # overlapping, so no light shows through
 			for part in parts:
 				kind = (kind + dice.randi_range(1, 4)) % 5       # never the same as the last
-				_log(mid + along * part.x + Vector3.UP * y, along * (part.y - part.x), n, kind, dice, q[2], q[3], part.x > q[0], part.y < q[1])
+				_log(mid + along * part.x + Vector3.UP * y, along * (part.y - part.x), n, kind, dice, q[2], q[3], part.x > q[0])
 		for g in gaps:
 			var at: Vector3 = mid + along * g[0] + Vector3.UP * (y + ROW * 0.5 + 0.034) + n * 0.046
 			var run: Vector3 = along * (g[1] - g[0])
@@ -268,7 +268,7 @@ static func _without(runs: Array[Array], h: Rect2) -> Array[Array]:
 	return out
 
 
-func _log(from: Vector3, run: Vector3, n: Vector3, kind: int, dice: RandomNumberGenerator, lo: int, hi: int, sawn_a: bool, sawn_b: bool) -> void:
+func _log(from: Vector3, run: Vector3, n: Vector3, kind: int, dice: RandomNumberGenerator, lo: int, hi: int, joined: bool) -> void:
 	var k := _kit("log%d" % kind)
 	var long := run.length()
 	var r0 := ROW * 0.5 * dice.randf_range(0.93, 1.03)
@@ -283,35 +283,11 @@ func _log(from: Vector3, run: Vector3, n: Vector3, kind: int, dice: RandomNumber
 		uv = Rect2(uv.position.x, 1, uv.size.x, -1)
 	if dice.randf() < 0.5:
 		uv.size.x *= -1.0
-	# Dark where two of them are joined.
-	if sawn_a:
-		near.append([AABB(from, Vector3.ZERO).grow(0.02), 0.13, 0.62])
-	if sawn_b:
-		near.append([AABB(from + run, Vector3.ZERO).grow(0.02), 0.13, 0.62])
+	# Dark where it is joined to the last one.
+	if joined:
+		near.append([AABB(from, Vector3.ZERO).grow(0.02), 0.15, 0.60])
 	k.trunk(from, run, n, r0, r1, dice.randf_range(-0.004, 0.010) * minf(long / 3.0, 1.0), _cuts(from, run, near), uv,
 		func(p: Vector3) -> Color: return tone * _dim(p, near), lo, hi)
-
-
-## A squared timber between two points.
-func _timber(a: Vector3, b: Vector3, thick: Vector2, key := "beam", col := Color.WHITE) -> void:
-	var k := _kit(key)
-	var run := b - a
-	var z := run.normalized()
-	var up := Vector3.UP if absf(z.y) < 0.9 else Vector3.RIGHT
-	var x := up.cross(z).normalized()
-	up = z.cross(x)
-	var segs := maxi(ceili(run.length() / 0.7), 1)
-	for q: Array in [[x, up, thick.x, thick.y], [-x, -up, thick.x, thick.y], [up, -x, thick.y, thick.x], [-up, x, thick.y, thick.x]]:
-		# Side facing q[0], q[1] across it.
-		var n: Vector3 = q[0]
-		var v: Vector3 = q[1] * float(q[3]) * 0.5
-		var o := a + n * float(q[2]) * 0.5
-		k.sheet(o + v, run, -v * 2.0, segs, 1, col, Vector2(run.length() / 1.2, 0.5)) if n.cross(q[1]).dot(z) < 0.0 else k.sheet(o - v, run, v * 2.0, segs, 1, col, Vector2(run.length() / 1.2, 0.5))
-	for e: float in [0.0, 1.0]:
-		var c := a + run * e
-		var s := -1.0 if e == 0.0 else 1.0
-		k.face(c - x * thick.x * 0.5 * s + up * thick.y * 0.5, c + x * thick.x * 0.5 * s + up * thick.y * 0.5,
-			c + x * thick.x * 0.5 * s - up * thick.y * 0.5, c - x * thick.x * 0.5 * s - up * thick.y * 0.5, col)
 
 
 func _shell() -> void:
@@ -347,7 +323,7 @@ func _floor() -> void:
 	var k := _kit("floor")
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 21
-	var hearth := Rect2(-1.93, -3.5, 2.66, 1.22)
+	k.covered = [Rect2(-1.93, -3.51, 2.66, 1.23), Rect2(-2.06, -1.76, 2.92, 1.92)]      # the hearth and the rug
 	var z := -HALF.y
 	var strip := 0
 	while z < HALF.y - 0.01:
@@ -369,8 +345,7 @@ func _floor() -> void:
 			var uv := Rect2(u, v, long / k.span.x, 1.0 / HutPaint.STRIPS)
 			if dice.randf() < 0.5:
 				uv = Rect2(u, v + uv.size.y, uv.size.x, -uv.size.y)
-			if not (hearth.has_point(Vector2(x + 0.05, z + 0.02)) and hearth.has_point(Vector2(x + long, z + wide))):
-				_plank(k, Vector3(x, 0, z), Vector3(long, 0, 0), Vector3(0, 0, wide), uv, tone, "f", _tread, 0.72)
+			_plank(k, Vector3(x, 0, z), Vector3(long, 0, 0), Vector3(0, 0, wide), uv, tone, "f", _tread, 0.72)
 			x += long
 		z += wide
 
@@ -434,21 +409,22 @@ func _roof() -> void:
 			var x := -4.2 + i * RAFTER
 			var foot := Vector3(x, EAVES - 0.07, HALF.y * s)
 			var head := Vector3(x, RIDGE - 0.07, 0.0)
-			beam.timber(head, foot, Vector2(0.115, 0.15), Color(0.98, 0.94, 0.90) * dice.randf_range(0.82, 1.05), 0.018, 0.55, 0, 4)
+			beam.timber(head, foot, Vector2(0.115, 0.15), Color(0.98, 0.94, 0.90) * dice.randf_range(0.82, 1.05), 0.018, 0.55, 0, 4, 2.0)
 			# Pegged to the ridge.
-			beam.timber(head + (foot - head).normalized() * 0.26 + Vector3(-0.075, -0.02, 0), head + (foot - head).normalized() * 0.26 + Vector3(0.075, -0.02, 0), Vector2(0.028, 0.028), Color(1.6, 1.5, 1.3))
+			for e: float in [-1.0, 1.0]:
+				beam.stud(head + (foot - head).normalized() * 0.26 + Vector3(0.061 * e, -0.02, 0), Vector3(e, 0, 0), 0.034, Color(1.6, 1.5, 1.3))
 	beam.timber(Vector3(-HALF.x, RIDGE - 0.12, 0), Vector3(HALF.x, RIDGE - 0.12, 0), Vector2(0.21, 0.25), Color(0.92, 0.88, 0.85), 0.026, 0.6, 0, 4)
 	var iron := _kit("plain")
 	for x in TIES:
 		var y := EAVES - 0.06
-		beam.timber(Vector3(x, y, -HALF.y), Vector3(x, y, HALF.y), Vector2(0.21, 0.25), Color(0.96, 0.91, 0.87), 0.030, 0.5, 0)
+		beam.timber(Vector3(x, y, -HALF.y), Vector3(x, y, HALF.y), Vector2(0.21, 0.25), Color(0.96, 0.91, 0.87), 0.030, 0.5, 0, 4, 1.0)
 		for z: float in [-1.0, 1.0]:
 			# An iron stirrup holds each end, bolted through.
 			var at := Vector3(x, y, (HALF.y - 0.30) * z)
 			for e: float in [-1.0, 1.0]:
-				iron.box(at + Vector3(0.110 * e, 0.02, 0), Vector3(0.012, 0.25, 0.060), IRON * 1.15)
-				iron.box(at + Vector3(0.120 * e, 0.06, 0), Vector3(0.018, 0.026, 0.026), IRON * 1.9)
-			iron.box(at + Vector3(0, -0.130, 0), Vector3(0.232, 0.012, 0.060), IRON * 1.0)
+				iron.timber(at + Vector3(0.110 * e, -0.135, 0), at + Vector3(0.110 * e, 0.145, 0), Vector2(0.060, 0.014), IRON * 1.15, 0.0, 1.0, 0, 1 if e > 0.0 else 4)
+				iron.turned(Transform3D(Basis(Vector3.BACK, -PI * 0.5 * e), at + Vector3(0.117 * e, 0.06, 0)), [[0.012, 0.014, IRON * 2.0], [0.0, 0.018, IRON * 1.5]], 5, true, false)
+			iron.timber(at + Vector3(-0.117, -0.131, 0), at + Vector3(0.117, -0.131, 0), Vector2(0.060, 0.012), IRON * 1.0, 0.0, 1.0, 0, 4)
 	# Knees under two of the ties, where nothing is in their way.
 	for q: Array in [[-2.7, -1.0], [0.7, -1.0], [3.4, 1.0], [-2.7, 1.0]]:
 		var wall: float = (HALF.y - 0.10) * q[1]
@@ -484,18 +460,13 @@ func _hearth() -> void:
 	_chimney()
 	_fire()
 	var c := HEARTH
-	# On the mantel: mugs, a cup won long ago and a photograph.
+	# On the mantel: mugs, a cup won long ago and two photographs.
 	var y := 1.64
-	_mug(c + Vector3(-1.10, y, 0.66), Color(0.72, 0.12, 0.10), 0.4)
-	_mug(c + Vector3(-0.92, y, 0.70), Color(0.08, 0.20, 0.50), 2.4)
-	var cup := _kit("plain")
-	var gold := Color(1.05, 0.74, 0.22)
-	cup.loft([[c + Vector3(0.95, y + 0.30, 0.62), 0.085, 0.085, gold], [c + Vector3(0.95, y + 0.20, 0.62), 0.075, 0.075, gold],
-		[c + Vector3(0.95, y + 0.13, 0.62), 0.02, 0.02, gold.darkened(0.3)], [c + Vector3(0.95, y + 0.06, 0.62), 0.02, 0.02, gold],
-		[c + Vector3(0.95, y + 0.05, 0.62), 0.06, 0.06, Color(0.2, 0.14, 0.12)], [c + Vector3(0.95, y, 0.62), 0.065, 0.065, Color(0.2, 0.14, 0.12)]], 7)
-	for s: float in [-1.0, 1.0]:
-		cup.box(c + Vector3(0.95 + 0.105 * s, y + 0.23, 0.62), Vector3(0.03, 0.09, 0.02), gold)
-	_picture(c + Vector3(0.45, y + 0.13, 0.66), Vector2(0.30, 0.24), Vector3(0, 0.12, 0), 0.18)
+	_mug(c + Vector3(-1.12, y, 0.66), Color(0.72, 0.14, 0.10), 0.9)
+	_mug(c + Vector3(-0.93, y, 0.71), Color(0.10, 0.22, 0.50), -0.6)
+	_trophy(c + Vector3(0.95, y, 0.62))
+	_picture("home", c + Vector3(-0.62, y + 0.115, 0.70), 0.20, 0.022, Color(1.15, 0.86, 0.46), Basis(Vector3.UP, 0.16) * Basis(Vector3.RIGHT, -0.16), true)
+	_picture("team", c + Vector3(0.44, y + 0.140, 0.71), 0.32, 0.026, Color(0.48, 0.34, 0.27), Basis(Vector3.UP, 0.10) * Basis(Vector3.RIGHT, -0.17), true)
 	for s: float in [-1.0, 1.0]:
 		_ski(c + Vector3(0, 2.29, FLUE + 0.075 + 0.022 * s), s)
 	_poker_set(c + Vector3(1.03, 0.165, 0.99))
@@ -618,7 +589,10 @@ func _mantel(c: Vector3) -> void:
 		for q: Vector2 in outline:
 			left.append(c + Vector3(x - 0.06, q.y, q.x))
 		for j in range(1, 5):
+			var first := k.verts.size()
 			k.face(left[j], left[j] + Vector3(0.12, 0, 0), left[j + 1] + Vector3(0.12, 0, 0), left[j + 1], wood * [0, 0.72, 0.62, 0.55, 0.40][j])
+			for n in 4:
+				k.uvs[first + n] = Vector2(k.verts[first + n].y / k.span.x + x, (0.12 if n in [1, 2] else 0.0) / k.span.y + 0.1)
 		for s: float in [0.0, 0.12]:
 			var first := k.verts.size()
 			for j in 6:
@@ -860,21 +834,66 @@ func _billet(xf: Transform3D, r: float, kind: int, long: float, dice: RandomNumb
 				k.colors[first + e[0]] = k.colors[first + e[0]] * 0.5
 
 
+## An enamel mug with a dark rim and a thumb-sized handle, half full.
 func _mug(at: Vector3, col: Color, turn: float) -> void:
 	var k := _kit("plain")
-	k.loft([[at + Vector3(0, 0.10, 0), 0.042, 0.042, col], [at, 0.038, 0.038, col.darkened(0.2)]], 7, false, false)
-	k.loft([[at + Vector3(0, 0.088, 0), 0.040, 0.040, Color(0.22, 0.11, 0.06)], [at + Vector3(0, 0.08, 0), 0.04, 0.04, Color(0.22, 0.11, 0.06)]], 7, true, false)
-	k.box(at + Vector3(cos(turn), 0, sin(turn)) * 0.058 + Vector3(0, 0.052, 0), Vector3(0.014, 0.055, 0.030), col, Basis(Vector3.UP, -turn))
+	k.turned(Transform3D(Basis.IDENTITY, at), [[0.074, 0.037, Color(0.20, 0.10, 0.06)], [0.098, 0.039, col * 0.55], [0.101, 0.044, Color(0.16, 0.15, 0.20)], [0.093, 0.043, col * 1.15], [0.0, 0.039, col * 0.72]], 7, true, false)
+	var out := Vector3(cos(turn), 0, sin(turn))
+	k.tube([at + out * 0.040 + Vector3(0, 0.082, 0), at + out * 0.070 + Vector3(0, 0.078, 0), at + out * 0.074 + Vector3(0, 0.040, 0), at + out * 0.038 + Vector3(0, 0.022, 0)], 0.0075, col, 3)
 
 
-func _picture(at: Vector3, size: Vector2, tilt: Vector3, thick := 0.0) -> void:
-	var b := Basis.from_euler(tilt)
-	var k := _kit("beam")
-	k.box(at, Vector3(size.x, size.y, 0.03), Color(1.3, 1.2, 1.1), b)
-	var o := at + b * Vector3(-size.x * 0.5 + 0.03, size.y * 0.5 - 0.03, 0.02)
-	_kit("mail").sheet(o, b * Vector3(size.x - 0.06, 0, 0), b * Vector3(0, 0.06 - size.y, 0), 1, 1, Color.WHITE)
-	if thick > 0.0:
-		k.box(at + b * Vector3(0, 0, -thick * 0.4), Vector3(0.04, size.y * 0.8, 0.02), Color.WHITE, b * Basis(Vector3.RIGHT, 0.4))
+## The cup: two handles, a knop on the stem, and a plate with a name on its foot.
+func _trophy(at: Vector3) -> void:
+	var k := _kit("plain")
+	var gold := Color(1.12, 0.78, 0.24)
+	var wood := Color(0.24, 0.15, 0.12)
+	k.turned(Transform3D(Basis.IDENTITY, at), [[0.292, 0.084, gold * 0.32], [0.312, 0.096, gold * 1.5], [0.298, 0.087, gold * 0.8], [0.235, 0.082, gold * 1.15], [0.172, 0.022, gold * 0.6], [0.140, 0.028, gold * 1.4], [0.115, 0.014, gold * 0.7],
+		[0.074, 0.054, gold], [0.070, 0.062, wood * 1.4], [0.0, 0.073, wood * 0.8]], 8, true, false)
+	for s: float in [-1.0, 1.0]:
+		k.tube([at + Vector3(0.080 * s, 0.284, 0), at + Vector3(0.125 * s, 0.300, 0), at + Vector3(0.142 * s, 0.262, 0), at + Vector3(0.118 * s, 0.212, 0), at + Vector3(0.064 * s, 0.206, 0)], 0.0100, gold * 1.05, 3)
+	k.face(at + Vector3(-0.034, 0.058, 0.068), at + Vector3(0.034, 0.058, 0.068), at + Vector3(0.034, 0.020, 0.072), at + Vector3(-0.034, 0.020, 0.072), gold * 1.5)
+	blob(at, Vector2(0.24, 0.24))
+
+
+## A picture `wide` across, in a mitred frame. `turn` faces it into the room; one
+## that is `stood` up has a strut behind it, one that hangs has a cord and a nail.
+func _picture(what: String, at: Vector3, wide: float, frame: float, wood: Color, turn: Basis, stood := false) -> void:
+	var half := Vector2(wide, wide / HutPrints.SHAPE[what]) * 0.5
+	var k := _kit("pine")
+	var place := func(x: float, y: float, z: float) -> Vector3: return at + turn * Vector3(x, y, z)
+	_kit(what).face(place.call(-half.x, half.y, 0.008), place.call(half.x, half.y, 0.008), place.call(half.x, -half.y, 0.008), place.call(-half.x, -half.y, 0.008), Color(1.0, 1.0, 1.0))
+	var corner: Array[Vector2] = [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1)]
+	for i in 4:
+		var p := corner[i]
+		var q := corner[(i + 1) % 4]
+		var rim := [half * p, half * q, (half + Vector2.ONE * frame) * q, (half + Vector2.ONE * frame) * p]
+		var light: float = [1.22, 0.92, 0.70, 1.02][i]
+		var uv := Vector2(k.rng.randf(), k.rng.randf())
+		var long := (rim[2] as Vector2).distance_to(rim[3]) / k.span.x
+		# The face of this side, then its edge back to the wall.
+		var first := k.verts.size()
+		k.face(place.call(rim[3].x, rim[3].y, 0.026), place.call(rim[2].x, rim[2].y, 0.026), place.call(rim[1].x, rim[1].y, 0.014), place.call(rim[0].x, rim[0].y, 0.014), wood * light)
+		k.face(place.call(rim[3].x, rim[3].y, -0.012), place.call(rim[2].x, rim[2].y, -0.012), place.call(rim[2].x, rim[2].y, 0.026), place.call(rim[3].x, rim[3].y, 0.026), wood * light * 0.62)
+		for j in 8:
+			k.uvs[first + j] = uv + Vector2(long if j % 4 in [1, 2] else 0.0, (0.07 if j % 4 > 1 else 0.0) + 0.07 * (j / 4))
+	if stood:
+		k.timber(place.call(0, half.y * 0.5, -0.012), Vector3(at.x, 0, at.z) + turn * Vector3(0, 0, -half.y * 0.9) * Vector3(1, 0, 1) + Vector3(0, at.y - half.y - frame, 0), Vector2(0.05, 0.008), wood * 0.5, 0.0, 1.0, 0)
+		return
+	var iron := _kit("plain")
+	var nail: Vector3 = place.call(0.0, half.y + frame + 0.085, 0.004)
+	for s: float in [-1.0, 1.0]:
+		var tie: Vector3 = place.call(half.x * 0.72 * s, half.y + frame * 0.6, -0.004)
+		var down := turn * Vector3(0, -0.005, 0)
+		iron.face(tie if s < 0.0 else nail, nail if s < 0.0 else tie, (nail if s < 0.0 else tie) + down, (tie if s < 0.0 else nail) + down, Color(0.30, 0.23, 0.16))
+	iron.box(nail, Vector3(0.014, 0.014, 0.030), IRON * 2.2, turn)
+	_against(at, turn, half + Vector2.ONE * frame)
+
+
+## The shadow something flat throws on the logs behind it.
+func _against(at: Vector3, turn: Basis, half: Vector2) -> void:
+	var k := MeshKit.new()
+	_decal(k, at + turn * Vector3(0.015, -0.035, -0.022), turn * Vector3(half.x * 1.55, 0, 0), turn * Vector3(0, -half.y * 1.55, 0), Color.WHITE)
+	_mesh(k, Materials.shader("blob"))
 
 
 # --- Window -----------------------------------------------------------------
@@ -915,7 +934,7 @@ func _window() -> void:
 	pine.timber(Vector3(-4.36, y0 - 0.11, z0 + 0.14), Vector3(-4.36, y0 - 0.11, z1 - 0.14), Vector2(0.045, 0.11), raw * 0.82, 0.008)
 	for z: float in [z0 + 0.075, z1 - 0.075]:             # pegs where they are joined
 		for y: float in [y1 + 0.11, y1 + 0.17]:
-			pine.box(Vector3(-4.311, y, z), Vector3(0.010, 0.022, 0.022), raw * 0.55)
+			pine.stud(Vector3(-4.309, y, z), Vector3.RIGHT, 0.024, raw * 0.5)
 	# Sashes, with mullions standing proud between them.
 	var iron := _kit("plain")
 	for i: int in [1, 2]:
@@ -1004,7 +1023,7 @@ func _curtains(z0: float, z1: float, y1: float) -> void:
 			for i in 13:
 				var t := i / 12.0 - 0.5
 				var bump := (0.5 + 0.5 * absf(sin(i * 2.1 + s))) * (1.0 if i % 2 else -1.0)
-				line.append(Vector3(CLOTH + q[2] * bump, q[0], home + q[3] * s - t * 0.46 * q[1]))
+				line.append(Vector3(CLOTH + 0.085 * smoothstep(1.40, 0.95, q[0]) + q[2] * bump, q[0], home + q[3] * s - t * 0.46 * q[1]))
 			rows.append(line)
 		var hem: Array[Color] = [Color(1, 1, 1), Color(1, 1, 1), Color(0.95, 0.95, 0.95), Color(0.62, 0.62, 0.62), Color(0.60, 0.60, 0.60), Color(0.92, 0.92, 0.92), Color(0.95, 0.95, 0.95), Color(0.92, 0.92, 0.92), Color(0.50, 0.50, 0.50), Color(0.72, 0.72, 0.72)]
 		cloth.drape(rows, hem, true, func(i: int, _p: Vector3) -> float: return 1.18 if i % 2 else 0.50, Vector2(0.3, 0.1))
@@ -1105,10 +1124,14 @@ func _pane(mid: Vector3, across: Vector3, size: Vector2) -> ShaderMaterial:
 func _notices() -> void:
 	var c := NOTICE
 	_kit("cork").sheet(c + Vector3(-0.98, 0.76, 0.0), Vector3(1.96, 0, 0), Vector3(0, -1.52, 0), 4, 3, Color.WHITE, Vector2(4, 3))
-	var trim := Color(1.30, 0.98, 0.80)
+	# Stained dark, half-lapped at the corners and pegged.
+	var pine := _kit("pine")
+	var stain := Color(0.66, 0.40, 0.28)
 	for s: float in [-1.0, 1.0]:
-		_timber(c + Vector3(-1.05, 0.79 * s, 0.02), c + Vector3(1.05, 0.79 * s, 0.02), Vector2(0.07, 0.10), "beam", trim)
-		_timber(c + Vector3(1.01 * s, 0.75, 0.02), c + Vector3(1.01 * s, -0.75, 0.02), Vector2(0.07, 0.10), "beam", trim)
+		pine.timber(c + Vector3(-1.07, 0.79 * s, 0.015), c + Vector3(1.07, 0.79 * s, 0.015), Vector2(0.075, 0.105), stain, 0.012, 0.9, 3, 2)
+		pine.timber(c + Vector3(1.005 * s, 0.75, 0.010), c + Vector3(1.005 * s, -0.75, 0.010), Vector2(0.070, 0.105), stain * 0.90, 0.012, 0.6, 0, 2)
+		for e: float in [-1.0, 1.0]:
+			pine.stud(c + Vector3(1.005 * s, 0.79 * e, 0.056), Vector3.BACK, 0.024, stain * 0.42)
 	for i in 6:
 		var k := MeshKit.new()
 		k.sheet(Vector3(-0.27, 0.335, 0), Vector3(0.54, 0, 0), Vector3(0, -0.67, 0), 2, 2, Color.WHITE)
@@ -1121,20 +1144,38 @@ func _notices() -> void:
 		card.position = c + Vector3((i % 3 - 1) * 0.63, 0.365 - (i / 3) * 0.73, 0.025)
 		card.rotation.z = [0.03, -0.025, 0.04, -0.04, 0.02, -0.03][i]
 		cards.append(card)
-	_lamp(Vector3(2.9, 2.44, -2.80))
+	_lamp(Vector3(2.80, 2.42, -2.80), 2.87)
 
 
 ## Horizontal rails with six boards between the pegs.
 func _rack() -> void:
-	var trim := Color(1.18, 1.10, 1.02)
+	var pine := _kit("pine")
+	var stain := Color(0.70, 0.56, 0.45)
+	var x := RACK_X + 0.13
+	for s: float in [-1.0, 1.0]:
+		var z := RACK_Z + 1.60 * s
+		pine.timber(Vector3(x + 0.03, 0, z), Vector3(x + 0.03, 1.86, z), Vector2(0.115, 0.08), stain * 0.86, 0.012, 0.6, 2, 4)
+		pine.timber(Vector3(RACK_X - 0.17, 0.09, z), Vector3(RACK_X + 0.16, 0.09, z), Vector2(0.09, 0.075), stain * 0.75, 0.010, 1.0, 1, 0)      # a foot under the shelf
 	for y: float in [0.62, 1.72]:
-		_timber(Vector3(RACK_X + 0.10, y, RACK_Z - 1.75), Vector3(RACK_X + 0.10, y, RACK_Z + 1.75), Vector2(0.10, 0.12), "beam", trim)
-		for i in 7:
+		pine.timber(Vector3(x - 0.035, y, RACK_Z - 1.75), Vector3(x - 0.035, y, RACK_Z + 1.75), Vector2(0.065, 0.125), stain, 0.014, 0.85, 3, 2)
+		for i in 7:         # whittled pegs, tilted up a little so that nothing slides off
 			var z := RACK_Z + (i - 3) * 0.56
-			_timber(Vector3(RACK_X + 0.08, y, z), Vector3(RACK_X - 0.12, y + 0.03, z), Vector2(0.05, 0.05), "beam", trim)
-	_timber(Vector3(RACK_X, 0.16, RACK_Z - 1.75), Vector3(RACK_X, 0.16, RACK_Z + 1.75), Vector2(0.34, 0.08), "beam", trim)
+			var tone := stain * (1.18 + 0.10 * sin(i * 2.1 + y))
+			pine.turned(Transform3D(Basis(Vector3.BACK, PI * 0.5 - 0.18), Vector3(x - 0.05, y, z)), [[0.206, 0.020, tone * 1.15], [0.0, 0.028, tone * 0.8]], 5, true, false)
+		for s: float in [-1.0, 1.0]:
+			for e: float in [-1.0, 1.0]:
+				pine.stud(Vector3(x - 0.071, y + 0.030 * e, RACK_Z + 1.60 * s + 0.018 * e), Vector3.LEFT, 0.024, stain * 0.42)
+	# The shelf is two boards, worn pale along the front by the boards on it.
+	for i in 2:
+		pine.timber(Vector3(RACK_X - 0.09 + 0.172 * i, 0.155, RACK_Z - 1.75), Vector3(RACK_X - 0.09 + 0.172 * i, 0.155, RACK_Z + 1.75), Vector2(0.164, 0.045), stain * (1.04 - 0.16 * i), 0.012, 0.9, 3, 1 | 2 * i)
 	blob(Vector3(RACK_X - 0.05, 0, RACK_Z), Vector2(0.95, 4.2))
-	_lamp(Vector3(3.6, 2.42, -0.3))
+	# An iron arm on the beam holds the lamp clear of the boards.
+	var iron := _kit("plain")
+	var arm := Vector3(3.505, 2.64, -0.3)
+	iron.box(arm + Vector3(0.006, 0, 0), Vector3(0.012, 0.18, 0.05), IRON * 1.2)
+	iron.tube([arm + Vector3(0, 0.05, 0), arm + Vector3(0.12, 0.06, 0), arm + Vector3(0.155, 0.045, 0), arm + Vector3(0.155, 0.0, 0)], 0.009, IRON * 1.4, 4)
+	iron.tube([arm + Vector3(0, -0.06, 0), arm + Vector3(0.10, 0.055, 0)], 0.007, IRON * 1.2, 3)
+	_lamp(Vector3(3.66, 2.36, -0.3), 2.64)
 
 
 ## Where board `i` stands in the rack.
@@ -1142,14 +1183,38 @@ static func rack_at(i: int) -> Transform3D:
 	return Transform3D(Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0)), Vector3(RACK_X + 0.02, 1.03, RACK_Z + (i - 2.5) * 0.56))
 
 
-func _lamp(at: Vector3) -> void:
+## A storm lantern hung on a chain from something at height `hook`: oil in the
+## foot, a flame in the glass, wire round it, a cap to let the heat out.
+func _lamp(at: Vector3, hook: float, fine := false) -> void:
 	var k := _kit("plain")
-	var iron := Color(0.16, 0.14, 0.15)
-	k.loft([[at + Vector3(0, 0.20, 0), 0.02, 0.02, iron], [at + Vector3(0, 0.12, 0), 0.09, 0.09, iron], [at + Vector3(0, 0.10, 0), 0.10, 0.10, iron]], 6)
-	k.loft([[at + Vector3(0, 0.10, 0), 0.055, 0.055, Color(2.50, 1.30, 0.72)], [at + Vector3(0, 0.0, 0), 0.072, 0.072, Color(3.00, 1.62, 1.00)], [at + Vector3(0, -0.08, 0), 0.055, 0.055, Color(2.30, 1.00, 0.45)]], 6)
-	k.loft([[at + Vector3(0, -0.08, 0), 0.09, 0.09, iron], [at + Vector3(0, -0.13, 0), 0.075, 0.075, iron]], 6)
-	k.box(at + Vector3(0, 0.38, 0), Vector3(0.012, 0.36, 0.012), iron)
-	_glow(at + Vector3(0, 0.01, 0), 0.55, Vector3(0.75, 0.48, 0.18))
+	var iron := Color(0.23, 0.20, 0.20)
+	var brass := Color(1.05, 0.70, 0.28)
+	var n := 8 if fine else 6
+	var stand := Transform3D(Basis.IDENTITY, at)
+	k.turned(stand, [[0.178, 0.018, iron * 1.5], [0.146, 0.034, iron * 0.7], [0.122, 0.070, iron * 1.2], [0.092, 0.104, iron * 1.7], [0.086, 0.060, Color(0.90, 0.46, 0.16)]], n, true, false)
+	k.turned(stand, [[-0.074, 0.052, iron * 2.0], [-0.088, 0.083, iron * 1.6], [-0.142, 0.078, iron * 0.8]], n)
+	# Only the far side of the glass is there, lit through; the near side is open.
+	var glass := [[0.088, 0.046, Color(1.30, 0.56, 0.24)], [0.020, 0.069, Color(1.70, 0.80, 0.50)], [-0.074, 0.048, Color(1.10, 0.38, 0.14)]]
+	k.loft(glass.map(func(q: Array) -> Array: return [at + Vector3(0, q[0], 0), q[1], q[1], q[2]]), n, false, false, 0.0, true)
+	k.turned(stand, [[-0.040, 0.016, brass], [-0.074, 0.030, brass * 0.7]], 5, true, false)
+	k.turned(stand, [[0.052, 0.001, Color(4.0, 2.3, 0.8)], [-0.008, 0.022, Color(5.0, 3.9, 1.8)], [-0.042, 0.010, Color(2.0, 1.2, 1.3)]], 5, false, false)
+	var bars := 4 if fine else 3
+	for i in bars:
+		var a := TAU * (i + 0.35) / bars
+		var out := Vector3(cos(a), 0, sin(a))
+		k.tube([at + out * 0.074 + Vector3(0, 0.098, 0), at + out * 0.083 + Vector3(0, 0.020, 0), at + out * 0.072 + Vector3(0, -0.080, 0)], 0.0045, iron * 1.3, 3)
+	if fine:
+		k.hoop(at + Vector3(0, 0.020, 0), Vector3.UP, 0.083, 0.0045, iron * 1.3, 8)
+	k.hoop(at + Vector3(0, 0.135, 0), Vector3.BACK, 0.088, 0.0055, iron * 1.6, 5, 3, PI, TAU)
+	k.hoop(at + Vector3(0, 0.236, 0), Vector3.RIGHT, 0.016, 0.005, iron * 2.0, 4)
+	var low := at.y + 0.250
+	if hook - low > 0.05:
+		var chain := _kit("chain")
+		for a: float in [0.0, 1.0, 2.0, 3.0]:
+			var across := Vector3(cos(a * PI * 0.5), 0, sin(a * PI * 0.5)) * 0.022
+			chain.sheet(Vector3(at.x, hook, at.z) - across * 0.5, across, Vector3(0, low - hook, 0), 1, 1, iron * 3.0, Vector2(1, roundf((hook - low) / 0.066)))
+		k.turned(Transform3D(Basis.IDENTITY, Vector3(at.x, hook - 0.02, at.z)), [[0.025, 0.026, iron], [0.0, 0.012, iron * 1.5]], 5)
+	_glow(at + Vector3(0, 0.01, 0), 0.55, Vector3(0.70, 0.40, 0.14))
 
 
 # --- Door -------------------------------------------------------------------
@@ -1164,7 +1229,7 @@ func _doorway() -> void:
 	pine.timber(Vector3(-0.72, 2.189, z), Vector3(0.72, 2.189, z), Vector2(0.32, 0.19), wood * 1.08, 0.020)
 	for s: float in [-1.0, 1.0]:
 		for y: float in [2.15, 2.23]:
-			pine.box(Vector3(0.56 * s, y, z - 0.163), Vector3(0.026, 0.026, 0.012), wood * 0.5)
+			pine.stud(Vector3(0.56 * s, y, z - 0.164), Vector3.FORWARD, 0.028, wood * 0.45)
 	# A threshold hollowed by boots.
 	var tread := func(p: Vector3) -> Color: return Color(1.0, 0.95, 0.88) * (0.62 + 0.62 * (1.0 - smoothstep(0.10, 0.42, absf(p.x))))
 	pine.board(Vector3(0.50, 0.036, 3.62), Vector3(-1.0, 0, 0), Vector3(0, 0, -0.33), PackedFloat32Array([0.0, 0.2, 0.5, 0.8, 1.0]), Rect2(0.1, 0.2, 0.83, 0.5), tread)
@@ -1328,8 +1393,8 @@ func _scarf(at: Vector3) -> void:
 func _boot(xf: Transform3D, col: Color, lining: Color) -> void:
 	var k := _kit("coat")
 	var first := k.verts.size()
-	k.loft([[Vector3(0, 0.292, 0.040), 0.046, 0.054, Color(0.05, 0.04, 0.04)], [Vector3(0, 0.300, 0.040), 0.060, 0.068, lining], [Vector3(0, 0.250, 0.038), 0.058, 0.066, lining * 0.8], [Vector3(0, 0.245, 0.036), 0.050, 0.060, col], [Vector3(0, 0.130, 0.022), 0.050, 0.066, col],
-		[Vector3(0, 0.080, -0.028), 0.054, 0.118, col * 0.95], [Vector3(0, 0.036, -0.040), 0.057, 0.136, col * 0.85], [Vector3(0, 0.032, -0.040), 0.062, 0.144, Color(0.10, 0.09, 0.09)], [Vector3(0, 0.0, -0.040), 0.060, 0.140, Color(0.06, 0.05, 0.05)]], 8, true, false, 0.5)
+	k.loft([[Vector3(0, 0.292, 0.040), 0.046, 0.054, Color(0.05, 0.04, 0.04)], [Vector3(0, 0.300, 0.040), 0.060, 0.068, lining], [Vector3(0, 0.247, 0.037), 0.056, 0.064, lining * 0.6], [Vector3(0, 0.243, 0.036), 0.050, 0.060, col], [Vector3(0, 0.130, 0.022), 0.050, 0.066, col],
+		[Vector3(0, 0.080, -0.028), 0.054, 0.118, col * 0.95], [Vector3(0, 0.036, -0.040), 0.057, 0.136, col * 0.85], [Vector3(0, 0.032, -0.040), 0.062, 0.144, Color(0.10, 0.09, 0.09)], [Vector3(0, 0.0, -0.040), 0.060, 0.140, Color(0.06, 0.05, 0.05)]], 6, true, false, 0.5)
 	for i in 3:
 		var lace := Vector3(0, 0.130 + i * 0.036, -0.052 + i * 0.011)
 		k.face(lace + Vector3(0.028, 0.005, 0.006), lace + Vector3(-0.028, 0.005, 0.006), lace + Vector3(-0.028, -0.005, 0.0), lace + Vector3(0.028, -0.005, 0.0), Color(0.88, 0.83, 0.72))
@@ -1354,63 +1419,260 @@ func _shovel(foot: Vector3) -> void:
 	_kit("snow").lump(foot + Vector3(0.05, 0.045, -0.075), Vector3(0.10, 0.045, 0.035), Color(1.0, 1.14, 1.34), Color(0.7, 0.85, 1.1), 6)
 
 
+# --- Clutter ----------------------------------------------------------------
+
 ## What people leave lying about.
 func _clutter() -> void:
-	var trim := Color(1.2, 1.1, 1.0)
-	var rug := _kit("rug")
-	rug.sheet(Vector3(-2.15, 0.01, -1.85), Vector3(3.1, 0, 0), Vector3(0, 0, 2.1), 6, 4, Color(1.0, 0.97, 0.95), Vector2(2, 1))
-	# Low table made from a cable drum lid, with mugs and a map.
-	var t := Vector3(-0.75, 0, -0.55)
-	blob(t, Vector2(1.5, 1.3))
-	_kit("table").loft([[t + Vector3(0, 0.40, 0), 0.46, 0.46, Color.WHITE], [t + Vector3(0, 0.34, 0), 0.46, 0.46, Color(0.5, 0.45, 0.42)]], 10, false, false)
-	var ends := _kit("table")
-	var hub := ends.vert(t + Vector3(0, 0.40, 0), Color.WHITE, Vector2(0.5, 0.5))
-	for i in 11:
-		var a := TAU * i / 10.0
-		ends.vert(t + Vector3(cos(a) * 0.46, 0.40, sin(a) * 0.46), Color.WHITE, Vector2(0.5 + cos(a) * 0.45, 0.5 + sin(a) * 0.45))
+	_rug()
+	_table(Vector3(-0.75, 0, -0.55))
+	# A crate to sit on, and two under the notice board with the radio on them.
+	_crate(Vector3(-2.2, 0.0, -0.75), 0.46, 0.25, [0.36, 0.34, 0.30], 1, Color(1.02, 1.00, 0.96))
+	_crate(Vector3(3.85, 0.0, -2.95), 0.58, -0.12, [0.24, 0.27, 0.25, 0.24], 0, Color(1.12, 1.00, 0.82))
+	_crate(Vector3(3.25, 0.0, -3.0), 0.50, 0.08, [0.33, 0.37, 0.30], 2, Color(0.78, 0.80, 0.80))
+	_radio(Transform3D(Basis(Vector3.UP, 0.05), Vector3(3.22, 0.50, -2.96)))
+	_pennants()
+	# On the walls.
+	var tilt := func(a: float) -> Basis: return Basis(Vector3.BACK, a)
+	_picture("summit", Vector3(1.38, 1.98, -3.345), 0.46, 0.042, Color(0.58, 0.40, 0.29), tilt.call(0.035))
+	_picture("lift", Vector3(1.51, 1.49, -3.345), 0.27, 0.030, Color(1.12, 0.94, 0.66), tilt.call(-0.028))
+	_picture("map", Vector3(2.28, 1.62, 3.345), 0.66, 0.034, Color(0.74, 0.62, 0.50), Basis(Vector3.UP, PI) * (tilt.call(0.02) as Basis))
+	_poster(Vector3(-2.86, 1.68, -3.355), 0.44)
+	# A lamp over the middle of the room.
+	_lamp(Vector3(0.7, 1.98, 0.3), 2.515, true)
+
+
+## The ski poster has no frame: just pins, and corners that have curled.
+func _poster(at: Vector3, wide: float) -> void:
+	var tall: float = wide / HutPrints.SHAPE["poster"]
+	var turn := Basis(Vector3.BACK, -0.022)
+	var k := _kit("poster")
+	var lines: Array[PackedVector3Array] = []
+	for j in 5:
+		var line := PackedVector3Array()
+		for i in 4:
+			var q := Vector2(i / 3.0, j / 4.0)
+			var curl := 0.050 * pow(absf(q.x - 0.5) * 2.0, 3.0) * smoothstep(0.70, 1.0, q.y) + 0.007 * sin(q.y * 7.0 + q.x * 3.0)
+			line.append(at + turn * Vector3((q.x - 0.5) * wide, (0.5 - q.y) * tall + curl * 0.4, curl))
+		lines.append(line)
+	var first := k.verts.size()
+	k.drape(lines, [Color(0.98, 0.98, 0.98), Color(1.04, 1.03, 1.0), Color(0.98, 0.97, 0.95), Color(1.02, 1.0, 0.97), Color(0.86, 0.85, 0.84)] as Array[Color], true)
+	for n in 20:
+		k.uvs[first + n] = Vector2(n % 4 / 3.0, n / 4 / 4.0)
+	for x: float in [-0.46, 0.46]:
+		_kit("plain").box(at + turn * Vector3(x * wide, 0.475 * tall, 0.010), Vector3(0.018, 0.018, 0.014), Color(0.95, 0.72, 0.15), turn)
+	_against(at, turn, Vector2(wide, tall) * 0.5)
+
+
+## The rug: trodden pale where people cross it, rucked up on one side, with a
+## corner that never lies down.
+func _rug() -> void:
+	var from := Vector3(-2.15, 0.010, -1.85)
+	var size := Vector2(3.1, 2.1)
+	var lie := func(q: Vector2) -> Vector3:
+		var p := from + Vector3(q.x * size.x, 0, q.y * size.y)
+		var fold := (p.x - 0.42 - 0.22 * (p.z + 0.8)) / 0.085
+		p.y += 0.030 * exp(-fold * fold) * smoothstep(-1.45, -0.75, p.z)
+		p.y += 0.060 * pow(maxf(q.x - 0.86, 0.0) / 0.14, 1.6) * pow(maxf(q.y - 0.74, 0.0) / 0.26, 1.6)
+		p.x += 0.018 * sin(p.z * 5.0) * smoothstep(0.75, 1.0, q.x) - 0.014 * sin(p.z * 4.0) * smoothstep(0.2, 0.0, q.x)
+		p.z += 0.016 * sin(p.x * 3.1 + 1.0) * smoothstep(0.6, 1.0, q.y)
+		return p
+	var wear := func(p: Vector3) -> Color:
+		var near := Vector2((p.x - 0.15) * 1.1, (p.z + 0.5) * 0.7).length()
+		var old := Color(1.12, 1.10, 1.08).lerp(Color(0.84, 0.82, 0.82), smoothstep(0.15, 1.15, near))
+		var fold := (p.x - 0.42 - 0.22 * (p.z + 0.8)) / 0.085
+		return old * (1.0 - 0.34 * exp(-(fold + 1.5) * (fold + 1.5)) * smoothstep(-1.45, -0.75, p.z)) * (1.0 + 0.16 * exp(-fold * fold))
+	# Finer across the fold.
+	var k := _kit("rug")
+	var across := PackedFloat32Array([0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.70, 0.75, 0.785, 0.82, 0.875, 0.93, 1.0])
+	var lines: Array[PackedVector3Array] = []
+	for j in 8:
+		var line := PackedVector3Array()
+		for x in across:
+			line.append(lie.call(Vector2(x, j / 7.0)))
+		lines.append(line)
+	# The right half of the texture is the pattern worn thin: it goes where people cross.
+	for i in across.size() - 1:
+		var from_u := across[i] * 4.0
+		var worn := from_u > 2.49 and from_u < 3.49
+		var shift := 0.5 - 2.5 * 0.5 if worn else -0.5 * floorf(from_u + 0.01)
+		var first := k.verts.size()
+		for j in 8:
+			for e in 2:
+				var p := lines[j][i + e]
+				k.vert(p, wear.call(p), Vector2(across[i + e] * 2.0 + shift, j / 7.0))
+		for j in 7:
+			var a := first + j * 2
+			k.tri(a, a + 1, a + 3)
+			k.tri(a, a + 3, a + 2)
+	# Its thickness along the near side, and under the curled corner.
+	for i in across.size() - 1:
+		var a := lines[7][i]
+		var b := lines[7][i + 1]
+		k.face(a, b, Vector3(b.x, maxf(b.y - 0.014, 0.0), b.z), Vector3(a.x, maxf(a.y - 0.014, 0.0), a.z), Color(0.42, 0.40, 0.40))
+	var tassel := _kit("fringe")
+	for s: float in [-1.0, 1.0]:
+		var i := 0 if s < 0.0 else across.size() - 1
+		for j in 7:
+			var a := lines[j + 1 if s < 0.0 else j][i]
+			var b := lines[j if s < 0.0 else j + 1][i]
+			var long := Vector3(0.115 * s, 0, 0)
+			var first := tassel.verts.size()
+			# From the end of the rug, down and out over the boards.
+			tassel.face(b, a, Vector3(a.x, minf(a.y * 0.4 + 0.004, a.y), a.z) + long, Vector3(b.x, minf(b.y * 0.4 + 0.004, b.y), b.z) + long, Color(0.92, 0.88, 0.80))
+			for n in 4:
+				tassel.uvs[first + n].x = tassel.uvs[first + n].x * 0.5 + j * 0.5
+	var shade := MeshKit.new()
+	_decal(shade, Vector3(0.93, 0.004, 0.30), Vector3(0.36, 0, 0), Vector3(0, 0, 0.20), Color.WHITE)
+	_mesh(shade, Materials.shader("blob"))
+
+
+## One slice of a big spruce with the bark still on, on three stubby legs.
+func _table(at: Vector3) -> void:
+	blob(at, Vector2(1.5, 1.3))
+	var top := _kit("table")
+	var bark := _kit("bark")
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 41
+	var n := 16
+	var lines: Array[PackedVector3Array] = [[], [], []]
+	var hub := top.vert(at + Vector3(0, 0.402, 0), Color(1.04, 1.02, 1.0), Vector2(0.5, 0.5))
+	for i in n + 1:
+		var a := TAU * i / n
+		var r := 0.462 * (1.0 + 0.045 * sin(a * 3.0 + 0.6) + 0.030 * sin(a * 5.0) - (0.055 if i == 15 or i == 7 else 0.0))
+		var d := Vector3(cos(a), 0, sin(a))
+		lines[0].append(at + d * r + Vector3(0, 0.400, 0))
+		lines[1].append(at + d * (r + 0.024) + Vector3(0, 0.375, 0))
+		lines[2].append(at + d * (r - 0.012) + Vector3(0, 0.322, 0))
+		top.vert(lines[0][i], Color(0.86, 0.80, 0.74), Vector2(0.5, 0.5) + Vector2(d.x, d.z) * r)
 		if i:
-			ends.tri(hub, hub + i, hub + i + 1)
-	_kit("log2").loft([[t + Vector3(0, 0.36, 0), 0.20, 0.20, Color(0.8, 0.75, 0.7)], [t, 0.22, 0.22, Color(0.5, 0.45, 0.42)]], 7, false, false)
-	_mug(t + Vector3(0.24, 0.40, 0.12), Color(0.85, 0.80, 0.70), 0.3)
-	_mug(t + Vector3(-0.26, 0.40, -0.10), Color(0.90, 0.40, 0.08), 3.6)
-	_kit("mail").sheet(t + Vector3(-0.16, 0.408, 0.0), Vector3(0.30, 0, 0.08), Vector3(-0.06, 0, 0.23), 1, 1, Color.WHITE)
-	# Crate to sit on, crates under the notice board with a radio.
-	_crate(Vector3(-2.2, 0.0, -0.75), 0.46, 0.25)
-	_crate(Vector3(3.85, 0.0, -2.95), 0.58, -0.12)
-	_crate(Vector3(3.25, 0.0, -3.0), 0.50, 0.08)
-	var r := Vector3(3.22, 0.50, -2.98)
-	var k := _kit("plain")
-	k.box(r + Vector3(0, 0.13, 0), Vector3(0.40, 0.24, 0.15), Color(0.62, 0.10, 0.08))
-	k.box(r + Vector3(-0.08, 0.12, 0.078), Vector3(0.20, 0.16, 0.01), Color(0.13, 0.11, 0.12))
-	k.box(r + Vector3(0.12, 0.17, 0.078), Vector3(0.11, 0.05, 0.01), Color(1.55, 1.15, 0.50))
-	k.box(r + Vector3(0.12, 0.09, 0.08), Vector3(0.05, 0.05, 0.02), Color(0.85, 0.80, 0.70))
-	k.box(r + Vector3(0.17, 0.42, -0.04), Vector3(0.008, 0.38, 0.008), Color(0.7, 0.7, 0.72), Basis(Vector3.FORWARD, 0.35))
-	# Pennants strung along the beams, and postcards on the wall.
-	var flags := ["c4231a", "123f9e", "e06a10", "0c5230", "1c1c22"]
-	for i in 13:
-		var a := Vector3(-4.2 + i * 0.68, 2.74 - 0.10 * sin(PI * fposmod(i / 4.0, 1.0)), 0.0)
-		var key: String = "flag" + flags[i % 5]
-		for zz: float in [-3.28]:
-			var p := a + Vector3(0, 0, zz)
-			if p.x > -1.7 and p.x < 0.4:
-				continue    # the chimney is in the way
-			var f := _kit(key)
-			var v := f.vert(p, Color.WHITE, Vector2(0, 0))
-			f.vert(p + Vector3(0.30, 0, 0), Color.WHITE, Vector2(1, 0))
-			f.vert(p + Vector3(0.15, -0.25, 0.03), Color.WHITE, Vector2(0.5, 1))
-			f.tri(v, v + 1, v + 2)
-	_picture(Vector3(1.35, 1.95, -3.34), Vector2(0.46, 0.38), Vector3(0, 0, 0.04))
-	_picture(Vector3(1.42, 1.48, -3.34), Vector2(0.34, 0.28), Vector3(0, 0, -0.03))
-	_picture(Vector3(-2.85, 1.80, -3.34), Vector2(0.56, 0.42), Vector3(0, 0, -0.03))
-	# Lamp over the middle of the room.
-	_lamp(Vector3(0.7, 1.98, 0.3))
-	_timber(Vector3(0.7, 2.3, 0.3), Vector3(0.7, 2.6, 0.3), Vector2(0.012, 0.012), "beam", trim)
+			top.tri(hub, hub + i, hub + i + 1)
+	for l in lines:
+		l.reverse()
+	bark.drape(lines, [Color(1.30, 1.22, 1.10), Color(1.0, 0.94, 0.86), Color(0.45, 0.42, 0.40)] as Array[Color], true)
+	var pine := _kit("pine")
+	for i in 3:
+		var a := TAU * i / 3.0 + 0.52
+		var out := Vector3(cos(a), 0, sin(a))
+		pine.tube([at + out * 0.25 + Vector3(0, 0.34, 0), at + out * 0.29 + Vector3(0, 0.17, 0), at + out * 0.335], 0.052, Color(0.66, 0.52, 0.42), 6, 0.76)
+	_mug(at + Vector3(0.24, 0.40, 0.14), Color(0.86, 0.82, 0.72), 0.5)
+	_mug(at + Vector3(-0.27, 0.40, -0.08), Color(0.86, 0.40, 0.10), 2.6)
+	# A magazine, left face up for whoever sits down next.
+	var right := Vector3(0.90, 0, -0.44).normalized()
+	var down := Vector3(-right.z, 0, right.x)
+	var o := at + Vector3(-0.03, 0.414, 0.06) - right * 0.11 - down * 0.15
+	_kit("cover").face(o, o + right * 0.22, o + right * 0.22 + down * 0.30 , o + down * 0.30, Color(1.05, 1.05, 1.05))
+	var plain := _kit("plain")
+	var low := Vector3(0, -0.012, 0)
+	plain.face(o + down * 0.30, o + right * 0.22 + down * 0.30, o + right * 0.22 + down * 0.30 + low, o + down * 0.30 + low, Color(0.82, 0.80, 0.74))
+	plain.face(o + right * 0.22 + down * 0.30, o + right * 0.22, o + right * 0.22 + low, o + right * 0.22 + down * 0.30 + low, Color(0.66, 0.64, 0.60))
 
 
-func _crate(at: Vector3, size: float, turn: float) -> void:
-	var b := Basis(Vector3.UP, turn)
+## A slatted crate, its lid at height `size`. `rows` are the shares of its side
+## taken by each slat, `mark` which stencil it carries.
+func _crate(at: Vector3, size: float, turn: float, rows: Array, mark: int, tone: Color) -> void:
 	blob(at, Vector2(size, size) * 1.9)
-	_kit("plank").box(at + Vector3(0, size * 0.5, 0), Vector3.ONE * size, Color(1.22, 1.18, 1.02), b)
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-1.0, 1.0]:
-			_kit("beam").box(at + b * Vector3(x * size * 0.46, size * 0.5, z * size * 0.46), Vector3(0.07, size + 0.02, 0.07), Color(1.70, 1.62, 1.40), b)
+	var k := _kit("crate")
+	var dice := k.rng
+	var t := 0.017
+	var gap := 0.016
+	var high := size - t
+	var half := size * 0.5
+	var lit := func(p: Vector3) -> Color: return tone * (0.50 + 0.50 * smoothstep(0.0, size * 0.75, p.y))
+	var strip := dice.randi_range(0, 3)
+	var ends := PackedFloat32Array([0.0, 1.0])
+	_kit("plain").box(at + Vector3(0, high * 0.5, 0), Vector3(size - t * 2.4, high - 0.012, size - t * 2.4), Color(0.085, 0.060, 0.050), Basis(Vector3.UP, turn))
+	for f in 4:
+		var b := Basis(Vector3.UP, turn + f * PI * 0.5)
+		var x := half if f % 2 == 0 else half - t
+		var y := high
+		for r: float in rows:
+			var tall := high * r - gap
+			strip = (strip + dice.randi_range(1, 3)) % 4
+			var shade := dice.randf_range(0.84, 1.12)
+			var uv := Rect2(0.0, strip * 0.25, 1.0, 0.25) if dice.randf() < 0.5 else Rect2(1.0, strip * 0.25, -1.0, 0.25)
+			var o := at + b * Vector3(-x + dice.randf_range(-0.004, 0.004), y, half)
+			k.board(o, b * Vector3(x * 2.0, 0, 0), Vector3(0, -tall, 0), ends, uv, func(p: Vector3) -> Color: return lit.call(p) * shade)
+			k.board(o - b * Vector3(0, 0, t), b * Vector3(x * 2.0, 0, 0), b * Vector3(0, 0, t), ends, Rect2(uv.position.x, uv.position.y + 0.02, uv.size.x, 0.03), func(p: Vector3) -> Color: return lit.call(p) * shade * 1.25)
+			y -= high * r
+		if f % 2:
+			continue
+		for s: float in [-1.0, 1.0]:      # battens up the corners, nailed through
+			var w := 0.068
+			var o := b * Vector3(s * (half - w * 0.5) + w * 0.5, high, half + t)
+			var down := Vector3(0, 0.006 - high, 0)
+			strip = (strip + 1) % 4
+			k.board(at + o, down, b * Vector3(-w, 0, 0), ends, Rect2(0.0, strip * 0.25, 1.0, 0.25), func(p: Vector3) -> Color: return lit.call(p) * 0.90)
+			k.board(at + o - b * Vector3(0, 0, t), down, b * Vector3(0, 0, t), ends, Rect2(0.0, strip * 0.25, 1.0, 0.05), func(p: Vector3) -> Color: return lit.call(p) * 0.55)
+			k.board(at + o - b * Vector3(w, 0, 0), down, b * Vector3(0, 0, -t), ends, Rect2(0.0, strip * 0.25, 1.0, 0.05), func(p: Vector3) -> Color: return lit.call(p) * 0.55)
+	# The lid.
+	var b := Basis(Vector3.UP, turn)
+	var z := -half
+	for r: float in [0.27, 0.23, 0.26, 0.24]:
+		var deep := size * r - gap * 0.6
+		strip = (strip + dice.randi_range(1, 3)) % 4
+		var shade := dice.randf_range(0.95, 1.20)
+		var o := at + b * Vector3(-half - 0.004, size, z)
+		var long := b * Vector3(size + 0.008, 0, 0)
+		var worn := func(_p: Vector3) -> Color: return tone * shade
+		k.board(o, long, b * Vector3(0, 0, deep), ends, Rect2(0.0, strip * 0.25, 1.0, 0.25), worn)
+		k.board(o + b * Vector3(0, 0, deep), long, Vector3(0, -t, 0), ends, Rect2(0.0, strip * 0.25, 1.0, 0.04), func(_p: Vector3) -> Color: return tone * shade * 0.72)
+		for s: float in [0.0, 1.0]:
+			var e := o + long * s
+			k.board(e + b * Vector3(0, 0, deep * s), b * Vector3(0, 0, deep * (1.0 - s * 2.0)), Vector3(0, -t, 0), ends, Rect2(0.1, strip * 0.25, 0.2, 0.05), func(_p: Vector3) -> Color: return tone * shade * 0.8)
+		z += size * r
+	# Sprayed on the widest slat, between the battens.
+	var y0 := high * (1.0 - (rows[0] as float)) - gap * 0.2
+	var tall := minf(high * (rows[1] as float) - gap, 0.095)
+	var wide := tall * 4.0 * 0.94
+	y0 -= (high * (rows[1] as float) - gap - tall) * 0.5
+	_kit("stencil").board(at + b * Vector3(-wide * 0.5, y0, half + 0.003), b * Vector3(wide, 0, 0), Vector3(0, -tall, 0), ends, Rect2(0.0, mark / 3.0, 1.0, 1.0 / 3.0), func(_p: Vector3) -> Color: return Color.WHITE)
+
+
+## A valve radio in red leathercloth, playing to itself.
+func _radio(xf: Transform3D) -> void:
+	var k := _kit("plain")
+	var first := k.verts.size()
+	var red := Color(0.62, 0.12, 0.09)
+	k.timber(Vector3(-0.21, 0.138, 0), Vector3(0.21, 0.138, 0), Vector2(0.15, 0.25), red, 0.026)
+	for x: float in [-0.15, 0.15]:
+		k.box(Vector3(x, 0.007, 0.0), Vector3(0.05, 0.014, 0.11), Color(0.10, 0.09, 0.09))
+	for x: float in [0.095, 0.165]:
+		k.turned(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x, 0.082, 0.078)), [[0.026, 0.020, Color(1.15, 1.05, 0.85)], [0.022, 0.024, Color(0.88, 0.78, 0.58)], [0.0, 0.026, Color(0.50, 0.42, 0.30)]], 7, true, false)
+	k.tube([Vector3(-0.13, 0.258, 0), Vector3(-0.115, 0.312, 0), Vector3(0.115, 0.312, 0), Vector3(0.13, 0.258, 0)], 0.010, Color(0.17, 0.12, 0.10), 4)
+	k.tube([Vector3(0.185, 0.25, -0.05), Vector3(0.420, 0.385, -0.06)], 0.0055, Color(1.0, 1.0, 1.05), 3, 0.6)      # folded over, clear of the notices
+	k.box(Vector3(0.420, 0.386, -0.06), Vector3(0.012, 0.012, 0.012), Color(1.2, 1.2, 1.25))
+	k.pose(first, xf)
+	var face := _kit("radio")
+	first = face.verts.size()
+	face.sheet(Vector3(-0.182, 0.238, 0.0765), Vector3(0.364, 0, 0), Vector3(0, -0.200, 0), 1, 1, Color(0.92, 0.88, 0.80))
+	var dial := Rect2(38.0 / 64.0, 4.0 / 40.0, 23.0 / 64.0, 13.0 / 40.0)
+	face.board(Vector3(-0.182 + 0.364 * dial.position.x, 0.238 - 0.200 * dial.position.y, 0.0785), Vector3(0.364 * dial.size.x, 0, 0), Vector3(0, -0.200 * dial.size.y, 0), PackedFloat32Array([0.0, 1.0]), dial, func(_p: Vector3) -> Color: return Color(2.1, 1.75, 1.15))
+	face.pose(first, xf)
+
+
+## Pennants on a cord, slung from beam to beam along the back wall.
+func _pennants() -> void:
+	var cord := _kit("plain")
+	var cloth := _kit("bunting")
+	var kind := 0
+	for q: Array in [[-4.36, -2.81, 4], [-2.59, -1.42, 3], [0.81, 3.29, 7], [3.51, 4.36, 2]]:
+		var n: int = q[2]
+		var slack := 0.045 * n
+		var hang := func(t: float) -> Vector3: return Vector3(lerpf(q[0], q[1], t), 2.70 - slack * 4.0 * t * (1.0 - t) * 0.55, -3.29)
+		for i in n:
+			var a: Vector3 = hang.call(float(i) / n)
+			var b: Vector3 = hang.call(float(i + 1) / n)
+			var up := Vector3(0, 0.007, 0)
+			cord.face(a + up, b + up, b - up, a - up, Color(0.62, 0.55, 0.42))
+			var l := a.lerp(b, 0.10)
+			var r := a.lerp(b, 0.90)
+			var sway := 0.018 * sin(i * 2.3 + n)
+			var mid := (l + r) * 0.5 + Vector3(0, -0.004, 0.022 + sway)
+			var tip := (l + r) * 0.5 + Vector3(sway, -0.255, 0.012)
+			var cell := Vector2(kind % HutPrints.FLAGS, kind / HutPrints.FLAGS % 2) * Vector2(1.0 / HutPrints.FLAGS, 0.5)
+			kind = (kind + 3) % 8
+			var first := cloth.verts.size()
+			for v: Array in [[l, 0.03, 0.03, 0.90], [mid, 0.5, 0.03, 1.0], [tip, 0.5, 0.97, 1.0], [mid, 0.5, 0.03, 0.74], [r, 0.97, 0.03, 0.80], [tip, 0.5, 0.97, 0.74]]:
+				cloth.vert(v[0], Color.WHITE * (v[3] as float), cell + Vector2(v[1], v[2]) * Vector2(1.0 / HutPrints.FLAGS, 0.5))
+			cloth.tri(first, first + 1, first + 2)
+			cloth.tri(first + 3, first + 4, first + 5)

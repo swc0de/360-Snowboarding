@@ -9,6 +9,7 @@ const ROUND: Array[float] = [0.66, 1.02, 1.06, 0.80, 0.34]     ## Light at each 
 
 var rng := RandomNumberGenerator.new()
 var span := Vector2.ONE      ## Metres covered by one turn of the texture.
+var covered: Array[Rect2] = []      ## Parts of the floor, from above, that nobody will ever see.
 var ends: HutKit             ## Where the sawn ends of timbers go, if they look different.
 
 
@@ -51,6 +52,8 @@ func board(at: Vector3, along: Vector3, across: Vector3, cuts: PackedFloat32Arra
 			vert(p, tint.call(p), uv.position + uv.size * Vector2(t, s))
 	for i in cuts.size() - 1:
 		var a := first + i * 2
+		if covered.any(func(r: Rect2) -> bool: return range(a, a + 4).all(func(n: int) -> bool: return r.has_point(Vector2(verts[n].x, verts[n].z)))):
+			continue
 		tri(a, a + 2, a + 3)
 		tri(a, a + 3, a + 1)
 
@@ -68,10 +71,18 @@ func timber(a: Vector3, b: Vector3, thick: Vector2, col := Color.WHITE, worn := 
 	up = z.cross(x)
 	var h := thick * 0.5
 	var c := minf(worn, minf(h.x, h.y) * 0.8)
-	var ring := PackedVector2Array([Vector2(-h.x, -h.y), Vector2(h.x, -h.y), Vector2(h.x, h.y), Vector2(-h.x, h.y)])
-	if c > 0.0:
-		ring = PackedVector2Array([Vector2(c - h.x, -h.y), Vector2(h.x - c, -h.y), Vector2(h.x, c - h.y), Vector2(h.x, h.y - c),
-			Vector2(h.x - c, h.y), Vector2(c - h.x, h.y), Vector2(-h.x, h.y - c), Vector2(-h.x, c - h.y)])
+	# Round the timber from below: corners stay sharp beside a side left out.
+	var ring := PackedVector2Array()
+	var sides := PackedInt32Array()
+	var along: Array[Vector2] = [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+	for i in 4:
+		var corner: Vector2 = [Vector2(-h.x, -h.y), Vector2(h.x, -h.y), h, Vector2(-h.x, h.y)][i]
+		if c > 0.0 and not hide & (1 << i | 1 << (i + 3) % 4):
+			ring.append(corner - along[(i + 3) % 4] * c)
+			sides.append(-1)
+			corner += along[i] * c
+		ring.append(corner)
+		sides.append(i)
 	var cuts := PackedFloat32Array([0.0])
 	var n := maxi(ceili(long / step), 1)
 	var dips := tips != 1.0 and long > 0.45
@@ -87,10 +98,9 @@ func timber(a: Vector3, b: Vector3, thick: Vector2, col := Color.WHITE, worn := 
 		var p := ring[i]
 		var q := ring[(i + 1) % ring.size()]
 		var wide := p.distance_to(q) / span.y
-		var side := i / 2 if c > 0.0 else i
-		var edge := c > 0.0 and i % 2 == 1
+		var edge := sides[i] < 0
 		uv.y += wide
-		if hide and (hide & (1 << side) and not edge or edge and hide & (1 << side) and hide & (1 << ((side + 1) % 4))):
+		if not edge and hide & 1 << sides[i]:
 			continue
 		var first := verts.size()
 		for t in cuts:
@@ -111,6 +121,14 @@ func timber(a: Vector3, b: Vector3, thick: Vector2, col := Color.WHITE, worn := 
 			into.vert((b if e else a) + x * p.x + up * p.y, col * (tips if tips < 1.0 else 1.0), Vector2(0.5, 0.5) + p * fit * 0.9)
 		for i in range(1, ring.size() - 1):
 			into.tri(first, first + i + int(e == 1), first + i + int(e == 0))
+
+
+## The head of a peg or a bolt: a small square lying on a face that looks along `n`.
+func stud(at: Vector3, n: Vector3, size: float, col: Color) -> void:
+	var up := Vector3.UP if absf(n.y) < 0.9 else Vector3.BACK
+	var right := up.cross(n).normalized() * size * 0.5
+	up = n.cross(right).normalized() * size * 0.5
+	face(at - right + up, at + right + up, at + right - up, at - right - up, col)
 
 
 ## Something turned on a lathe, standing on `xf`. Rings are [height, radius,
