@@ -155,31 +155,99 @@ func hoop(at: Vector3, axis: Vector3, radius: float, r: float, col: Color, segs 
 	tube(path, r, col, sides)
 
 
-## A stone standing `out` from a wall face, `across` by `down` of it. Dark where
-## it meets the mortar, its face a little askew.
-func stone(at: Vector3, across: Vector3, down: Vector3, out: float, col: Color, rough := 0.012) -> void:
+## A field stone standing `out` from a wall face, filling most of `across` by
+## `down`: six-sided, no two alike, dark where it meets the mortar.
+func stone(at: Vector3, across: Vector3, down: Vector3, out: float, col: Color, rough := 0.010) -> void:
 	var n := down.cross(across).normalized()
-	var u := across.normalized()
-	var v := down.normalized()
+	var mid := at + (across + down) * 0.5
 	var uv := Vector2(rng.randf(), rng.randf())
 	var foot := PackedVector3Array()
 	var top := PackedVector3Array()
-	for q: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
-		var p := at + across * q.x + down * q.y
-		foot.append(p)
-		var tuck := Vector2(0.5 - q.x, 0.5 - q.y).sign() * rng.randf_range(0.006, 0.010 + rough)
-		top.append(p + u * tuck.x + v * tuck.y + n * (out + rng.randf_range(-0.5, 0.5) * rough))
+	var turn := rng.randf_range(-0.35, 0.35)
+	for i in 6:
+		var a := turn + TAU * (i + rng.randf_range(-0.16, 0.16)) / 6.0
+		var q := across * 0.5 * cos(a) * 1.08 + down * 0.5 * sin(a) * 1.12
+		foot.append(mid + q)
+		top.append(mid + q * rng.randf_range(0.72, 0.86) + n * (out + rng.randf_range(-0.6, 0.4) * rough))
 	var first := verts.size()
-	for i in 4:
-		vert(top[i], col * rng.randf_range(0.93, 1.07), uv + Vector2((top[i] - at).dot(u), (top[i] - at).dot(v)) / span)
-	tri(first, first + 1, first + 2)
-	tri(first, first + 2, first + 3)
-	for i in 4:
-		var j := (i + 1) % 4
-		var light: float = [1.10, 0.80, 0.52, 0.80][i]     # top, right, bottom, left
+	for p in top:
+		vert(p, col * rng.randf_range(0.93, 1.07), uv + Vector2(p.x + p.z, -p.y) / span)
+	for i in range(1, 5):
+		tri(first, first + i, first + i + 1)
+	for i in 6:
+		var j := (i + 1) % 6
+		var light := 0.82 - 0.34 * ((foot[i] + foot[j]) * 0.5 - mid).normalized().dot(down.normalized())
 		first = verts.size()
-		for p: Vector3 in [foot[i], foot[j], top[j], top[i]]:
-			var low := p == foot[i] or p == foot[j]
-			vert(p, col * light * (0.45 if low else 1.0), uv + Vector2((p - at).dot(u), (p - at).dot(v)) / span)
+		for p: Vector3 in [top[i], foot[i], foot[j], top[j]]:
+			vert(p, col * light * (0.42 if p == foot[i] or p == foot[j] else 1.0), uv + Vector2(p.x + p.z, -p.y) / span)
 		tri(first, first + 1, first + 2)
 		tri(first, first + 2, first + 3)
+
+
+## A rough-cut block between two corners, for stone and heavy timber ends.
+## `hide` leaves faces out: 1 -x, 2 +x, 4 below, 8 above, 16 -z, 32 +z.
+func block(lo: Vector3, hi: Vector3, col: Color, rough := 0.008, hide := 0) -> void:
+	var p: Array[Vector3] = []
+	for i in 8:
+		p.append(Vector3(hi.x if i & 1 else lo.x, hi.y if i & 2 else lo.y, hi.z if i & 4 else lo.z)
+			+ Vector3(rng.randf_range(-rough, rough), rng.randf_range(-rough, rough), rng.randf_range(-rough, rough)))
+	var uv := Vector2(rng.randf(), rng.randf())
+	var faces := [[2, 6, 4, 0], [7, 3, 1, 5], [4, 5, 1, 0], [2, 3, 7, 6], [3, 2, 0, 1], [6, 7, 5, 4]]
+	for f in 6:
+		if hide & (1 << f):
+			continue
+		var q: Array = faces[f]
+		var u := p[q[1]] - p[q[0]]
+		var v := p[q[3]] - p[q[0]]
+		var light: float = [0.80, 0.80, 0.50, 1.12, 0.80, 1.0][f]
+		var first := verts.size()
+		for i in 4:
+			vert(p[q[i]], col * light * rng.randf_range(0.93, 1.07), uv + Vector2(u.length() if i in [1, 2] else 0.0, v.length() if i > 1 else 0.0) / span)
+		tri(first, first + 1, first + 2)
+		tri(first, first + 2, first + 3)
+		uv += Vector2(0.37, 0.21)
+
+
+## A sheet with a grid of its own: `at` gives the place of a corner from (0, 0) at
+## the top left to (1, 1), `tint` its colour. The texture lies flat on it, in metres.
+func patch(nx: int, ny: int, size: Vector2, at: Callable, tint: Callable) -> void:
+	var first := verts.size()
+	var uv := Vector2(rng.randf(), rng.randf())
+	for j in ny + 1:
+		for i in nx + 1:
+			var q := Vector2(float(i) / nx, float(j) / ny)
+			var p: Vector3 = at.call(q)
+			vert(p, tint.call(p), uv + q * size / span)
+	for j in ny:
+		for i in nx:
+			var a := first + j * (nx + 1) + i
+			tri(a, a + 1, a + nx + 2)
+			tri(a, a + nx + 2, a + nx + 1)
+
+
+## Lines of points from top to bottom, each running right, with a strip of faces
+## between every two. Strip j has the colour `tints[j]` and hard edges; if `soft`,
+## as cloth is, line j has it instead. `shade` can vary the light: it is given the
+## number of a point in its line, and the point.
+func drape(rows: Array[PackedVector3Array], tints: Array[Color], soft := false, shade := Callable(), uv := Vector2.ZERO) -> void:
+	var wide := rows[0].size()
+	var last := rows.size() - 1
+	var lines := PackedInt32Array()
+	for j in last + 1:
+		if j:
+			uv.y += rows[j][wide / 2].distance_to(rows[j - 1][wide / 2]) / span.y
+		for copy in (1 if soft or j == 0 or j == last else 2):
+			var col := tints[j if soft or copy == 1 or j == 0 else j - 1]
+			var u := uv.x
+			lines.append(verts.size())
+			for i in wide:
+				var p := rows[j][i]
+				if i:
+					u += p.distance_to(rows[j][i - 1]) / span.x
+				vert(p, col * (shade.call(i, p) as float) if shade.is_valid() else col, Vector2(u, uv.y))
+	for j in last:
+		var a := lines[j if soft else j * 2]
+		var b := lines[j + 1 if soft else j * 2 + 1]
+		for i in wide - 1:
+			tri(a + i, a + i + 1, b + i + 1)
+			tri(a + i, b + i + 1, b + i)

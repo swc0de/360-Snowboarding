@@ -4,10 +4,12 @@ extends RefCounted
 ## pixels a side like the rest of the game.
 
 ## What the room itself needs, painted all at once. The rest is painted when asked for.
-const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "plank", "beam", "stone", "slab", "rug", "plain", "cork", "snow", "mail", "wool"]
+const ROOM: Array[String] = ["log0", "log1", "log2", "log3", "log4", "chink", "end", "cut", "bark", "split", "plank", "beam", "pine", "table", "stone", "rock", "slab", "ash", "coal", "ski", "rug", "plain", "cork", "snow", "mail", "wool"]
 ## Metres covered by one turn of a texture: about 2 cm to the pixel, for all of them.
 const SPAN := {
-	"log": Vector2(2.56, 0.45), "chink": Vector2(1.28, 0.06), "beam": Vector2(1.2, 0.5),
+	"log": Vector2(2.56, 0.45), "chink": Vector2(1.28, 0.06), "beam": Vector2(2.4, 0.6), "pine": Vector2(1.2, 0.6),
+	"stone": Vector2(2.2, 1.1), "rock": Vector2(1.0, 1.0), "slab": Vector2(1.5, 1.5), "ash": Vector2(1.0, 0.5),
+	"bark": Vector2(0.9, 0.45), "split": Vector2(0.9, 0.45),
 }
 
 static var _cache := {}
@@ -36,8 +38,17 @@ static func _paint(name: String) -> Paint:
 	match name:
 		"chink": return _chink()
 		"end": return _end()
+		"cut": return _cut()
+		"bark": return _bark()
+		"split": return _split()
+		"rock": return _rock()
+		"ash": return _ash()
+		"coal": return _coal()
+		"ski": return _ski()
 		"plank": return _plank()
 		"beam": return _beam()
+		"pine": return _pine()
+		"table": return _table()
 		"stone": return _stone()
 		"slab": return _slab()
 		"rug": return _rug()
@@ -113,15 +124,73 @@ static func _chink() -> Paint:
 	return p
 
 
-## Sawn end of a log, with rings.
+const ENDS := 3        ## Sawn ends on a side of the "end" texture.
+
+
+## Nine sawn log ends: rings round a heart that is never quite in the middle,
+## bark outside, and the cracks they get as they dry. The table is one of them, big.
 static func _end() -> Paint:
-	var p := Paint.new(32, 32, Color(0.16, 0.09, 0.05), 204)
+	var p := Paint.new(64, 64, Color(0.16, 0.10, 0.06), 204)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 204
+	var cell := 64.0 / ENDS
+	for n in ENDS * ENDS:
+		var mid := Vector2(n % ENDS + 0.5, n / ENDS + 0.5) * cell - Vector2(0.5, 0.5)
+		var heart := mid + Vector2(rng.randf_range(-1.6, 1.6), rng.randf_range(-1.6, 1.6))
+		var pale: Color = [Color(0.86, 0.70, 0.46), Color(0.80, 0.60, 0.36), Color(0.76, 0.66, 0.50), Color(0.84, 0.62, 0.40)][rng.randi_range(0, 3)]
+		var dark := pale.darkened(0.42)
+		var pace := rng.randf_range(1.7, 2.3)
+		for y in range(floori(mid.y - cell * 0.5), ceili(mid.y + cell * 0.5) + 1):
+			for x in range(floori(mid.x - cell * 0.5), ceili(mid.x + cell * 0.5) + 1):
+				var q := Vector2(x, y)
+				var out := q.distance_to(mid) / (cell * 0.5)
+				var ring := q.distance_to(heart) + 1.0 * Textures.tile_noise(x / 5.0, y / 5.0, 32, 32, 205 + n)
+				var c := pale.lerp(dark, 0.5 + 0.5 * sin(ring * pace))
+				c = c.lerp(Color(0.62, 0.40, 0.22), 0.55 * smoothstep(5.0, 1.5, ring))     # red heartwood
+				if out > 0.86:
+					c = Color(0.20, 0.13, 0.085)
+				if out < 1.12 and y >= 0 and y < 64 and x >= 0 and x < 64:
+					p.dot(x, y, c)
+		for i in rng.randi_range(1, 3):
+			var a := rng.randf() * TAU
+			p.line(heart, heart + Vector2(cos(a), sin(a)) * cell * rng.randf_range(0.22, 0.42), Color(0.18, 0.10, 0.06), 0.8)
+	return p
+
+
+## End of a squared timber: rings curving across it, split from the heart.
+static func _cut() -> Paint:
+	var p := Paint.new(32, 32, Color(0.5, 0.36, 0.22), 206)
 	for y in 32:
 		for x in 32:
-			var d := Vector2(x - 15.5, y - 15.5).length() + 1.2 * Textures.tile_noise(x / 6.0, y / 6.0, 6, 6, 205)
-			if d < 15.0:
-				p.dot(x, y, Color(0.80, 0.58, 0.33).lerp(Color(0.58, 0.36, 0.18), 0.5 + 0.5 * sin(d * 2.1)).darkened(0.35 if d > 13.4 else 0.0))
-	p.line(Vector2(15, 15), Vector2(24, 9), Color(0.25, 0.14, 0.08), 0.8)
+			var d := Vector2(x - 12.0, y - 21.0).length() + 1.6 * Textures.tile_noise(x / 6.4, y / 6.4, 5, 5, 207)
+			var c := Color(0.62, 0.46, 0.29).lerp(Color(0.38, 0.25, 0.15), 0.5 + 0.5 * sin(d * 1.55))
+			p.dot(x, y, c.darkened(0.25 * Textures.tile_noise(x / 2.0, y / 2.0, 16, 16, 208)))
+	p.line(Vector2(12, 21), Vector2(25, 6), Color(0.12, 0.07, 0.05), 0.85)
+	p.line(Vector2(12, 21), Vector2(3, 27), Color(0.12, 0.07, 0.05), 0.7)
+	p.line(Vector2(12, 21), Vector2(5, 9), Color(0.12, 0.07, 0.05), 0.5)
+	return p
+
+
+## Bark: long broken plates with dark furrows between them.
+static func _bark() -> Paint:
+	var p := Paint.new(64, 32, Color(0.3, 0.22, 0.16), 209)
+	for y in 32:
+		for x in 64:
+			var wander := 2.2 * Textures.tile_noise(x / 8.0, y / 8.0, 8, 4, 210)
+			var furrow := absf(fposmod((y + wander) / 5.33, 1.0) - 0.5) * 2.0
+			var plate := Textures.tile_noise(x / 5.33 + floorf((y + wander) / 5.33) * 3.7, 0.5, 12, 1, 211)
+			var c := Color(0.46, 0.37, 0.29).lerp(Color(0.60, 0.51, 0.42), Textures.tile_noise(x / 3.2, y / 3.2, 20, 10, 212))
+			p.dot(x, y, c.lerp(Color(0.12, 0.08, 0.06), maxf(smoothstep(0.62, 0.95, furrow), smoothstep(0.78, 0.92, plate))))
+	return p
+
+
+## Freshly split wood: pale, stringy, torn along the grain.
+static func _split() -> Paint:
+	var p := Paint.new(64, 32, Color(0.8, 0.6, 0.4), 213)
+	for y in 32:
+		for x in 64:
+			var grain := Textures.tile_noise(x / 21.3, y / 1.2, 3, 27, 214) * 0.6 + Textures.tile_noise(x / 6.4, y / 1.0, 10, 32, 215) * 0.4
+			p.dot(x, y, Color(0.90, 0.74, 0.50).lerp(Color(0.56, 0.38, 0.22), smoothstep(0.25, 0.85, grain)))
 	return p
 
 
@@ -145,57 +214,169 @@ static func _plank() -> Paint:
 	return p
 
 
+## Old beams, dark with smoke: squared with an adze, which leaves rows of shallow
+## scoops, and split along the grain since.
 static func _beam() -> Paint:
-	var p := Paint.new(64, 32, Color(0.30, 0.18, 0.10), 209)
+	var p := Paint.new(128, 32, Color(0.28, 0.21, 0.15), 209)
 	for y in 32:
-		for x in 64:
-			var grain := Textures.tile_noise(x / 21.0, y / 1.8, 3, 18, 210)
-			p.dot(x, y, Color(0.42, 0.25, 0.14).lerp(Color(0.17, 0.09, 0.05), grain))
-	p.grime(0, 0, 64, 32, Vector2(3, 3), 0.3)
+		for x in 128:
+			var grain := Textures.tile_noise(x / 32.0, y / 2.0, 4, 16, 210) * 0.65 + Textures.tile_noise(x / 10.67, y / 1.0, 12, 32, 211) * 0.35
+			var c := Color(0.43, 0.335, 0.25).lerp(Color(0.19, 0.135, 0.10), smoothstep(0.2, 0.85, grain))
+			var row := y / 8
+			var scoop := fposmod((x + row * 7 + 3.0 * Textures.tile_noise(x / 16.0, row, 8, 4, 212)) / 12.8, 1.0)
+			c = c * (1.0 + 0.30 * (0.5 - scoop) * smoothstep(0.35, 0.7, Textures.tile_noise(x / 25.6, row * 1.7, 5, 8, 213)))
+			p.dot(x, y, Color(c, 1.0))
+	_crack(p, 8, 6, 58, 0.9, 214, 3.0)
+	_crack(p, 74, 21, 46, 0.85, 215, -4.0)
+	_crack(p, 40, 27, 30, 0.7, 216)
 	return p
 
 
-## River stones set in dark mortar.
+## Planed pine for frames, benches and shelves. Pale, so that it takes a stain.
+static func _pine() -> Paint:
+	var p := Paint.new(64, 32, Color(0.62, 0.50, 0.36), 217)
+	for y in 32:
+		for x in 64:
+			var grain := Textures.tile_noise(x / 32.0, y / 2.0, 2, 16, 218) * 0.6 + Textures.tile_noise(x / 8.0, y / 1.0, 8, 32, 219) * 0.4
+			p.dot(x, y, Color(0.74, 0.61, 0.45).lerp(Color(0.46, 0.35, 0.24), smoothstep(0.2, 0.85, grain)))
+	_crack(p, 12, 11, 26, 0.45, 220)
+	return p
+
+
+## The top of the table: one slice of a big old spruce, split from the edge to the
+## heart, ringed by mugs.
+static func _table() -> Paint:
+	var p := Paint.new(64, 64, Color(0.6, 0.44, 0.28), 245)
+	for y in 64:
+		for x in 64:
+			var d := Vector2(x - 28.5, y - 33.5).length() + 2.6 * Textures.tile_noise(x / 10.67, y / 10.67, 6, 6, 246)
+			var c := Color(0.80, 0.63, 0.42).lerp(Color(0.52, 0.36, 0.22), 0.5 + 0.5 * sin(d * 1.15 + 0.02 * d * d))
+			c = c.lerp(Color(0.56, 0.34, 0.19), 0.5 * smoothstep(13.0, 4.0, d))
+			p.dot(x, y, c.darkened(0.20 * Textures.tile_noise(x / 2.0, y / 2.0, 32, 32, 247)))
+	for q: Array in [[28, 33, 60, 14, 0.95], [28, 34, 60, 15, 0.8], [28, 33, 8, 40, 0.7], [28, 33, 33, 56, 0.55], [30, 28, 24, 10, 0.45]]:
+		p.line(Vector2(q[0], q[1]), Vector2(q[2], q[3]), Color(0.13, 0.08, 0.05), q[4])
+	for q: Array in [[46, 42, 3.4], [44, 45, 3.4], [16, 24, 3.2]]:       # where mugs have stood
+		for i in 26:
+			var a := TAU * i / 26.0
+			if i % 13 < 11:
+				p.dot(q[0] + roundi(cos(a) * q[2]), q[1] + roundi(sin(a) * q[2]), Color(0.24, 0.14, 0.08), 0.55)
+	return p
+
+
+const GREY := [Color(0.40, 0.40, 0.41), Color(0.64, 0.62, 0.59), Color(0.50, 0.40, 0.32), Color(0.40, 0.45, 0.52), Color(0.56, 0.52, 0.45)]
+
+
+## Field stones set in dark mortar, 2.2 m of wall.
 static func _stone() -> Paint:
-	return _stones(8, 7, Color(0.42, 0.38, 0.34), Color(0.66, 0.60, 0.52), 211)
+	return _stones(128, 64, 10, 7, 211)
 
 
 ## Bigger flat stones for the hearth.
 static func _slab() -> Paint:
-	return _stones(4, 4, Color(0.36, 0.33, 0.32), Color(0.58, 0.53, 0.48), 212)
+	return _stones(64, 64, 3, 3, 212)
 
 
-static func _stones(nx: int, ny: int, dark: Color, pale: Color, sd: int) -> Paint:
-	var p := Paint.new(64, 64, dark, sd)
+static func _stones(w: int, h: int, nx: int, ny: int, sd: int) -> Paint:
+	var p := Paint.new(w, h, Color(0.4, 0.38, 0.36), sd)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sd
-	var seeds: Array[Vector3] = []
+	var seeds := PackedVector2Array()
+	var tones: Array[Color] = []
 	for gy in ny:
 		for gx in nx:
-			seeds.append(Vector3((gx + (0.5 if gy % 2 else 0.0) + rng.randf_range(0.2, 0.8)) * 64.0 / nx, (gy + rng.randf_range(0.3, 0.7)) * 64.0 / ny, rng.randf()))
-	for y in 64:
-		for x in 64:
+			seeds.append(Vector2(gx + rng.randf_range(0.15, 0.85) + (0.5 if gy % 2 else 0.0), gy + rng.randf_range(0.25, 0.75)))
+			tones.append((GREY[rng.randi_range(0, 4)] as Color).lerp(GREY[rng.randi_range(0, 1)], rng.randf() * 0.7) * rng.randf_range(0.80, 1.10))
+	var pitch := Vector2(float(w) / nx, float(h) / ny)
+	for y in h:
+		for x in w:
+			var cell := Vector2i(floori(x / pitch.x), floori(y / pitch.y))
 			var a := 1e9
 			var b := 1e9
-			var tone := 0.0
+			var who := 0
 			var top := 0.0
-			for q in seeds:
-				var dx := fposmod(x - q.x + 32.0, 64.0) - 32.0
-				var dy := fposmod(y - q.y + 32.0, 64.0) - 32.0
-				var d := Vector2(dx, dy * 1.25).length()
-				if d < a:
-					b = a
-					a = d
-					tone = q.z
-					top = -dy
-				elif d < b:
-					b = d
-			var c := dark.lerp(pale, tone)
-			if tone > 0.75:
-				c = c.lerp(Color(0.52, 0.38, 0.28), 0.6)
-			c = c.lightened(clampf(top * 0.035, 0.0, 0.2)) if top > 0.0 else c.darkened(clampf(-top * 0.06, 0.0, 0.35))
-			c = c.darkened(0.35 * Textures.tile_noise(x / 2.0, y / 2.0, 32, 32, sd + 1))
-			p.dot(x, y, c.lerp(Color(0.09, 0.075, 0.07), 1.0 - smoothstep(0.6, 2.4, b - a)))
+			for j in range(-1, 2):
+				for i in range(-2, 2):       # every other row is shifted
+					var g := Vector2i(posmod(cell.x + i, nx), posmod(cell.y + j, ny))
+					var n := g.y * nx + g.x
+					var at := (seeds[n] + Vector2(cell.x + i - g.x, cell.y + j - g.y)) * pitch
+					var dy := y - at.y
+					var d := Vector2(x - at.x, dy * 1.25).length()
+					if d < a:
+						b = a
+						a = d
+						who = n
+						top = -dy
+					elif d < b:
+						b = d
+			var c := tones[who]
+			c = c.lightened(clampf(top * 0.030, 0.0, 0.18)) if top > 0.0 else c.darkened(clampf(-top * 0.055, 0.0, 0.32))
+			c = c.darkened(0.30 * Textures.tile_noise(x / 2.0, y / 2.0, w / 2, h / 2, sd + 1))
+			p.dot(x, y, c.lerp(Color(0.10, 0.085, 0.08), 1.0 - smoothstep(0.6, 2.4, b - a)))
+	return p
+
+
+## The face of one stone, without mortar: for those that stand out of the wall.
+static func _rock() -> Paint:
+	var p := Paint.new(64, 64, Color(0.6, 0.58, 0.56), 225)
+	for y in 64:
+		for x in 64:
+			var n := Textures.tile_noise(x / 10.67, y / 8.0, 6, 8, 226) * 0.55 + Textures.tile_noise(x / 4.0, y / 3.2, 16, 20, 227) * 0.45
+			var c := Color(0.42, 0.41, 0.41).lerp(Color(0.76, 0.74, 0.70), smoothstep(0.2, 0.8, n))
+			c = c.lerp(Color(0.56, 0.46, 0.35), 0.5 * smoothstep(0.6, 0.85, Textures.tile_noise(x / 12.8, y / 12.8, 5, 5, 228)))
+			p.dot(x, y, c.darkened(0.22 * Textures.tile_noise(x / 1.6, y / 1.6, 40, 40, 229)))
+	_crack(p, 10, 14, 24, 0.5, 230, 9.0)
+	_crack(p, 38, 44, 20, 0.45, 231, -7.0)
+	return p
+
+
+## Wood ash, with bits of charcoal in it.
+static func _ash() -> Paint:
+	var p := Paint.new(64, 32, Color(0.6, 0.58, 0.56), 232)
+	for y in 32:
+		for x in 64:
+			var n := Textures.tile_noise(x / 6.4, y / 6.4, 10, 5, 233) * 0.6 + Textures.tile_noise(x / 2.0, y / 2.0, 32, 16, 234) * 0.4
+			var c := Color(0.40, 0.38, 0.37).lerp(Color(0.80, 0.78, 0.76), n)
+			p.dot(x, y, Color(0.09, 0.08, 0.08) if Textures.tile_noise(x / 1.6, y / 1.6, 40, 20, 235) > 0.86 else c)
+	return p
+
+
+## Shines by itself. The top half is a bed of coals, the lower half a log burnt
+## into black squares, still glowing down the cracks.
+static func _coal() -> Paint:
+	var p := Paint.new(64, 64, Color.BLACK, 236)
+	for y in 64:
+		for x in 64:
+			var heat: float
+			if y < 32:
+				var lump := absf(Textures.tile_noise(x / 5.33, y / 5.33, 12, 6, 237) - 0.5) * 2.0
+				heat = smoothstep(0.42, 0.02, lump) * (0.55 + 0.6 * Textures.tile_noise(x / 10.67, y / 10.67, 6, 3, 238))
+			else:
+				var wx := x + 2.0 * Textures.tile_noise(x / 4.0, y / 4.0, 16, 16, 239)
+				var wy := y + 2.0 * Textures.tile_noise(x / 4.0, y / 4.0, 16, 16, 240)
+				var edge := minf(minf(fposmod(wx, 8.0), 8.0 - fposmod(wx, 8.0)), minf(fposmod(wy, 5.33), 5.33 - fposmod(wy, 5.33)))
+				heat = smoothstep(1.1, 0.0, edge) * smoothstep(0.35, 0.75, Textures.tile_noise(x / 12.8, y / 8.0, 5, 8, 241))
+			var c := Color(0.075, 0.055, 0.05).lerp(Color(0.17, 0.14, 0.13), Textures.tile_noise(x / 2.0, y / 2.0, 32, 32, 242) * 0.7)
+			c = c.lerp(Color(0.85, 0.20, 0.02), smoothstep(0.1, 0.5, heat)).lerp(Color(1.0, 0.72, 0.22), smoothstep(0.5, 1.0, heat))
+			p.dot(x, y, c)
+	return p
+
+
+## An old wooden ski, tail to tip: red lacquer worn through to the ash, a cream
+## stripe, black edges and its maker's badge.
+static func _ski() -> Paint:
+	var p := Paint.new(128, 16, Color(0.66, 0.13, 0.09), 243)
+	p.rect(0, 0, 128, 2, Color(0.12, 0.09, 0.08))
+	p.rect(0, 14, 128, 2, Color(0.12, 0.09, 0.08))
+	p.rect(0, 6, 128, 4, Color(0.90, 0.82, 0.62))
+	p.rect(0, 7, 128, 1, Color(0.42, 0.10, 0.07))
+	p.rect(96, 2, 14, 12, Color(0.10, 0.20, 0.42))
+	p.rect(100, 4, 6, 8, Color(0.92, 0.84, 0.62))
+	p.rect(102, 6, 2, 4, Color(0.66, 0.13, 0.09))
+	for y in 16:
+		for x in 128:
+			if Textures.tile_noise(x / 8.0, y / 2.0, 16, 8, 244) > 0.74:
+				p.dot(x, y, Color(0.74, 0.55, 0.34), 0.75)
+	p.grime(0, 0, 128, 16, Vector2(6, 4), 0.4)
 	return p
 
 

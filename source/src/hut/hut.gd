@@ -15,7 +15,6 @@ const RACK_X := 4.18
 const RACK_Z := -0.3
 const NOTICE := Vector3(2.95, 1.62, -3.30)
 const TIES: Array[float] = [-2.7, 0.7, 3.4]          ## Beams from the front wall to the back.
-const DARK := Color(0.45, 0.42, 0.42)
 
 var cards: Array[Node3D] = []       ## One notice for each mode.
 var door := Node3D.new()
@@ -224,15 +223,15 @@ func _wall(mid: Vector3, n: Vector3, half: float, holes: Array[Rect2], low: floa
 			reach = half * (RIDGE - y + ROW * 0.5) / (RIDGE - EAVES)     # the roof hides what sticks out
 		# Openings take out the logs level with them, and halve those along the edge.
 		var runs: Array[Array] = [[-reach, reach, 0, 4]]
-		var gaps: Array[Vector2] = [Vector2(-reach, reach)]
+		var gaps: Array[Array] = [[-reach, reach, 0, 0]]
 		for h in holes:
 			if y + ROW * 0.45 > h.position.y and y - ROW * 0.45 < h.end.y:
-				runs = [[-reach, h.position.x, 0, 4], [h.end.x, reach, 0, 4]]
+				runs = _without(runs, h)
 				if absf(y - h.end.y) < 0.02:
 					runs.append([h.position.x - 0.05, h.end.x + 0.05, 0, 2])
 			var seam := y + ROW * 0.5
 			if seam > h.position.y + 0.02 and seam < h.end.y - 0.02:
-				gaps = [Vector2(-reach, h.position.x), Vector2(h.end.x, reach)]
+				gaps = _without(gaps, h)
 		for q in runs:
 			# No tree is nine metres long and straight: two of them, joined.
 			var parts: Array[Vector2] = [Vector2(q[0], q[1])]
@@ -243,12 +242,23 @@ func _wall(mid: Vector3, n: Vector3, half: float, holes: Array[Rect2], low: floa
 				kind = (kind + dice.randi_range(1, 4)) % 5       # never the same as the last
 				_log(mid + along * part.x + Vector3.UP * y, along * (part.y - part.x), n, kind, dice, q[2], q[3], part.x > q[0], part.y < q[1])
 		for g in gaps:
-			var at := mid + along * g.x + Vector3.UP * (y + ROW * 0.5 + 0.034) + n * 0.046
-			var near := _shadows_on("w", AABB(at, Vector3.ZERO).expand(at + along * (g.y - g.x)))
+			var at: Vector3 = mid + along * g[0] + Vector3.UP * (y + ROW * 0.5 + 0.034) + n * 0.046
+			var run: Vector3 = along * (g[1] - g[0])
+			var near := _shadows_on("w", AABB(at, Vector3.ZERO).expand(at + run))
 			var tone := dice.randf_range(0.80, 1.0)
-			chink.board(at, along * (g.y - g.x), Vector3.DOWN * 0.068, _cuts(at, along * (g.y - g.x), near, 1.2),
-				Rect2(dice.randf(), 0, (g.y - g.x) / chink.span.x, 1), func(p: Vector3) -> Color: return Color.WHITE * tone * _dim(p, near) * (0.62 if p.y > at.y - 0.03 else 1.05))
+			chink.board(at, run, Vector3.DOWN * 0.068, _cuts(at, run, near, 1.2),
+				Rect2(dice.randf(), 0, run.length() / chink.span.x, 1), func(p: Vector3) -> Color: return Color.WHITE * tone * _dim(p, near) * (0.62 if p.y > at.y - 0.03 else 1.05))
 		y += ROW
+
+
+## Lengths of wall [from, to, ...] with a hole cut out of them.
+static func _without(runs: Array[Array], h: Rect2) -> Array[Array]:
+	var out: Array[Array] = []
+	for q in runs:
+		for part: Vector2 in [Vector2(q[0], minf(q[1], h.position.x)), Vector2(maxf(q[0], h.end.x), q[1])]:
+			if part.y - part.x > 0.05:
+				out.append([part.x, part.y, q[2], q[3]])
+	return out
 
 
 func _log(from: Vector3, run: Vector3, n: Vector3, kind: int, dice: RandomNumberGenerator, lo: int, hi: int, sawn_a: bool, sawn_b: bool) -> void:
@@ -299,7 +309,8 @@ func _timber(a: Vector3, b: Vector3, thick: Vector2, key := "beam", col := Color
 
 func _shell() -> void:
 	_kit("plank").sheet(Vector3(-HALF.x, 0, -HALF.y), Vector3(HALF.x * 2.0, 0, 0), Vector3(0, 0, HALF.y * 2.0), 18, 14, Color(0.95, 0.92, 0.90), Vector2(5, 7))
-	_wall(Vector3(0, 0, -HALF.y), Vector3.BACK, HALF.x, [], 0.0)
+	# No logs where the chimney and the notice board hide them.
+	_wall(Vector3(0, 0, -HALF.y), Vector3.BACK, HALF.x, [Rect2(-1.62, -0.2, 2.04, 1.55), Rect2(-1.25, 1.35, 1.30, 1.55), Rect2(2.06, 1.05, 1.78, 1.20)], 0.0)
 	_wall(Vector3(0, 0, HALF.y), Vector3.FORWARD, HALF.x, [DOOR], 0.0)
 	_wall(Vector3(-HALF.x, 0, 0), Vector3.RIGHT, HALF.y, [WINDOW], ROW * 0.5, true)
 	_wall(Vector3(HALF.x, 0, 0), Vector3.LEFT, HALF.y, [], ROW * 0.5, true)
@@ -315,58 +326,39 @@ func _shell() -> void:
 		_timber(Vector3(x, EAVES - 0.06, -HALF.y), Vector3(x, EAVES - 0.06, HALF.y), Vector2(0.20, 0.24))
 
 
+# --- Hearth -----------------------------------------------------------------
+
+const HEARTH := Vector3(-0.6, 0, -3.5)      ## Foot of the chimney, on the wall.
+const FRONT := 0.72                         ## How far the chimney comes out,
+const FLUE := 0.56                          ## and how far above the mantel.
+const IRON := Color(0.20, 0.18, 0.19)
+
+
+## Height of the arch over the fire, `x` from its middle.
+static func _arch(x: float) -> float:
+	return 0.70 + 0.28 * sqrt(maxf(1.0 - x * x / (0.58 * 0.58), 0.0))
+
+
+## Fire and years of smoke, at a point on the chimney.
+static func _soot(p: Vector3) -> Color:
+	var q := p - HEARTH
+	var plume := exp(-q.x * q.x / 0.16)
+	var black := 0.80 * plume * (1.0 - smoothstep(1.02, 1.50, q.y)) if q.y < 1.55 else 0.34 * plume * (1.0 - smoothstep(1.6, 2.8, q.y))
+	var light := (1.0 - black) * (0.60 + 0.40 * smoothstep(0.1, 0.5, q.y))
+	light *= 1.0 - 0.45 * smoothstep(1.30, 1.50, q.y) * (1.0 - smoothstep(1.50, 1.52, q.y))       # under the mantel
+	light *= 1.0 - 0.35 * (1.0 - smoothstep(1.62, 1.85, q.y)) * smoothstep(1.55, 1.6, q.y)        # and behind what stands on it
+	return Color(light, light * 0.985, light * 0.965)
+
+
 ## Stone chimney breast, fire, mantel and what stands on it.
 func _hearth() -> void:
-	var k := _kit("stone")
-	var c := Vector3(-0.6, 0, -HALF.y)
-	var front := 0.72
-	var gap := 0.58       # half width of the opening
-	var tall := 0.98
-	var w := 1.15
-	var white := Color.WHITE
-	var tile := 0.75      # turns of the texture per metre
-	for s: float in [-1.0, 1.0]:
-		# Pillars either side of the opening, and their outer and inner cheeks.
-		var x0 := gap if s > 0.0 else -w
-		k.sheet(c + Vector3(x0, tall, front), Vector3(w - gap, 0, 0), Vector3(0, -tall, 0), 2, 3, white, Vector2(w - gap, tall) * tile)
-		var out := c + Vector3(w * s, 1.5, front if s > 0.0 else 0.1)
-		k.sheet(out, Vector3(0, 0, -(front - 0.1) * s), Vector3(0, -1.5, 0), 2, 4, white, Vector2(0.6, 1.5) * tile)
-		var inn := c + Vector3(gap * s, tall, 0.12 if s > 0.0 else front)
-		k.sheet(inn, Vector3(0, 0, (front - 0.12) * s), Vector3(0, -tall, 0), 2, 2, DARK, Vector2(0.6, tall) * tile)
-	k.sheet(c + Vector3(-w, 1.5, front), Vector3(w * 2.0, 0, 0), Vector3(0, tall - 1.5, 0), 6, 1, white, Vector2(w * 2.0, 1.5 - tall) * tile)
-	k.sheet(c + Vector3(-gap, tall, 0.12), Vector3(gap * 2.0, 0, 0), Vector3(0, -tall, 0), 3, 2, Color(0.30, 0.24, 0.22), Vector2(1.16, tall) * tile)
-	k.sheet(c + Vector3(-gap, tall, front), Vector3(gap * 2.0, 0, 0), Vector3(0, 0, -front), 2, 1, Color(0.16, 0.12, 0.11), Vector2(1, 1))
-	# The chimney narrows above the mantel.
-	var top := RIDGE - 0.4
-	var a0 := c + Vector3(-0.92, 1.5, 0.56)
-	k.sheet(a0 + Vector3(0.14, top - 1.5, 0), Vector3(1.56, 0, 0), Vector3(0, 1.5 - top, 0), 4, 6, white, Vector2(1.6, 2.4) * tile)
-	for s: float in [-1.0, 1.0]:
-		k.sheet(c + Vector3(0.78 * s, top, 0.56 if s > 0.0 else 0.0), Vector3(0, 0, -0.56 * s), Vector3(0, 1.5 - top, 0), 1, 6, white, Vector2(0.6, 2.4) * tile)
-	# Hearth stone, mantel and its brackets.
-	var slab := _kit("slab")
-	slab.sheet(c + Vector3(-1.35, 0.16, 0.12), Vector3(2.7, 0, 0), Vector3(0, 0, 1.13), 6, 3, white, Vector2(2.2, 1.0))
-	slab.sheet(c + Vector3(-1.35, 0.16, 1.25), Vector3(2.7, 0, 0), Vector3(0, -0.16, 0), 6, 1, white, Vector2(2.2, 0.15))
-	for s: float in [-1.0, 1.0]:
-		slab.sheet(c + Vector3(1.35 * s, 0.16, 1.25 if s > 0.0 else 0.12), Vector3(0, 0, -1.13 * s), Vector3(0, -0.16, 0), 2, 1, white, Vector2(1.0, 0.15))
-	_timber(c + Vector3(-1.38, 1.56, 0.50), c + Vector3(1.38, 1.56, 0.50), Vector2(0.60, 0.16), "beam", Color(1.25, 1.15, 1.05))
-	# Fire: split logs on the coals, crossed flame cards, a shine on the stone.
-	for q: Array in [[-0.32, 0.24, 0.30, 0.34, 0.24, 0.50], [-0.30, 0.24, 0.55, 0.32, 0.26, 0.32], [-0.22, 0.36, 0.40, 0.26, 0.34, 0.46]]:
-		_timber(c + Vector3(q[0], q[1], q[2]), c + Vector3(q[3], q[4], q[5]), Vector2(0.11, 0.11), "beam", Color(0.55, 0.35, 0.28))
-	for i in 3:
-		var m := Materials.shader("fire")
-		m.set_shader_parameter("shift", i * 3.7)
-		var f := MeshKit.new()
-		var wide := 0.98 - i * 0.12
-		f.sheet(Vector3(-wide * 0.5, 0.82 - i * 0.07, 0), Vector3(wide, 0, 0), Vector3(0, -0.82 + i * 0.07, 0), 1, 1, white)
-		var card := _mesh(f, m)
-		card.position = c + Vector3(0.0, 0.17, 0.34 + i * 0.13)
-		card.rotation.y = [0.25, -0.3, 0.0][i]
-	_glow(c + Vector3(0, 0.55, 0.66), 1.25, Vector3(0.62, 0.24, 0.05))
-	_glow(c + Vector3(0, 0.175, 1.0), 1.5, Vector3(0.34, 0.13, 0.03), false)
-	# On the mantel: mugs, a cup won long ago, a clock and a photograph.
+	_chimney()
+	_fire()
+	var c := HEARTH
+	# On the mantel: mugs, a cup won long ago and a photograph.
 	var y := 1.64
-	_mug(c + Vector3(-1.10, y, 0.60), Color(0.72, 0.12, 0.10), 0.4)
-	_mug(c + Vector3(-0.92, y, 0.66), Color(0.08, 0.20, 0.50), 2.4)
+	_mug(c + Vector3(-1.10, y, 0.66), Color(0.72, 0.12, 0.10), 0.4)
+	_mug(c + Vector3(-0.92, y, 0.70), Color(0.08, 0.20, 0.50), 2.4)
 	var cup := _kit("plain")
 	var gold := Color(1.05, 0.74, 0.22)
 	cup.loft([[c + Vector3(0.95, y + 0.30, 0.62), 0.085, 0.085, gold], [c + Vector3(0.95, y + 0.20, 0.62), 0.075, 0.075, gold],
@@ -374,40 +366,369 @@ func _hearth() -> void:
 		[c + Vector3(0.95, y + 0.05, 0.62), 0.06, 0.06, Color(0.2, 0.14, 0.12)], [c + Vector3(0.95, y, 0.62), 0.065, 0.065, Color(0.2, 0.14, 0.12)]], 7)
 	for s: float in [-1.0, 1.0]:
 		cup.box(c + Vector3(0.95 + 0.105 * s, y + 0.23, 0.62), Vector3(0.03, 0.09, 0.02), gold)
-	_picture(c + Vector3(0.45, y + 0.13, 0.62), Vector2(0.30, 0.24), Vector3(0, 0.12, 0), 0.18)
-	# Old wooden skis crossed on the chimney.
+	_picture(c + Vector3(0.45, y + 0.13, 0.66), Vector2(0.30, 0.24), Vector3(0, 0.12, 0), 0.18)
 	for s: float in [-1.0, 1.0]:
-		var lean := Vector3(0.40 * s, 1.0, 0).normalized()
-		var foot := c + Vector3(-0.30 * s, 1.95, 0.60 + 0.02 * s)
-		_timber(foot, foot + lean * 1.45, Vector2(0.025, 0.095), "plain", Color(0.68, 0.16, 0.10))
-		_timber(foot + lean * 1.45, foot + lean * 1.60 + Vector3(0, 0, 0.07), Vector2(0.02, 0.08), "plain", Color(0.68, 0.16, 0.10))
-		_timber(foot + lean * 0.62, foot + lean * 0.80, Vector2(0.06, 0.10), "plain", Color(0.14, 0.12, 0.12))
-	# Firewood stacked to the left.
-	var ends := _kit("end")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for row in 6:
-		for i in 7 - row % 2:
-			var r := rng.randf_range(0.082, 0.098)
-			var at := Vector3(-3.55 + i * 0.19 + (row % 2) * 0.095, 0.10 + row * 0.165, -2.78 + rng.randf_range(-0.05, 0.05))
-			_round(ends, _kit("log2"), at, r, 0.6)
+		_ski(c + Vector3(0, 2.29, FLUE + 0.075 + 0.022 * s), s)
+	_poker_set(c + Vector3(1.03, 0.165, 0.99))
+	_firewood()
 
 
-## A short log lying front to back, sawn end towards the room.
-func _round(ends: MeshKit, bark: MeshKit, at: Vector3, r: float, deep: float) -> void:
-	var hub := ends.vert(at, Color.WHITE, Vector2(0.5, 0.5))
+## Field stone laid up to the roof: rubble in the middle, long stones at the
+## corners, an arch over the fire, and a few that never lay flat.
+func _chimney() -> void:
+	var c := HEARTH
+	var wall := _kit("stone")
+	var rock := _kit("rock")
+	var dice := rock.rng
+	var flat := func(at: Vector3, across: Vector3, down: Vector3, nx: int, ny: int, tint: Callable) -> void:
+		wall.patch(nx, ny, Vector2(across.length(), down.length()), func(q: Vector2) -> Vector3: return at + across * q.x + down * q.y, tint)
+	for s: float in [-1.0, 1.0]:
+		# Either side of the fire, the cheeks of the opening, and the chimney's own sides.
+		flat.call(c + Vector3(0.58 if s > 0.0 else -1.15, 1.5, FRONT), Vector3(0.57, 0, 0), Vector3(0, -1.5, 0), 2, 6, _soot)
+		var side := func(p: Vector3) -> Color: return _soot(p + Vector3(5, 0, 0)) * (0.55 + 0.45 * smoothstep(0.0, 0.45, p.z + 3.4))
+		flat.call(c + Vector3(1.15 * s, 1.5, FRONT if s > 0.0 else 0.1), Vector3(0, 0, -0.62 * s), Vector3(0, -1.5, 0), 2, 5, side)
+		flat.call(c + Vector3(0.78 * s, 2.98, FLUE if s > 0.0 else 0.08), Vector3(0, 0, -0.48 * s), Vector3(0, -1.48, 0), 2, 5, side)
+		var cheek := func(p: Vector3) -> Color: return Color(0.62, 0.50, 0.44) * lerpf(1.0, 0.16, smoothstep(0.2, 0.75, p.y))
+		flat.call(c + Vector3(0.50 * s if s > 0.0 else -0.58, 1.0, 0.12 if s > 0.0 else FRONT), Vector3(0.08, 0, 0.60 * s), Vector3(0, -1.0, 0), 2, 4, cheek)
+	var back := func(p: Vector3) -> Color: return Color(0.85, 0.60, 0.48) * lerpf(1.0, 0.10, smoothstep(0.22, 0.85, p.y + 0.25 * absf(p.x - c.x)))
+	flat.call(c + Vector3(-0.50, 1.0, 0.12), Vector3(1.0, 0, 0), Vector3(0, -1.0, 0), 4, 5, back)
+	flat.call(c + Vector3(-0.58, 0.985, FRONT), Vector3(1.16, 0, 0), Vector3(0, 0, -FRONT), 1, 1, func(_p: Vector3) -> Color: return Color(0.07, 0.055, 0.05))
+	# Over the arch, cut to its curve.
+	wall.patch(8, 3, Vector2(1.16, 0.7), func(q: Vector2) -> Vector3:
+		var x := (q.x - 0.5) * 1.16
+		return c + Vector3(x, lerpf(1.5, _arch(x) - 0.01, q.y), FRONT), _soot)
+	flat.call(c + Vector3(-0.78, 2.98, FLUE), Vector3(1.56, 0, 0), Vector3(0, -1.48, 0), 6, 6, _soot)
+	# The arch: nine wedges, the keystone the biggest.
+	for i in 9:
+		var a := PI * (1.0 - i / 9.0)
+		var b := PI * (1.0 - (i + 1) / 9.0)
+		var tall := 0.25 if i == 4 else dice.randf_range(0.16, 0.20)
+		var rim := func(t: float, out: float, z: float) -> Vector3:
+			return c + Vector3(cos(t) * (0.58 + out), 0.70 + sin(t) * (0.28 + out), z)
+		var proud := FRONT + (0.055 if i == 4 else dice.randf_range(0.026, 0.042))
+		var gap := 0.016
+		var p0: Vector3 = rim.call(a - gap, tall, proud)
+		var p1: Vector3 = rim.call(b + gap, tall, proud)
+		var p2: Vector3 = rim.call(b + gap, 0.0, proud)
+		var p3: Vector3 = rim.call(a - gap, 0.0, proud)
+		var deep := Vector3(0, 0, -0.06)
+		var tone := (HutPaint.GREY[[1, 4, 0, 1, 4, 3, 1, 0, 4][i]] as Color) * 1.75
+		var black := 0.62 + 0.38 * absf(cos((a + b) * 0.5))
+		for q: Array in [[p0, p1, p2, p3, 1.0], [p0 + deep, p1 + deep, p1, p0, 0.85], [p3, p2, p2 + deep * 2.0, p3 + deep * 2.0, 0.42],
+				[p0 + deep, p0, p3, p3 + deep, 0.6], [p1, p1 + deep, p2 + deep, p2, 0.6]]:
+			var first := rock.verts.size()
+			rock.face(q[0], q[1], q[2], q[3], tone * black * q[4])
+			for k in 4:
+				rock.uvs[first + k] = Vector2(i * 0.23, i * 0.31) + Vector2(rock.verts[first + k].x, -rock.verts[first + k].y - rock.verts[first + k].z)
+	# Long stones up the corners, turned one way then the other.
+	for q: Array in [[1.15, FRONT, 0.17, 1.47], [0.78, FLUE, 1.65, 2.98]]:
+		for s: float in [-1.0, 1.0]:
+			var y: float = q[2] - 0.05
+			var i := int(s > 0.0)
+			while y < q[3] - 0.07:
+				var tall := minf(dice.randf_range(0.15, 0.24), q[3] - y)
+				var wx := dice.randf_range(0.26, 0.36) if i % 2 else dice.randf_range(0.15, 0.20)
+				var wz := dice.randf_range(0.14, 0.20) if i % 2 else dice.randf_range(0.26, 0.36)
+				var out := dice.randf_range(0.016, 0.044)
+				var x: float = q[0] * s
+				var tone := (HutPaint.GREY[dice.randi_range(0, 4)] as Color) * 1.55
+				rock.block(c + Vector3(x - wx if s > 0.0 else x - out, y, q[1] - wz), c + Vector3(x + out if s > 0.0 else x + wx, y + tall - 0.014, q[1] + out),
+					tone * _soot(c + Vector3(x, y + tall * 0.5, 0)), 0.009, 16)
+				y += tall
+				i += 1
+	# And here and there one that sticks out.
+	for q: Array in [[-0.80, 0.62, 0.20, 0.13], [0.84, 0.98, 0.21, 0.14], [-0.86, 1.18, 0.18, 0.12], [0.76, 0.40, 0.17, 0.14], [-0.30, 1.24, 0.17, 0.11], [0.40, 1.27, 0.19, 0.12],
+			[-0.52, 2.62, 0.19, 0.13], [0.50, 2.02, 0.20, 0.14], [0.10, 2.70, 0.22, 0.13], [-0.18, 1.94, 0.17, 0.11], [-0.50, 1.92, 0.15, 0.12], [0.44, 2.66, 0.16, 0.12], [0.22, 2.30, 0.15, 0.11], [-0.30, 2.32, 0.18, 0.13]]:
+		var at := c + Vector3(q[0] - q[2] * 0.5, q[1] + q[3] * 0.5, FRONT if q[1] < 1.5 else FLUE)
+		rock.stone(at, Vector3(q[2], 0, 0), Vector3(0, -q[3], 0), dice.randf_range(0.022, 0.040), (HutPaint.GREY[dice.randi_range(0, 4)] as Color) * 1.65 * _soot(at))
+	# Hearth: flagstones, with bigger ones along the front.
+	var ember := func(p: Vector3) -> Color:
+		var q := p - c
+		var light := 1.0 - 0.45 * smoothstep(0.62, 0.9, absf(q.x)) * (1.0 - smoothstep(0.72, 0.95, q.z))
+		return Color(1.05, 1.02, 0.98) * light
+	var slab := _kit("slab")
+	slab.patch(8, 4, Vector2(2.7, 1.0), func(q: Vector2) -> Vector3: return c + Vector3(lerpf(-1.33, 1.33, q.x), 0.16, lerpf(0.12, 1.12, q.y)), ember)
+	var x := -1.36
+	while x < 1.30:
+		var wide := minf(dice.randf_range(0.34, 0.52), 1.36 - x)
+		if 1.36 - x - wide < 0.2:
+			wide = 1.36 - x
+		rock.block(c + Vector3(x, -0.01, 1.02 + dice.randf_range(-0.02, 0.02)), c + Vector3(x + wide - 0.014, 0.168, 1.25 + dice.randf_range(-0.02, 0.025)),
+			(HutPaint.GREY[dice.randi_range(0, 4)] as Color) * 1.75, 0.010, 4 | 16)
+		x += wide
+	for s: float in [-1.0, 1.0]:
+		rock.block(c + Vector3(minf(1.05 * s, 1.36 * s), -0.01, 0.10), c + Vector3(maxf(1.05 * s, 1.36 * s), 0.166, 1.01), (HutPaint.GREY[1] as Color) * 1.5, 0.008, 4 | 16 | 32)
+	_mantel(c)
+
+
+## One thick slab of pine, its front edge left as the axe left it.
+func _mantel(c: Vector3) -> void:
+	var k := _kit("beam")
+	var rows: Array[PackedVector3Array] = [[], [], [], [], [], []]
+	for i in 13:
+		var x := lerpf(-1.40, 1.38, i / 12.0)
+		var f := 0.845 + 0.030 * sin(i * 1.9) * sin(i * 0.7 + 1.0) + k.rng.randf_range(-0.010, 0.010)
+		var low := 1.485 + k.rng.randf_range(-0.008, 0.008)
+		var line := [Vector3(x, 1.64, 0.05), Vector3(x, 1.64, f - 0.035), Vector3(x, 1.612, f), Vector3(x, low + 0.035, f - k.rng.randf_range(0.0, 0.018)), Vector3(x, low, f - 0.045), Vector3(x, 1.485, 0.05)]
+		for j in 6:
+			rows[j].append(c + line[j])
+	var wood := Color(1.62, 1.55, 1.42)
+	k.drape(rows, [wood, wood * 1.25, wood, wood * 0.8, wood * 0.38] as Array[Color], false, Callable(), Vector2(0.13, 0.4))
+	var cut := _kit("cut")
+	for e in 2:
+		var first := cut.verts.size()
+		for j in 6:
+			var p := rows[j][12 if e else 0]
+			cut.vert(p, Color(1.05, 0.95, 0.85), Vector2((p.z - c.z) * 1.15, (1.64 - p.y) * 1.15 + 0.3))
+		for j in range(1, 5):
+			cut.tri(first, first + j + int(e == 1), first + j + int(e == 0))
+	# Two knees hold it up.
+	for x: float in [-0.93, 0.93]:
+		var outline := [Vector2(0.74, 1.49), Vector2(0.83, 1.49), Vector2(0.83, 1.43), Vector2(0.785, 1.33), Vector2(0.77, 1.24), Vector2(0.74, 1.22)]
+		var left: Array[Vector3] = []
+		for q: Vector2 in outline:
+			left.append(c + Vector3(x - 0.06, q.y, q.x))
+		for j in range(1, 5):
+			k.face(left[j], left[j] + Vector3(0.12, 0, 0), left[j + 1] + Vector3(0.12, 0, 0), left[j + 1], wood * [0, 0.72, 0.62, 0.55, 0.40][j])
+		for s: float in [0.0, 0.12]:
+			var first := k.verts.size()
+			for j in 6:
+				k.vert(left[j] + Vector3(s, 0, 0), wood * 0.55, Vector2(outline[j].y, outline[j].x) * 2.0)
+			for j in range(1, 5):
+				k.tri(first, first + j + int(s > 0.0), first + j + int(s == 0.0))
+
+
+## Ash and embers, burnt logs on an iron grate, and flames over the lot.
+func _fire() -> void:
+	var c := HEARTH
+	var ash := _kit("ash")
+	var heap := func(q: Vector2) -> Vector3:
+		var up := sin(PI * q.x) * sin(PI * minf(q.y + 0.25, 1.0))
+		return c + Vector3(lerpf(-0.52, 0.52, q.x), 0.158 + 0.055 * up + 0.012 * sin(q.x * 17.0 + q.y * 9.0) * up, lerpf(0.13, 0.80, q.y) + 0.03 * sin(q.x * 11.0))
+	ash.patch(7, 4, Vector2(1.04, 0.62), heap, func(p: Vector3) -> Color: return Color(0.95, 0.93, 0.92) * (0.75 + 0.25 * smoothstep(-3.3, -2.9, p.z)))
+	# The coals and burnt logs shine by themselves.
+	var hot := HutKit.new(77)
+	hot.span = Vector2(0.55, 0.55)
+	hot.uv_rect = Rect2(0, 0, 1, 0.48)
+	hot.patch(6, 3, Vector2(0.55, 0.0), func(q: Vector2) -> Vector3:
+		var up := sin(PI * q.x) * sin(PI * q.y)
+		return c + Vector3(lerpf(-0.36, 0.36, q.x), 0.185 + 0.070 * up + 0.014 * sin(q.x * 23.0) * up, lerpf(0.24, 0.62, q.y)), func(_p: Vector3) -> Color: return Color.WHITE)
+	for i in range(hot.verts.size()):
+		hot.uvs[i] = Vector2((hot.verts[i].x - c.x) * 1.7, fposmod((hot.verts[i].z - c.z) * 0.9, 0.47))
+	hot.uv_rect = Rect2(0, 0.52, 1, 0.46)
+	for q: Array in [[Vector3(-0.38, 0.325, 0.33), Vector3(0.36, 0.315, 0.46), 0.060], [Vector3(-0.33, 0.315, 0.58), Vector3(0.38, 0.330, 0.36), 0.052], [Vector3(-0.27, 0.425, 0.40), Vector3(0.31, 0.415, 0.52), 0.056]]:
+		var run: Vector3 = q[1] - q[0]
+		var x := run.normalized()
+		var stand := Transform3D(Basis(x.cross(Vector3.FORWARD).normalized(), x, x.cross(x.cross(Vector3.FORWARD).normalized()).normalized() * -1.0), c + q[0])
+		stand.basis = Basis(stand.basis.x, x, stand.basis.x.cross(x))
+		hot.turned(stand, [[run.length(), q[2] * 0.86, Color.WHITE], [run.length() * 0.45, q[2] * 1.05, Color.WHITE], [0.0, q[2] * 0.92, Color.WHITE]], 6)
+	_mesh(hot, Materials.shader_tex("ember", HutPaint.get_tex("coal")))
+	# Fire dogs with a bar between them, and the grate.
+	var iron := _kit("plain")
+	for x: float in [-0.44, 0.44]:
+		iron.tube([c + Vector3(x, 0.24, 0.20), c + Vector3(x, 0.24, 0.72), c + Vector3(x, 0.46, 0.75)], 0.014, IRON)
+		iron.turned(Transform3D(Basis.IDENTITY, c + Vector3(x, 0.46, 0.75)), [[0.055, 0.010, IRON * 1.6], [0.030, 0.028, IRON * 1.5], [0.0, 0.012, IRON]], 6, true, false)
+		iron.tube([c + Vector3(x - 0.05, 0.16, 0.76), c + Vector3(x, 0.24, 0.73), c + Vector3(x + 0.05, 0.16, 0.76)], 0.012, IRON)
+	iron.tube([c + Vector3(-0.44, 0.34, 0.735), c + Vector3(0.44, 0.34, 0.735)], 0.010, IRON)
 	for i in 7:
-		var a := TAU * i / 6.0
-		var d := Vector3(cos(a), sin(a), 0)
-		ends.vert(at + d * r, Color(0.85, 0.82, 0.80), Vector2(0.5 + d.x * 0.46, 0.5 - d.y * 0.46))
-		if i:
-			ends.tri(hub, hub + i + 1, hub + i)
+		var x := lerpf(-0.33, 0.33, i / 6.0)
+		iron.tube([c + Vector3(x, 0.255, 0.22), c + Vector3(x, 0.255, 0.68), c + Vector3(x, 0.335, 0.735)], 0.008, IRON, 3)
 	for i in 3:
-		var a := TAU * (i - 0.0) / 6.0
-		var b := TAU * (i + 1.0) / 6.0
-		var p := at + Vector3(cos(a), sin(a), 0) * r
-		var q := at + Vector3(cos(b), sin(b), 0) * r
-		bark.face(q + Vector3(0, 0, -deep), p + Vector3(0, 0, -deep), p, q, Color(0.55, 0.50, 0.48))
+		var m := Materials.shader("fire")
+		m.set_shader_parameter("shift", i * 3.7)
+		var f := MeshKit.new()
+		var wide := 0.98 - i * 0.12
+		f.sheet(Vector3(-wide * 0.5, 0.82 - i * 0.07, 0), Vector3(wide, 0, 0), Vector3(0, -0.82 + i * 0.07, 0), 1, 1, Color.WHITE)
+		var card := _mesh(f, m)
+		card.position = c + Vector3(0.0, 0.165, 0.34 + i * 0.13)
+		card.rotation.y = [0.25, -0.3, 0.0][i]
+	_glow(c + Vector3(0, 0.55, 0.78), 1.25, Vector3(0.62, 0.24, 0.05))
+	_glow(c + Vector3(0, 0.185, 1.0), 1.5, Vector3(0.34, 0.13, 0.03), false)
+
+
+## Poker, shovel and brush on a stand.
+func _poker_set(at: Vector3) -> void:
+	var k := _kit("plain")
+	var brass := Color(1.10, 0.78, 0.34)
+	k.turned(Transform3D(Basis.IDENTITY, at), [[0.030, 0.030, IRON * 1.3], [0.018, 0.105, IRON], [0.0, 0.115, IRON * 0.7]], 8, true, false)
+	k.tube([at + Vector3(0, 0.02, 0), at + Vector3(0, 0.68, 0)], 0.010, IRON * 1.2)
+	k.hoop(at + Vector3(0, 0.71, 0), Vector3.BACK, 0.034, 0.008, brass, 6)
+	k.hoop(at + Vector3(0, 0.60, 0), Vector3.UP, 0.070, 0.006, IRON * 1.2, 6)
+	for i in 3:
+		var a := 0.5 + TAU * i / 3.0
+		var p := at + Vector3(cos(a) * 0.078, 0, sin(a) * 0.078)
+		var lean := Vector3(cos(a), 0, sin(a))
+		k.tube([p + Vector3(0, 0.66, 0), p + Vector3(0, 0.56, 0)], 0.011, brass, 4, 0.7)
+		k.tube([p + Vector3(0, 0.57, 0), p + Vector3(0, 0.16 if i else 0.10, 0) + lean * 0.012], 0.006, IRON * 1.2, 3)
+		var foot := p + lean * 0.012
+		match i:
+			0:       # the poker's hook
+				k.tube([foot + Vector3(0, 0.13, 0), foot + Vector3(0, 0.10, 0) + lean * 0.028, foot + Vector3(0, 0.125, 0) + lean * 0.045], 0.007, IRON * 1.2, 3, 0.4)
+			1:       # the shovel's pan
+				k.box(foot + Vector3(0, 0.115, 0), Vector3(0.085, 0.10, 0.012), IRON * 1.5, Basis(Vector3.UP, 0.3))
+			2:       # the brush
+				k.turned(Transform3D(Basis.IDENTITY, foot + Vector3(0, 0.05, 0)), [[0.12, 0.018, Color(0.45, 0.28, 0.15)], [0.09, 0.028, Color(0.55, 0.46, 0.30)], [0.0, 0.040, Color(0.36, 0.29, 0.18)]], 6)
+
+
+## One of the crossed skis on the chimney, leaning to side `s`: turned-up tip,
+## toe iron and heel strap. `at` is where they cross.
+func _ski(at: Vector3, s: float) -> void:
+	var k := _kit("ski")
+	var up := Vector3(0.70 * s, 0.714, 0)
+	var side := Vector3(up.y, -up.x, 0)
+	var face := Vector3.BACK
+	var long := 1.50
+	var first := at - up * long * 0.5
+	# [how far along, half width, how far it bends off the wall]
+	var shape := [[0.0, 0.030, 0.012], [0.03, 0.040, 0.004], [0.22, 0.041, 0.0], [0.50, 0.037, 0.006], [0.74, 0.042, 0.0], [0.86, 0.047, 0.012], [0.92, 0.044, 0.040], [0.97, 0.028, 0.085], [1.0, 0.007, 0.120]]
+	var edge := 0.013
+	var lines: Array[PackedVector3Array] = [[], [], [], []]
+	for q: Array in shape:
+		var mid: Vector3 = first + up * long * q[0] + face * q[2]
+		lines[0].append(mid - side * q[1] - face * edge)
+		lines[1].append(mid - side * q[1])
+		lines[2].append(mid + side * q[1])
+		lines[3].append(mid + side * q[1] - face * edge)
+	for j in 3:
+		var base := k.verts.size()
+		for i in shape.size():
+			for t in 2:
+				k.vert(lines[j + t][i], Color.WHITE * ([0.45, 1.15, 0.45][j] as float), Vector2(shape[i][0], float(t) if j == 1 else 0.05))
+		for i in shape.size() - 1:
+			var a := base + i * 2
+			k.tri(a, a + 2, a + 3)
+			k.tri(a, a + 3, a + 1)
+	var iron := _kit("plain")
+	var turn := Basis(side, up, face)
+	var toe := first + up * long * 0.52 + face * 0.012
+	iron.box(toe - up * 0.03, Vector3(0.082, 0.16, 0.010), IRON * 1.6, turn)                                    # foot plate
+	for e: float in [-1.0, 1.0]:
+		iron.box(toe + side * 0.040 * e + up * 0.035 + face * 0.012, Vector3(0.008, 0.050, 0.030), Color(0.75, 0.70, 0.62), turn)
+	iron.tube([toe - side * 0.040 + up * 0.035 + face * 0.02, toe - side * 0.022 + up * 0.030 + face * 0.050, toe + side * 0.022 + up * 0.030 + face * 0.050, toe + side * 0.040 + up * 0.035 + face * 0.02], 0.009, Color(0.42, 0.24, 0.13), 3)
+	iron.tube([toe - side * 0.040 + up * 0.02 + face * 0.014, toe - side * 0.034 - up * 0.13 + face * 0.040, toe + side * 0.034 - up * 0.13 + face * 0.040, toe + side * 0.040 + up * 0.02 + face * 0.014], 0.006, Color(0.36, 0.20, 0.11), 3)
+
+
+# --- Firewood ---------------------------------------------------------------
+
+static var _pile: Array[Vector3] = []       # x, y and size of each piece in the stack, front view.
+
+
+## Drops logs of all sizes on to each other until the rack is full.
+static func _stack() -> Array[Vector3]:
+	if not _pile.is_empty():
+		return _pile
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 12
+	var lo := -3.66
+	var hi := -2.30
+	for n in 70:
+		var r := dice.randf_range(0.062, 0.108)
+		var best := Vector3(0, 9, r)
+		for t in 14:
+			var x := lerpf(lo + r, hi - r, (t + dice.randf()) / 14.0)
+			var y := 0.10 + r
+			for q in _pile:
+				var dx := absf(x - q.x)
+				var reach := r + q.z
+				if dx < reach:
+					y = maxf(y, q.y + sqrt(reach * reach - dx * dx))
+			if y < best.y:
+				best = Vector3(x, y, r)
+		if best.y + r < 1.12:
+			_pile.append(best)
+	return _pile
+
+
+## Round logs and split ones in a rack to the left of the hearth.
+func _firewood() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 6
+	for q in _stack():
+		var kind := 0 if dice.randf() < 0.46 else dice.randi_range(1, 2)
+		_billet(Transform3D(Basis(Vector3.BACK, dice.randf() * TAU), Vector3(q.x, q.y, -2.80 + dice.randf_range(-0.075, 0.055))), q.z * 1.03, kind, 0.42, dice)
+	# Nothing but dark behind the gaps.
+	_kit("bark").sheet(Vector3(-3.70, 1.02, -3.02), Vector3(1.42, 0, 0), Vector3(0, -1.02, 0), 1, 1, Color(0.10, 0.08, 0.08))
+	var k := _kit("beam")
+	var post := Color(1.55, 1.50, 1.40)
+	for x: float in [-3.72, -2.24]:
+		for z: float in [-2.88, -3.26]:
+			k.timber(Vector3(x, 0, z), Vector3(x, 1.16, z), Vector2(0.07, 0.07), post, 0.012)
+		k.timber(Vector3(x, 1.02, -3.30), Vector3(x, 1.02, -2.80), Vector2(0.045, 0.06), post * 0.85, 0.008)
+	k.timber(Vector3(-3.80, 0.06, -2.90), Vector3(-2.16, 0.06, -2.90), Vector2(0.08, 0.08), post, 0.012)
+	# One that rolled off, one still to go on, and the bits that fall off them.
+	_billet(Transform3D(Basis(Vector3.UP, 1.15), Vector3(-2.36, 0.078, -2.22)), 0.078, 0, 0.46, dice)
+	_billet(Transform3D(Basis(Vector3.UP, 0.55) * Basis(Vector3.BACK, 2.6), Vector3(-2.60, 0.058, -2.38)), 0.085, 1, 0.40, dice)
+	var bark := _kit("bark")
+	for i in 18:
+		var at := Vector3(dice.randf_range(-3.6, -2.1), 0.008 + 0.0004 * i, dice.randf_range(-2.68, -2.12))
+		var a := dice.randf() * TAU
+		var u := Vector3(cos(a), dice.randf_range(0.0, 0.25), sin(a)) * dice.randf_range(0.03, 0.075)
+		var v := Vector3(-sin(a), 0, cos(a)) * dice.randf_range(0.018, 0.035)
+		var wood := _kit("split") if i % 3 == 0 else bark
+		wood.face(at - u - v, at + u - v, at + u * 0.8 + v, at - u * 0.9 + v, Color(0.9, 0.85, 0.8) * dice.randf_range(0.7, 1.1))
+	# The axe that split them.
+	var grip := Vector3(-2.15, 0.05, -2.66)
+	var top := Vector3(-2.19, 0.80, -2.84)
+	_kit("split").tube([top, top.lerp(grip, 0.3) + Vector3(0.012, 0, 0.01), top.lerp(grip, 0.75) - Vector3(0.008, 0, 0), grip], 0.016, Color(0.95, 0.80, 0.62), 4, 1.15)
+	var steel := _kit("plain")
+	var head := grip.lerp(top, 0.06)
+	var fan := [[Vector3(0.035, 0.030, 0.016), Vector3(0.035, -0.030, 0.016)], [Vector3(-0.045, 0.028, 0.014), Vector3(-0.045, -0.030, 0.014)], [Vector3(-0.150, 0.062, 0.002), Vector3(-0.150, -0.060, 0.002)]]
+	var front := Vector3(1, 1, 1)
+	var behind := Vector3(1, 1, -1)
+	for i in 2:
+		var tone: Color = [Color(0.52, 0.12, 0.09), Color(0.72, 0.72, 0.76)][i]
+		steel.face(head + fan[i + 1][0] * front, head + fan[i][0] * front, head + fan[i][1] * front, head + fan[i + 1][1] * front, tone)
+		steel.face(head + fan[i][0] * front, head + fan[i + 1][0] * front, head + fan[i + 1][0] * behind, head + fan[i][0] * behind, tone * 1.2)
+
+
+## A piece of firewood. `xf` is the middle of the sawn end that faces the room,
+## which is its +Z. `kind`: 0 round, 1 split in half, 2 in quarters.
+func _billet(xf: Transform3D, r: float, kind: int, long: float, dice: RandomNumberGenerator) -> void:
+	var ends := _kit("end")
+	var ring := PackedVector2Array()       # across the end, against the clock
+	var on := PackedVector2Array()         # where each of those is on the painted end
+	if kind == 0:
+		for i in 7:
+			var a := TAU * i / 7.0
+			ring.append(Vector2(cos(a), sin(a)) * r * dice.randf_range(0.95, 1.05))
+			on.append(Vector2(cos(a), sin(a)))
+	else:
+		var span := PI if kind == 1 else PI * 0.55
+		var grow := 1.22 if kind == 1 else 1.45
+		var shift := Vector2(0, 0.42 if kind == 1 else 0.62)
+		var mid := PI * 0.5
+		if kind == 2:
+			ring.append(-shift * r * grow)
+			on.append(Vector2.ZERO)
+		for i in 5 if kind == 1 else 4:
+			var a := mid - span * 0.5 + span * i / (4.0 if kind == 1 else 3.0)
+			ring.append((Vector2(cos(a), sin(a)) - shift) * r * grow)
+			on.append(Vector2(cos(a), sin(a)))
+	var cell := Vector2(dice.randi_range(0, HutPaint.ENDS - 1), dice.randi_range(0, HutPaint.ENDS - 1))
+	var tone := Color(1.12, 1.08, 1.02) * dice.randf_range(0.78, 1.08)
+	var first := ends.verts.size()
+	for i in ring.size():
+		ends.vert(xf * Vector3(ring[i].x, ring[i].y, 0), tone, (cell + Vector2(0.5, 0.5) + on[i] * Vector2(0.44, -0.44)) / HutPaint.ENDS)
+	for i in range(1, ring.size() - 1):
+		ends.tri(first, first + i + 1, first + i)
+	var u := dice.randf()
+	var n := ring.size()
+	for i in n:
+		var j := (i + 1) % n
+		var torn := kind == 1 and i == n - 1 or kind == 2 and (i == 0 or i == n - 1)
+		var k := _kit("split" if torn else "bark")
+		var p := Vector3(ring[i].x, ring[i].y, 0)
+		var q := Vector3(ring[j].x, ring[j].y, 0)
+		var back := Vector3(0, 0, -long)
+		var light := 0.72 + 0.38 * (xf.basis * Vector3(q.y - p.y, p.x - q.x, 0).normalized()).y
+		first = k.verts.size()
+		k.face(xf * (q + back), xf * (p + back), xf * p, xf * q, Color(1.0, 0.95, 0.9) * light)
+		var v0 := u + i * 0.13
+		var v1 := v0 + p.distance_to(q) / k.span.y
+		for e: Array in [[0, long / k.span.x, v1], [1, long / k.span.x, v0], [2, 0.0, v0], [3, 0.0, v1]]:
+			k.uvs[first + e[0]] = Vector2(u + e[1], e[2])
+			if e[0] < 2:
+				k.colors[first + e[0]] = k.colors[first + e[0]] * 0.5
 
 
 func _mug(at: Vector3, col: Color, turn: float) -> void:
@@ -602,8 +923,8 @@ func _clutter() -> void:
 	# Low table made from a cable drum lid, with mugs and a map.
 	var t := Vector3(-0.75, 0, -0.55)
 	blob(t, Vector2(1.5, 1.3))
-	_kit("end").loft([[t + Vector3(0, 0.40, 0), 0.46, 0.46, Color.WHITE], [t + Vector3(0, 0.34, 0), 0.46, 0.46, Color(0.5, 0.45, 0.42)]], 10, false, false)
-	var ends := _kit("end")
+	_kit("table").loft([[t + Vector3(0, 0.40, 0), 0.46, 0.46, Color.WHITE], [t + Vector3(0, 0.34, 0), 0.46, 0.46, Color(0.5, 0.45, 0.42)]], 10, false, false)
+	var ends := _kit("table")
 	var hub := ends.vert(t + Vector3(0, 0.40, 0), Color.WHITE, Vector2(0.5, 0.5))
 	for i in 11:
 		var a := TAU * i / 10.0
