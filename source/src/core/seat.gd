@@ -147,7 +147,7 @@ func draw(dt: float, views: Array[RiderView], race: Race) -> void:
 
 func _shake_pad(weak: float, strong: float, time: float) -> void:
 	if input.pad >= 0 and Settings.rumble:
-		Input.start_joy_vibration(input.pad, weak, strong, time)
+		Web.rumble(input.pad, weak, strong, time)
 
 
 func _on_landed(q: RiderPhysics.Landing, impact: float) -> void:

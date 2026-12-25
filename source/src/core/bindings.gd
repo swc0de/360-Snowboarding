@@ -142,7 +142,7 @@ static func label(code: String) -> String:
 			var at := OS.find_keycode_from_string(v)
 			var here := at
 			if at >= KEY_A and at <= KEY_Z and DisplayServer.get_name() != "headless":
-				here = DisplayServer.keyboard_get_keycode_from_physical(at)
+				here = Web.letter(at) if Web.here else DisplayServer.keyboard_get_keycode_from_physical(at)
 			var text := OS.get_keycode_string(here if here > KEY_SPACE and here < KEY_SPECIAL else at).to_upper()
 			return {"LEFT": "LEFT ARROW", "RIGHT": "RIGHT ARROW", "UP": "UP ARROW", "DOWN": "DOWN ARROW", "KP 0": "PAD 0"}.get(text, text)
 		"b:":

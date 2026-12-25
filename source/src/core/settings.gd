@@ -34,6 +34,7 @@ static func read() -> void:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, name)
 	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
+	Web.start()
 	apply()
 
 
@@ -60,7 +61,7 @@ static func apply() -> void:
 		AudioServer.set_bus_mute(bus, q[1] == 0)
 		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(pow(q[1] / 10.0, 2.0), 0.0001)))
 	var win: Window = (Engine.get_main_loop() as SceneTree).root
-	if fullscreen != (win.mode == Window.MODE_FULLSCREEN):
+	if fullscreen != (win.mode == Window.MODE_FULLSCREEN) and (Web.may_fill() or not fullscreen):
 		win.mode = Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
 
 

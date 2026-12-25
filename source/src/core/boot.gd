@@ -32,4 +32,5 @@ func _round() -> String:
 func _process(_dt: float) -> void:
 	_frames += 1
 	if _frames == 3:  # the card is on screen by now
+		Web.hold()
 		get_tree().change_scene_to_file("res://src/core/main.tscn")

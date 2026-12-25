@@ -231,7 +231,7 @@ func _nudge(by: int) -> void:
 		"RUMBLE":
 			Settings.rumble = not Settings.rumble
 			for joy in Input.get_connected_joypads() if Settings.rumble else []:
-				Input.start_joy_vibration(joy, 0.4, 0.6, 0.2)
+				Web.rumble(joy, 0.4, 0.6, 0.2)
 	Settings.apply()
 	Settings.save()
 	_tick.play()

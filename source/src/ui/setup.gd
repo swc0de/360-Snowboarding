@@ -42,7 +42,7 @@ func _ready() -> void:
 	Settings.read()
 	Bindings.install(1)
 	get_window().title = ProjectSettings.get_setting("application/config/name")
-	get_window().min_size = Vector2i(480, 360)
+	get_window().min_size = Web.smallest()
 	if not Engine.has_meta("started"):
 		Session.read_saved()
 	var straight := Session.read_args() or "--demo" in OS.get_cmdline_user_args()

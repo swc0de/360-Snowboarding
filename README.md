@@ -11,7 +11,8 @@
 
 <p align="center">
   <a href="360-Snowboarding-windows.zip?raw=true"><img src="source/docs/pictures/download.png" alt="Download for Windows" width="420"></a><br>
-  <sub>58 MB zip · nothing to install · keyboard or Xbox-style controller</sub>
+  <sub>58 MB zip · nothing to install · keyboard or Xbox-style controller</sub><br>
+  <sub>Or the same game in one web page: <a href="360_Snowboarding.html"><b>360_Snowboarding.html</b></a>, 43 MB</sub>
 </p>
 
 <p align="center">
@@ -24,6 +25,9 @@
 1. **[Download the zip](360-Snowboarding-windows.zip?raw=true)** and unzip it.
 2. Double-click **`360 Snowboarding.exe`**.
 3. Windows may warn you, because the file isn't signed. Choose **More info**, then **Run anyway**.
+
+No Windows, or no wish to unzip anything? Open **[360_Snowboarding.html](360_Snowboarding.html)**, press GitHub's download button
+(*Download raw file*) and double-click what you get. It runs in your browser, with no internet needed. The sound starts with your first key press.
 
 First time on a board? Choose **RIDE**, then **TRAINING** on the notice board.
 

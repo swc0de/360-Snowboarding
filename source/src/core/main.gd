@@ -33,7 +33,7 @@ func _ready() -> void:
 	Settings.read()
 	Bindings.install(Session.players())
 	get_window().title = ProjectSettings.get_setting("application/config/name")
-	get_window().min_size = Vector2i(480, 360)
+	get_window().min_size = Web.smallest()
 	var args := OS.get_cmdline_user_args()
 	Session.settle()
 	field = TerrainField.new()
@@ -201,6 +201,10 @@ func _on_chose(what: String) -> void:
 
 func _leave() -> void:
 	mode.leave()
+	if Web.here:
+		for s in seats:
+			s.audio.silence()
+		Web.hold()
 	get_tree().change_scene_to_file("res://src/ui/setup.tscn")
 
 

@@ -45,6 +45,8 @@ The title has RIDE, RECORDS, OPTIONS and QUIT. Options are also in the pause men
 Records keeps the best race time, time attack, gate challenge and trick score on each course, your most points in a
 championship and how many you have won.
 Everything is saved in `%APPDATA%\Godot\app_userdata\360 Snowboarding`.
+The browser version (`360_Snowboarding.html`) keeps its own saves, inside the browser: clearing the browser's data
+erases them, and they are not shared with the Windows version.
 The game was called Coldline before version 1.0.1. Saves from then are copied over the first time it starts.
 
 ### Setting up a run

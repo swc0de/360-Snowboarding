@@ -121,6 +121,18 @@ music around them is most alike. What comes before the first plays once. `tools/
 | Wreckwater | 160 | Cold, spacious electronics at a fast pace |
 | Scrapyard, Proving Ground | 98 | Hip-hop funk, piano and horns |
 
+## Browser version
+
+`360_Snowboarding.html` is the same project, exported for the web without threads and packed into one page by
+`tools/build_web.sh`. It runs from disk. What it needs of its own is kept apart from the game:
+
+- `src/core/web.gd` does what a browser does differently: rumble, the letters on the keys, full screen, and the music while
+  a slope is built. In every other version it does nothing new.
+- `tools/web/loader.js` hands the engine its files from inside the page. `tools/web/audio.js` takes the place of Godot's sound worklet.
+- Without threads nothing else can happen while a slope is built, so 15 seconds of sound are mixed first and play meanwhile.
+- `audio/general/default_playback_type.web` is 0 (stream). The web default leaves out the limiter, and the points that music repeats from.
+- Options for the command line go after a `#`: `360_Snowboarding.html#-- course=kilowatt`
+
 ## Visual rules
 
 A 64-bit or early 128-bit console game shown at 420 lines. The picture is sharp; what is in it is not.

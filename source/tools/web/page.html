@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>360 Snowboarding</title>
+<link rel="icon" href="data:image/png;base64,@ICON@">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d142b; touch-action: none; }
+canvas { display: block; outline: none; }
+#cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+	background: #0d142b; color: #e8eef8; font: bold 20px/1.5 "Trebuchet MS", Verdana, sans-serif; letter-spacing: 1px; text-align: center; }
+#cover[hidden] { display: none; }
+#bar { width: 280px; height: 8px; background: #29396b; }
+#fill { width: 0; height: 100%; background: #e06114; }
+#words { white-space: pre-line; max-width: 34em; padding: 0 1em; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="cover"><div id="words"></div><div id="bar"><div id="fill"></div></div></div>
+<noscript>This game needs JavaScript.</noscript>
+<!-- Who made the engine, the music and the sounds, and on what terms: read it here, as text. -->
+<script type="text/plain" id="licences">
+@NOTICES@
+</script>
+<!-- The game: gzip, then base64. Put here by tools/pack_web.py. -->
+@FILES@
+<script>
+@ENGINE@
+</script>
+<script>
+@LOADER@
+</script>
+</body>
+</html>
