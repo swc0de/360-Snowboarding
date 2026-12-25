@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="360-Snowboarding-windows.zip?raw=true"><img src="source/docs/pictures/download.png" alt="Download for Windows" width="420"></a><br>
-  <sub>50 MB zip · nothing to install · keyboard or Xbox-style controller</sub>
+  <sub>58 MB zip · nothing to install · keyboard or Xbox-style controller</sub>
 </p>
 
 <p align="center">
