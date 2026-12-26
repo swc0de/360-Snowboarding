@@ -15,7 +15,8 @@ Open this folder in Godot, or from a shell in it:
 godot --path .                    # play
 tests/run.sh godot                # all checks, about five minutes
 tools/build_windows.sh godot      # "build/windows/360 Snowboarding.exe", and the zip on the front page
-tools/build_web.sh godot          # 360_Snowboarding.html at the top of the repository: the whole game in one page
+tools/build_web.sh godot          # 360_Snowboarding.html at the top of the repository: the whole game in one page,
+                                  # and cloudflare/: the same as a website, in files under 25 MB
 tools/cut_music.py <downloads>    # art/music, needs numpy, scipy and ffmpeg
 tools/cut_sounds.py <downloads>   # art/sound, the same
 ```

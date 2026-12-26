@@ -131,6 +131,8 @@ music around them is most alike. What comes before the first plays once. `tools/
 - `tools/web/loader.js` hands the engine its files from inside the page. `tools/web/audio.js` takes the place of Godot's sound worklet.
 - Without threads nothing else can happen while a slope is built, so 15 seconds of sound are mixed first and play meanwhile.
 - `audio/general/default_playback_type.web` is 0 (stream). The web default leaves out the limiter, and the points that music repeats from.
+- `cloudflare/` is the same game for a web host that limits the size of a file: a page, and the game in pieces of up to 20 MB
+  that it downloads. It only works from a web address, not from disk.
 - Options for the command line go after a `#`: `360_Snowboarding.html#-- course=kilowatt`
 
 ## Visual rules
